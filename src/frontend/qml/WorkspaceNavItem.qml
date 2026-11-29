@@ -12,7 +12,7 @@ Item {
     property int count: -1
     property bool selected
     signal triggered
-    implicitHeight: 48
+    implicitHeight: Appearance.px(48)
     MouseArea {
         id: navMouse
         anchors.fill: parent
@@ -57,7 +57,7 @@ Item {
         Rectangle {
             visible: nav.count >= 0
             implicitWidth: Math.max(24, badge.implicitWidth + 14)
-            implicitHeight: 22
+            implicitHeight: Appearance.px(22)
             radius: Appearance.rounding.full
             color: nav.selected ? Qt.alpha(Colours.palette.m3onSecondaryContainer, .14) : Colours.palette.m3surfaceContainerHighest
             StyledText {

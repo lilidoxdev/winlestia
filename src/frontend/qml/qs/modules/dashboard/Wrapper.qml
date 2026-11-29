@@ -36,6 +36,8 @@ Item {
 
     // Vrai pendant le déplacement du tiroir (y/height changent) ; la couche n'existe qu'alors, pas pendant les glissements d'onglet.
     property bool drawerMoving: false
+    // Passe de rendu à blanc (Main.qml) : crée une fois la couche hors écran et son pipeline, au lieu de la première animation réelle.
+    property bool warm: false
 
     // Width the host can give the drawer (0 = unconstrained); panes scale down to fit, see Content.
     property real maxWidth: 0
@@ -74,7 +76,7 @@ Item {
 
         visible: true
         active: true
-        layer.enabled: !Appearance.reducedEffects && (root.drawerMoving || Bridge.panelAnimating === true)
+        layer.enabled: !Appearance.reducedEffects && (root.drawerMoving || root.warm || Bridge.panelAnimating === true)
 
         sourceComponent: Content {
             visibilities: root.visibilities

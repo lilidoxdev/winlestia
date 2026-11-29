@@ -14,7 +14,7 @@ internal sealed class AppCatalogueWatcher : IDisposable
     readonly Action? tick; System.Threading.Timer? poll; readonly RefreshThrottle throttle = new();
     readonly List<FileSystemWatcher> watchers = new(); readonly object gate = new(); readonly BurstDebounce burst = new();
     readonly Dictionary<string, int> paths = new(StringComparer.OrdinalIgnoreCase);
-    System.Threading.Timer? timer, refreshTimer; bool disposed, wantRefresh;
+    System.Threading.Timer? timer, refreshTimer; bool disposed, wantRefresh; Windows.ApplicationModel.PackageCatalog? packages;
     internal AppCatalogueWatcher(Dispatcher dispatcher, Func<List<Entry>, int> add, Func<List<string>, int> remove, Action refresh,
         Action? tick = null)
     {
@@ -26,6 +26,7 @@ internal sealed class AppCatalogueWatcher : IDisposable
     }
     internal void Start()
     {
+        WatchPackages();
         // Vérification à basse fréquence (les applications empaquetées ne laissent aucun événement du menu Démarrer, les cibles
         // disparues non plus) : un passage léger par minute,
         // rien entre-temps.
@@ -57,6 +58,31 @@ internal sealed class AppCatalogueWatcher : IDisposable
                 watchers.Add(watcher);
             }
             catch (Exception ex) { Store.Log("Veille du menu Démarrer : " + ex.Message); }
+        }
+    }
+    // Installation, mise à jour ou retrait d'un paquet MSIX : l'événement du catalogue de paquets remplace l'attente du prochain passage
+    // périodique. Sans identité de paquet l'abonnement peut être refusé : le passage périodique reste alors le filet.
+    void WatchPackages()
+    {
+        try
+        {
+            var catalog = Windows.ApplicationModel.PackageCatalog.OpenForCurrentUser();
+            packages = catalog;
+            catalog.PackageInstalling += (_, _) => PackagesChanged();
+            catalog.PackageUninstalling += (_, _) => PackagesChanged();
+            catalog.PackageUpdating += (_, _) => PackagesChanged();
+        }
+        catch (Exception ex) { Store.Log("Veille des paquets : " + ex.Message); }
+    }
+    void PackagesChanged()
+    {
+        lock (gate)
+        {
+            if (disposed)
+                return;
+            wantRefresh = true;
+            burst.Touch(DateTime.UtcNow);
+            Arm(CatalogueWatchRules.Debounce);
         }
     }
     // Dépassement de tampon ou dossier perdu : un inventaire complet couvre ce qui a été manqué, puis le watcher est réarmé si

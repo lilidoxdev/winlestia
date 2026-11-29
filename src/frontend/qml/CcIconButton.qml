@@ -2,12 +2,13 @@
 import QtQuick
 import qs.components.controls
 import qs.services
+import qs.config
 
 IconButton {
     id: root
     property string tip: ""
     type: IconButton.Tonal
-    implicitHeight: 36
+    implicitHeight: Appearance.px(36)
     inactiveColour: Colours.palette.m3surfaceContainerHigh
     inactiveOnColour: Colours.palette.m3onSurfaceVariant
     HoverHandler {

@@ -11,7 +11,7 @@ This guide is for people who just want Winlestia running, with no technical back
 
 ## 1. Download
 
-Go to the [Releases page](https://github.com/lilidoxdev/winlestia/releases/latest) and download `WinlestiaSetup.exe`, the installer. The SHA-256 used to verify it is in the [v1.0.2 release notes](https://github.com/lilidoxdev/winlestia/releases/tag/v1.0.2).
+Go to the [Releases page](https://github.com/lilidoxdev/winlestia/releases/latest) and download `WinlestiaSetup.exe`, the installer. The SHA-256 used to verify it is in the [v1.0.3 release notes](https://github.com/lilidoxdev/winlestia/releases/tag/v1.0.2).
 
 ## 2. Verify the download (recommended)
 
@@ -24,7 +24,7 @@ The installer is not code-signed (see the next section). A checksum lets you con
    Get-FileHash "$env:USERPROFILE\Downloads\WinlestiaSetup.exe" -Algorithm SHA256
    ```
 
-3. Compare the `Hash` shown by PowerShell with the SHA-256 in the [release notes](https://github.com/lilidoxdev/winlestia/releases/tag/v1.0.2). It must match exactly (letter case does not matter).
+3. Compare the `Hash` shown by PowerShell with the SHA-256 in the [release notes](https://github.com/lilidoxdev/winlestia/releases/tag/v1.0.3). It must match exactly (letter case does not matter).
 
 If the values differ, do not run the file. Download it again, and open an issue if it still differs.
 
@@ -59,7 +59,7 @@ The setup wizard is in French only (no other language is offered). The steps are
 
 When Winlestia starts, the Windows taskbar is replaced by the Winlestia dock (this can be turned off in Settings). A few things to try:
 
-- Move the pointer to the **bottom edge of the screen** to reveal the dock. The dock auto-hides: it slides away about half a second after the pointer leaves it. The Windows key still opens the normal Start menu.
+- Move the pointer to the **bottom edge of the screen** to reveal the dock. The dock auto-hides: it slides away about half a second after the pointer leaves it. The Windows key still opens the normal Start menu. If you uncheck "Hide the taskbar" in Settings > Docks and panels, the dock becomes a static full-width bar that reserves the bottom edge; the dock size (75 to 150 %) is set on the same page.
 - The default theme is **Porcelain** (light, warm); it is fixed and does not follow the wallpaper. The **Automatic** theme does: open Settings (Customize), then Appearance, then Theme, and select **Automatic**.
 - **Ctrl+F2** opens the command palette.
 - **Ctrl+F1** opens the dashboard.

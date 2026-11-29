@@ -24,13 +24,26 @@ def frame_stats(stamps, limit_ms=MISSED_MS):
     return len(stamps), sum(1 for v in intervals if v > limit_ms), max(intervals, default=0.0)
 
 
-def format_line(panel, duration_ms, frames, missed, worst_ms, marks, cost):
+def refresh_stats(stamps, hz):
+    """(seuil ms, images > 1,5 période, p95 ms) rapportés à la fréquence de l'écran. Fonction pure."""
+    hz = hz if hz and hz > 1 else 60.0
+    limit = 1500.0 / hz
+    intervals = sorted((b - a) * 1000.0 for a, b in zip(stamps, stamps[1:]))
+    p95 = intervals[min(len(intervals) - 1, int(len(intervals) * 0.95))] if intervals else 0.0
+    return limit, sum(1 for v in intervals if v > limit), p95
+
+
+def format_line(panel, duration_ms, frames, missed, worst_ms, marks, cost, refresh=None):
     """Ligne de journal unique. marks : [(label, décalage ms)], cost : {nom: ms}. Fonction pure."""
     marks_text = ' '.join(f'{label}@{offset:+.1f}' for label, offset in marks) or '-'
     cost_text = ' '.join(f'{name}={ms:.1f}ms' for name, ms in sorted(cost.items())) or '-'
+    extra = ''
+    if refresh is not None:
+        hz, limit, late, p95 = refresh
+        extra = f' hz={hz:.0f} late>{limit:.1f}ms={late} p95={p95:.1f}ms'
     return (
         f'panel-profile panel={panel} duration={duration_ms:.1f}ms frames={frames} missed={missed} '
-        f'worst={worst_ms:.1f}ms marks=[{marks_text}] cost=[{cost_text}]'
+        f'worst={worst_ms:.1f}ms{extra} marks=[{marks_text}] cost=[{cost_text}]'
     )
 
 
@@ -86,8 +99,15 @@ def end(panel=None, emit=None):
             pass
     origin = _state['origin']
     frames, missed, worst = frame_stats(_state['frames'])
+    hz = 0.0
+    try:
+        hz = float(window.screen().refreshRate()) if window is not None else 0.0
+    except (AttributeError, RuntimeError):
+        pass
+    limit, late, p95 = refresh_stats(_state['frames'], hz)
     marks = [(label, (t - origin) * 1000.0) for label, t in _marks if t >= origin - 1.0]
-    line = format_line(_state['panel'], (now - origin) * 1000.0, frames, missed, worst, marks, _state['cost'])
+    line = format_line(_state['panel'], (now - origin) * 1000.0, frames, missed, worst, marks, _state['cost'],
+                       refresh=(hz or 60.0, limit, late, p95))
     _state.update(panel=None, frames=[], cost={}, window=None)
     _marks.clear()
     (emit or _write)(line)

@@ -30,10 +30,35 @@ def panel_path(width, height, attached=True):
     return p
 
 
+def static_dock_path(width, height, thickness):
+    # Barre fixe pleine largeur : le rectangle de la fenêtre (posée sur la bande basse du cadre, qui la prolonge sans couture)
+    # plus un raccord concave contre chaque bande latérale, juste au-dessus du haut de la barre. `thickness` = bande latérale
+    # (0 : cadre coupé, pas de raccord). Les raccords sortent de la fenêtre par le haut : seul ce tracé les porte.
+    p = QPainterPath()
+    if width < 1 or height < 1:
+        return p
+    p.addRect(QRectF(0, 0, width, height))
+    t = max(0, thickness)
+    f = min(26, height / 2)
+    if t > 0 and width > 2 * (t + f):
+        p.moveTo(t, 0)
+        p.lineTo(t + f, 0)
+        p.quadTo(t, 0, t, -f)
+        p.closeSubpath()
+        p.moveTo(width - t, 0)
+        p.lineTo(width - t - f, 0)
+        p.quadTo(width - t, 0, width - t, -f)
+        p.closeSubpath()
+    p.setFillRule(Qt.WindingFill)
+    return p
+
+
 def dock_path(width, height, attached=True):
     p = QPainterPath()
     if width < 1 or height < 1:
         return p
+    if isinstance(attached, str) and attached.startswith('static:'):
+        return static_dock_path(width, height, float(attached.split(':', 1)[1] or 0))
     if not attached:
         p.addRoundedRect(QRectF(4, 4, width - 8, height - 8), (height - 8) / 2, (height - 8) / 2)
         return p
@@ -55,31 +80,63 @@ PILL_RADIUS = 24
 PILL_OVERLAP = 2
 
 
-def pill_path(width, height, attached=True):
-    # Bloc du coin haut droit (fenêtre de la Pilule = le bloc). Attaché : il déborde de 2 px dans les bandes haute et droite
-    # du cadre (aucune couture), raccord concave à gauche avec la bande haute et en dessous avec la bande droite ; seul son
-    # coin bas gauche est convexe. Les raccords sortent de la fenêtre : seul ce tracé les porte.
+def pill_path(width, height, attached=False):
+    # Bloc de la Pilule (fenêtre = le bloc). `attached` : False (flottant, rectangle arrondi) ou "bord[:s][:e]" où bord
+    # = top|right|bottom|left est la bande de cadre contre laquelle le bloc repose, s/e = le bloc touche aussi la bande
+    # perpendiculaire du côté début (haut/gauche) / fin (bas/droite). True = "top:e" (ancien coin haut droit).
+    # Attaché : le bloc déborde de PILL_OVERLAP px dans la bande (aucune couture) ; raccord concave avec la bande de chaque
+    # côté, ou, contre une bande perpendiculaire, comme l'ancien coin haut droit (raccord concave le long de cette bande).
+    # Les raccords sortent de la fenêtre : seul ce tracé les porte. Tracé canonique (bande en haut) puis transformé.
     p = QPainterPath()
     if width < 1 or height < 1:
         return p
     if not attached:
         p.addRoundedRect(QRectF(0, 0, width, height), PILL_RADIUS, PILL_RADIUS)
         return p
-    rf = min(PILL_FILLET, height / 2)
-    rb = min(PILL_RADIUS, height / 2, width / 2)
-    fb = min(PILL_FILLET, height)
-    o = PILL_OVERLAP
-    p.moveTo(-PILL_FILLET, -o)
-    p.lineTo(width + o, -o)
-    p.lineTo(width + o, height + fb)
-    p.lineTo(width, height + fb)
-    p.quadTo(width, height, width - fb, height)
-    p.lineTo(rb, height)
-    p.quadTo(0, height, 0, height - rb)
-    p.lineTo(0, rf)
-    p.quadTo(0, 0, -PILL_FILLET, 0)
+    if attached is True:
+        attached = 'top:e'
+    edge, *flags = attached.split(':')
+    start, end = 's' in flags, 'e' in flags
+    horizontal = edge in ('top', 'bottom')
+    w, h = (width, height) if horizontal else (height, width)
+    rf = min(PILL_FILLET, h / 2)
+    rb = min(PILL_RADIUS, h / 2, w / 2)
+    fb = min(PILL_FILLET, h)
+    f, o = PILL_FILLET, PILL_OVERLAP
+    p.moveTo(-o if start else -f, -o)
+    if end:
+        p.lineTo(w + o, -o)
+        p.lineTo(w + o, h + fb)
+        p.lineTo(w, h + fb)
+        p.quadTo(w, h, w - fb, h)
+    else:
+        p.lineTo(w + f, -o)
+        p.lineTo(w + f, 0)
+        p.quadTo(w, 0, w, rf)
+        p.lineTo(w, h - rb)
+        p.quadTo(w, h, w - rb, h)
+    if start:
+        p.lineTo(fb, h)
+        p.quadTo(0, h, 0, h + fb)
+        p.lineTo(-o, h + fb)
+    else:
+        p.lineTo(rb, h)
+        p.quadTo(0, h, 0, h - rb)
+        p.lineTo(0, rf)
+        p.quadTo(0, 0, -f, 0)
     p.closeSubpath()
+    # Transformations : bas = miroir vertical ; gauche = transposition ; droite = transposition puis miroir horizontal.
+    # Un miroir inverse le sens du contour : on le renverse (même sens que l'anneau du cadre, cf. rail_path).
+    if edge == 'bottom':
+        return QTransform(1, 0, 0, -1, 0, height).map(p).toReversed()
+    if edge == 'left':
+        return QTransform(0, 1, 1, 0, 0, 0).map(p).toReversed()
+    if edge == 'right':
+        return QTransform(0, 1, -1, 0, width, 0).map(p)
     return p
+
+
+RAIL_RADIUS = 26
 
 
 def rail_path(width, height, attached=True, side='right'):
@@ -88,6 +145,14 @@ def rail_path(width, height, attached=True, side='right'):
     # Attaché : recouvre la bande de 2 px pour que l'union n'ait aucune couture fine entre la bosse et le cadre.
     # La transposition inverse le contour : on le renverse pour que son sens corresponde à l'anneau du cadre (sinon
     # WindingFill annule la bande sous une bosse qui glisse).
+    if not attached:
+        # Flottant (sans contour) : rayon fixe. La transposition du dock donnerait un rayon = bosse/2, une ellipse géante
+        # quand le tiroir s'ouvre. Les logos, le tiroir et le chevron tiennent tous dans ce seul rectangle arrondi.
+        p = QPainterPath()
+        if width >= 1 and height >= 1:
+            r = max(0, min(RAIL_RADIUS, (width - 8) / 2, (height - 8) / 2))
+            p.addRoundedRect(QRectF(4, 4, width - 8, height - 8), r, r)
+        return p
     path = QTransform(0, 1, 1, 0, 0, 0).map(dock_path(height, width + (2 if attached else 0), attached)).toReversed()
     # Bord gauche : miroir horizontal (x -> largeur-x, la base recouvre la bande de 2 px à x=-2) ; le miroir inverse à
     # nouveau le sens, donc on renverse une fois de plus.
@@ -228,12 +293,16 @@ class SurfaceScene(QObject):
             offset = float(window.property('offset') or 0) if dock else 0
             width = float(window.property('panelWidth') or window.width()) if not dock else window.width()
             height = float(window.property('panelHeight') or window.height()) if not dock else window.height()
+            attached = bridge.frameEnabled and not bridge.screenFullscreen
+            if dock and bridge.dockStatic and not bridge.screenFullscreen:
+                # Barre fixe : silhouette pleine largeur fusionnée à la bande basse (et aux bandes latérales si le cadre est actif).
+                attached = 'static:%g' % (bridge.frameThickness if bridge.frameEnabled else 0)
             return (
                 window.x() + (window.width() - width) / 2,
                 window.y() + offset,
                 width,
                 height,
-                bridge.frameEnabled and not bridge.screenFullscreen,
+                attached,
             )
 
         def rail_view(window, side='right'):
@@ -266,7 +335,8 @@ class SurfaceScene(QObject):
                     window.y() + offset,
                     width,
                     window.height(),
-                    bridge.frameEnabled and not bridge.screenFullscreen,
+                    # Barre fixe : la pastille de dictée flotte au-dessus de la barre au lieu de se fondre dans la bande.
+                    bridge.frameEnabled and not bridge.screenFullscreen and not bridge.dockStatic,
                 )
                 if width >= 1
                 else None
@@ -276,12 +346,15 @@ class SurfaceScene(QObject):
             # Pilule : sa fenêtre est exactement le bloc du coin haut droit (taille animée), le fond est tracé ici.
             if not window or not window.isVisible() or window.width() < 1 or window.height() < 1:
                 return None
+            # Contours actifs (hors plein écran) : le bloc repose contre la bande de son bord (propriété pillAttach de la
+            # fenêtre, fonction de sa position) et s'y raccorde ; sinon bloc flottant arrondi.
+            attach = str(window.property('pillAttach') or '')
             return (
                 window.x(),
                 window.y(),
                 window.width(),
                 window.height(),
-                bridge.frameEnabled and not bridge.screenFullscreen,
+                attach if attach and bridge.frameEnabled and not bridge.screenFullscreen else False,
             )
 
         pill = pill_view(pill_window)

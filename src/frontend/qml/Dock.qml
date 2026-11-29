@@ -118,9 +118,22 @@ Window {
         dockMenu.openAt(kind, data, point.x, dock.y + dock.offset);
     }
     property bool shown: Bridge.preview
+    // Barre fixe (dockAutoHide désactivé) : pleine largeur, jamais masquée, réserve le bord bas (appbar côté backend).
+    // En plein écran elle redevient le dock flottant révélé à la demande.
+    readonly property bool pinned: Bridge.dockStatic && !Bridge.screenFullscreen && !Bridge.dockQuiet
+    onPinnedChanged: {
+        if (pinned)
+            shown = true;
+        syncShown();
+        reportBar();
+    }
+    function reportBar() {
+        // Barre fixe posée au ras du bord d'écran (recouvre la bande du cadre) : réservation = hauteur visible exacte.
+        Bridge.reportDockBar(pinned ? height : 0);
+    }
     // Effets allégés : pas de glissement, juste un court fondu d'opacité (le décalage reste 0, donc le contour ne bouge pas non plus).
     property bool reduced: Appearance.reducedEffects
-    property real fade: shown ? 1 : 0
+    property real fade: shown || pinned ? 1 : 0
     Behavior on fade {
         enabled: dock.reduced
         Anim {
@@ -128,7 +141,7 @@ Window {
             easing.bezierCurve: Appearance.anim.curves.expressiveFastEffects
         }
     }
-    property real offset: reduced || shown ? 0 : height
+    property real offset: reduced || shown || pinned ? 0 : height
     // Les icônes disparaissent dès qu'elles passent sous la ligne de contour au lieu de se dessiner sur la bande du bord d'écran.
     readonly property real contentOpacity: reduced ? fade : Math.max(0, Math.min(1, 1 - offset / (height * 0.6)))
     // Vrai seulement pendant une transition de masquage lancée depuis un dock visible : basculer reducedEffects
@@ -137,7 +150,7 @@ Window {
     // shownCore n'est écrit que par syncShown(), donc le résultat ne dépend pas de l'ordre de réévaluation des liaisons par QML.
     property bool shownCore: false
     function syncShown() {
-        shownCore = shown || (hiding && (reduced ? fade > 0.01 : offset < height - 1));
+        shownCore = shown || pinned || (hiding && (reduced ? fade > 0.01 : offset < height - 1));
     }
     onOffsetChanged: {
         Bridge.updateSurfaces();
@@ -154,22 +167,35 @@ Window {
         hiding = false;
         syncShown();
     }
-    Component.onCompleted: syncShown()
+    Component.onCompleted: {
+        syncShown();
+        reportBar();
+    }
     property real customWidth: Bridge.settings.dockWidth ?? 0
     // Largeur voulue = contenu réel (icônes épinglées + en cours incluses) ; plafonnée à l'écran, la liste d'applis défile alors.
     readonly property real sideMargins: 2 * (Bridge.frameEnabled && !Bridge.screenFullscreen ? 34 : Appearance.spacing.large)
-    readonly property real wantedWidth: Math.max(customWidth > 0 ? Math.max(560, customWidth) : 560, dockRow.implicitWidth + sideMargins)
-    width: Math.min(Bridge.screenWidth - 24, wantedWidth)
+    readonly property real wantedWidth: Math.max(customWidth > 0 ? Math.max(Appearance.px(560), customWidth) : Appearance.px(560), dockRow.implicitWidth + sideMargins)
+    width: pinned ? Bridge.screenWidth : Math.min(Bridge.screenWidth - 24, wantedWidth)
     Behavior on width {
-        enabled: dock.visible && !Appearance.reducedEffects
+        enabled: dock.visible && !Appearance.reducedEffects && !dock.pinned
         Anim {
             duration: Appearance.anim.durations.expressiveFastSpatial
             easing.bezierCurve: Appearance.anim.curves.emphasizedDecel
         }
     }
-    height: 68
+    // Échelle utilisateur (75..150 %, 100 = taille d'origine) : hauteur, tuiles, icônes et repères suivent ; la géométrie qui en dépend
+    // (masque du contour, zone de survol, obstacles de la Pilule, menus) lit la hauteur vivante de la fenêtre.
+    readonly property real dockScale: Math.max(75, Math.min(150, Bridge.settings.dockScale ?? 100)) / 100
+    function sz(value) {
+        return Math.max(1, Math.round(Appearance.px(value) * dockScale));
+    }
+    height: pinned ? sz(48) : sz(68)
+    onHeightChanged: {
+        Bridge.updateSurfaces();
+        reportBar();
+    }
     x: Bridge.screenX + (Bridge.screenWidth - width) / 2
-    y: Bridge.screenY + Bridge.screenHeight - height - (Bridge.screenFullscreen ? 12 : Math.max(0, Config.border.thickness))
+    y: Bridge.screenY + Bridge.screenHeight - height - (pinned ? 0 : Bridge.screenFullscreen ? 12 : Math.max(0, Config.border.thickness))
     visible: (Bridge.settings.dockVisible ?? Bridge.taskbarEnabled) && shownCore && ((!Bridge.screenFullscreen && !Bridge.dockQuiet) || Bridge.dockPeek)
     // Révélation en plein écran (Win seul) : le dock prend l'activation ; la perdre (retour au jeu) referme la révélation.
     // Activation différée : les flags (WindowDoesNotAcceptFocus) sont appliqués avant ; un activeChanged(false) avant la première activation est ignoré.
@@ -181,11 +207,15 @@ Window {
                 // requestActivate seul est refusé par Windows face au jeu (focus interne seulement, souris gardée par le jeu) :
                 // premier plan forcé, comme la palette.
                 Bridge.focusLockWindow(dock);
+                peekRetry.restart();
             }
         });
     }
     onVisibleChanged: if (visible && Bridge.dockPeek) peekActivate()
-    onActiveChanged: if (active) peekWasActive = true
+    onActiveChanged: if (active) {
+        peekWasActive = true;
+        peekGrace.stop();
+    }
     // La révélation se termine quand le shell entier perd l'activation (retour au jeu) : passer du dock à son menu ou à un
     // panneau du haut (tableau de bord, médias, palette) la garde.
     Connections {
@@ -201,12 +231,30 @@ Window {
         dock.peekWasActive = dock.active && peekOn;
         if (peekOn && dock.visible)
             dock.peekActivate();
+        else if (!peekOn) {
+            peekRetry.stop();
+            peekGrace.stop();
+        }
     }
-    // Filet : si l'activation est refusée, la révélation ne reste pas bloquée.
+    // Windows refuse souvent la première activation face à un jeu : un seul nouvel essai 150 ms plus tard.
     Timer {
-        interval: 1500
+        id: peekRetry
+        interval: 150
         repeat: false
-        running: Bridge.dockPeek && !dock.peekWasActive
+        onTriggered: {
+            if (!Bridge.dockPeek || dock.peekWasActive || !dock.visible)
+                return;
+            dock.requestActivate();
+            Bridge.focusLockWindow(dock);
+            peekGrace.restart();
+        }
+    }
+    // Filet, armé après le nouvel essai : si l'activation reste refusée, la révélation ne reste pas bloquée, mais le dock
+    // demeure assez longtemps visible pour être utilisé.
+    Timer {
+        id: peekGrace
+        interval: 3000
+        repeat: false
         onTriggered: if (Bridge.dockPeek && !dock.peekWasActive) Bridge.dockPeekEnd()
     }
     Behavior on offset {
@@ -230,16 +278,16 @@ Window {
             RowLayout {
                 id: dockRow
                 anchors.fill: parent
-                anchors.topMargin: Appearance.padding.smaller
-                anchors.bottomMargin: Appearance.padding.smaller
+                anchors.topMargin: dock.pinned ? 0 : Appearance.padding.smaller
+                anchors.bottomMargin: dock.pinned ? 0 : Appearance.padding.smaller
                 anchors.leftMargin: Bridge.frameEnabled && !Bridge.screenFullscreen ? 34 : Appearance.spacing.large
                 anchors.rightMargin: Bridge.frameEnabled && !Bridge.screenFullscreen ? 34 : Appearance.spacing.large
                 spacing: Appearance.padding.small
                 Item {
                     objectName: "dockStart"
                     visible: dock.launcherShown("start")
-                    implicitWidth: 40
-                    implicitHeight: 40
+                    implicitWidth: dock.sz(40)
+                    implicitHeight: dock.sz(40)
                     StateLayer {
                         radius: Appearance.rounding.large
                         function onClicked() {
@@ -254,12 +302,12 @@ Window {
                     Grid {
                         anchors.centerIn: parent
                         columns: 2
-                        spacing: 2
+                        spacing: dock.sz(2)
                         Repeater {
                             model: 4
                             Rectangle {
-                                width: 8
-                                height: 8
+                                width: dock.sz(8)
+                                height: dock.sz(8)
                                 color: Colours.palette.m3primary
                                 radius: Appearance.rounding.tiny / 8
                             }
@@ -294,7 +342,7 @@ Window {
                         || dock.launcherShown("files")
                         || dock.launcherShown("search")
                     implicitWidth: 1
-                    implicitHeight: 23
+                    implicitHeight: dock.sz(23)
                     color: Colours.palette.m3outlineVariant
                     Layout.leftMargin: Appearance.padding.smaller
                     Layout.rightMargin: Appearance.padding.smaller
@@ -302,7 +350,9 @@ Window {
                 Flickable {
                     Layout.fillWidth: true
                     implicitWidth: appsRow.width
-                    implicitHeight: 44
+                    // Barre pleine largeur : les applications sont centrées dans l'espace libre (le tiroir/zone système reste à droite).
+                    leftMargin: dock.pinned ? Math.max(0, (width - appsRow.width) / 2) : 0
+                    implicitHeight: dock.sz(44)
                     contentWidth: appsRow.width
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
@@ -318,8 +368,8 @@ Window {
                     }
                     Item {
                         id: appsRow
-                        width: dock.dockItems.length * 46 + (dock.pinnedCount > 0 ? 14 : 0)
-                        height: 44
+                        width: dock.dockItems.length * dock.sz(46) + (dock.pinnedCount > 0 ? dock.sz(14) : 0)
+                        height: dock.sz(44)
                         Repeater {
                             model: dock.dockItems
                             StyledRect {
@@ -327,10 +377,10 @@ Window {
                                 required property var modelData
                                 required property int index
                                 objectName: "dock-app-" + modelData.id
-                                width: 42
-                                height: 42
+                                width: dock.sz(42)
+                                height: dock.sz(42)
                                 radius: Appearance.rounding.normal
-                                x: dock.visualIndex(index) * 46 + (index >= dock.pinnedCount && dock.pinnedCount > 0 ? 14 : 0)
+                                x: dock.visualIndex(index) * dock.sz(46) + (index >= dock.pinnedCount && dock.pinnedCount > 0 ? dock.sz(14) : 0)
                                 z: dock.dragId === modelData.id ? 10 : 0
                                 Behavior on x {
                                     Anim {
@@ -339,7 +389,7 @@ Window {
                                     }
                                 }
                                 transform: Translate {
-                                    x: dock.dragId === app.modelData.id ? dock.dragDelta + (dock.dragIndex - dock.dropIndex) * 46 : 0
+                                    x: dock.dragId === app.modelData.id ? dock.dragDelta + (dock.dragIndex - dock.dropIndex) * dock.sz(46) : 0
                                 }
                                 color: modelData.active ? Colours.palette.m3secondaryContainer : "transparent"
                                 StateLayer {
@@ -377,7 +427,7 @@ Window {
                                 Rectangle {
                                     visible: app.modelData.pinned && app.index === Bridge.taskbarApps.filter(a => a.pinned).length - 1
                                     width: 1
-                                    height: 23
+                                    height: dock.sz(23)
                                     anchors.right: parent.right
                                     anchors.verticalCenter: parent.verticalCenter
                                     color: Colours.palette.m3outlineVariant
@@ -412,7 +462,7 @@ Window {
                                         if (moving) {
                                             dock.dragDelta = delta;
                                             dock.dropIndex = Math.max(0, Math.min(dock.pinnedCount - 1,
-                                                dock.dragIndex + Math.round(delta / 46)));
+                                                dock.dragIndex + Math.round(delta / dock.sz(46))));
                                         }
                                     }
                                     function finish() {
@@ -454,10 +504,10 @@ Window {
                                 }
                                 Image {
                                     anchors.centerIn: parent
-                                    width: 28
-                                    height: 28
-                                    sourceSize.width: Math.ceil(28 * Screen.devicePixelRatio)
-                                    sourceSize.height: Math.ceil(28 * Screen.devicePixelRatio)
+                                    width: dock.sz(28)
+                                    height: dock.sz(28)
+                                    sourceSize.width: Math.ceil(28 * dock.dockScale * Screen.devicePixelRatio)
+                                    sourceSize.height: Math.ceil(28 * dock.dockScale * Screen.devicePixelRatio)
                                     fillMode: Image.PreserveAspectFit
                                     asynchronous: true
                                     source: Bridge.iconUrl(app.modelData.id, Bridge.iconRevision)
@@ -466,8 +516,8 @@ Window {
                                     anchors.bottom: parent.bottom
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     anchors.bottomMargin: 1
-                                    width: app.modelData.active ? 15 : 4
-                                    height: 3
+                                    width: Math.round((app.modelData.active ? 15 : 4) * dock.dockScale)
+                                    height: dock.sz(3)
                                     radius: Appearance.rounding.tiny / 2
                                     color: Colours.palette.m3primary
                                     visible: app.modelData.hwnd > 0
@@ -496,7 +546,7 @@ Window {
                         }
                     }
                     Layout.preferredWidth: w
-                    implicitHeight: 40
+                    implicitHeight: dock.sz(40)
                     clip: true
                     Row {
                         id: drawerRow
@@ -521,7 +571,7 @@ Window {
                     id: drawerToggle
                     objectName: "dockDrawer"
                     visible: dock.layoutLists.drawer.length > 0
-                    implicitWidth: 24
+                    implicitWidth: dock.sz(24)
                     icon: drawer.open ? "chevron_right" : "chevron_left"
                     type: IconButton.Text
                     Accessible.name: drawer.open ? qsTr("Ranger") : qsTr("Afficher plus")
@@ -552,6 +602,7 @@ Window {
                     }
                 }
                 PeripheralBatteryPill {}
+                DockTray {}
                 Column {
                     Layout.leftMargin: Appearance.padding.smaller
                     Layout.rightMargin: Appearance.padding.smaller
@@ -571,7 +622,7 @@ Window {
         }
     }
     MouseArea {
-        width: 12
+        width: Appearance.px(12)
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.bottom: parent.bottom
@@ -584,7 +635,7 @@ Window {
         }
         onPositionChanged: mouse => {
             if (pressed)
-                dock.customWidth = Math.max(560, Math.min(Bridge.screenWidth - 24, originWidth + 2 * (mapToGlobal(mouse.x,
+                dock.customWidth = Math.max(Appearance.px(560), Math.min(Bridge.screenWidth - 24, originWidth + 2 * (mapToGlobal(mouse.x,
                     mouse.y).x - originX)));
         }
         onReleased: Bridge.action("preference", {
@@ -601,8 +652,11 @@ Window {
         function onShellEvent(event) {
             if (event === "dock")
                 dock.shown = true;
-            else if (event === "dockHide")
+            else if (event === "dockHide" && !dock.pinned)
                 dock.shown = false;
+        }
+        function onGeometryChanged() {
+            dock.reportBar();
         }
     }
 }

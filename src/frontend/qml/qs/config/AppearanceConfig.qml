@@ -9,31 +9,34 @@ JsonObject {
     property Transparency transparency: Transparency {}
 
     component Rounding: JsonObject {
-        property real scale: 1
-        property int tiny: 4 * scale
-        property int smaller: 8 * scale
-        property int small: 12 * scale
-        property int normal: 17 * scale
-        property int large: 25 * scale
-        property int full: 1000 * scale
+        // Proportionnel à l'écran (Bridge.uiScale, 1.0 sur l'écran de référence).
+        property real scale: Bridge.uiScale ?? 1
+        property int tiny: Math.round(4 * scale)
+        property int smaller: Math.round(8 * scale)
+        property int small: Math.round(12 * scale)
+        property int normal: Math.round(17 * scale)
+        property int large: Math.round(25 * scale)
+        property int full: Math.round(1000 * scale)
     }
 
     component Spacing: JsonObject {
-        property real scale: 1
-        property int small: 7 * scale
-        property int smaller: 10 * scale
-        property int normal: 12 * scale
-        property int larger: 15 * scale
-        property int large: 20 * scale
+        // Proportionnel à l'écran (Bridge.uiScale, 1.0 sur l'écran de référence).
+        property real scale: Bridge.uiScale ?? 1
+        property int small: Math.round(7 * scale)
+        property int smaller: Math.round(10 * scale)
+        property int normal: Math.round(12 * scale)
+        property int larger: Math.round(15 * scale)
+        property int large: Math.round(20 * scale)
     }
 
     component Padding: JsonObject {
-        property real scale: 1
-        property int small: 5 * scale
-        property int smaller: 7 * scale
-        property int normal: 10 * scale
-        property int larger: 12 * scale
-        property int large: 15 * scale
+        // Proportionnel à l'écran (Bridge.uiScale, 1.0 sur l'écran de référence).
+        property real scale: Bridge.uiScale ?? 1
+        property int small: Math.round(5 * scale)
+        property int smaller: Math.round(7 * scale)
+        property int normal: Math.round(10 * scale)
+        property int larger: Math.round(12 * scale)
+        property int large: Math.round(15 * scale)
     }
 
     component FontFamily: JsonObject {
@@ -44,14 +47,15 @@ JsonObject {
     }
 
     component FontSize: JsonObject {
-        property real scale: 1
-        property int small: 11 * scale
-        property int smaller: 12 * scale
-        property int normal: 13 * scale
-        property int larger: 15 * scale
-        property int large: 18 * scale
-        property int title: 22 * scale
-        property int extraLarge: 28 * scale
+        // Proportionnel à l'écran (Bridge.uiScale, 1.0 sur l'écran de référence).
+        property real scale: Bridge.uiScale ?? 1
+        property int small: Math.max(7, Math.round(11 * scale))
+        property int smaller: Math.max(7, Math.round(12 * scale))
+        property int normal: Math.max(7, Math.round(13 * scale))
+        property int larger: Math.max(7, Math.round(15 * scale))
+        property int large: Math.max(7, Math.round(18 * scale))
+        property int title: Math.max(7, Math.round(22 * scale))
+        property int extraLarge: Math.max(7, Math.round(28 * scale))
     }
 
     component FontStuff: JsonObject {

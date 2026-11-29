@@ -40,8 +40,8 @@ Item {
     readonly property real naturalWidth: paneMaxWidth + viewWrapper.anchors.margins * 2
 
     // Taille fixe du contenu du tiroir : maximum des volets, ne fait que croître (à la première mesure d'un volet).
-    property real paneMaxWidth: 966
-    property real paneMaxHeight: 450
+    property real paneMaxWidth: Math.round(966 * Appearance.ui)
+    property real paneMaxHeight: Math.round(450 * Appearance.ui)
 
     // Vrai pendant le glissement d'onglet ; Wrapper s'en sert pour n'activer sa couche hors écran qu'alors.
     readonly property bool animating: slide.running
@@ -215,7 +215,8 @@ Item {
                     onRunningChanged: if (!running)
                         view.previousIndex = -1
 
-                    duration: Appearance.reducedEffects ? 0 : Appearance.anim.durations.normal
+                    duration: Appearance.reducedEffects ? 0 : Math.round(260 * Appearance.anim.durations.scale)
+                    easing.type: Easing.OutCubic
                 }
             }
         }
@@ -226,8 +227,8 @@ Item {
 
         required property int paneIndex
         // Mesuré une fois chargé, pour que l'emplacement non chargé (et le premier glissement) ait la bonne taille.
-        property real cachedWidth: [823, 966, 835, 900][paneIndex] ?? 800
-        property real cachedHeight: [429, 340, 270, 450][paneIndex] ?? 340
+        property real cachedWidth: Math.round(([823, 966, 835, 900][paneIndex] ?? 800) * Appearance.ui)
+        property real cachedHeight: Math.round(([429, 340, 270, 450][paneIndex] ?? 340) * Appearance.ui)
         readonly property bool current: paneIndex === view.currentIndex
         readonly property bool shown: current || slide.running || view.dragging || view.moving || paneIndex === view.previousIndex
 

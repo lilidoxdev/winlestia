@@ -37,6 +37,17 @@ class StateMixin:
                     panel_profile.end(panel)
             self.panelAnimatingChanged.emit()
 
+    @Slot(bool)
+    def setWarmRunning(self, running):
+        # Passe de rendu à blanc de Main.qml : le sondeur du pointeur ignore alors la fenêtre haute (voir top_shown).
+        self._warm_running = bool(running)
+        if panel_profile.ENABLED and self.top:
+            try:
+                ex = ctypes.windll.user32.GetWindowLongW(int(self.top.winId()), -20)  # GWL_EXSTYLE
+                panel_profile.log.info('warm %s exstyle=0x%08x', 'begin' if running else 'end', ex & 0xFFFFFFFF)
+            except Exception:
+                pass
+
     def screen_names(self, devices):
         # Le backend nomme les moniteurs par périphérique Win32 (\\.\DISPLAY1) alors que QScreen.name() est le nom du
         # modèle sous Qt 6 : on traduit via le moniteur situé sous chaque écran.
@@ -66,6 +77,7 @@ class StateMixin:
         if 'state' in message and isinstance(message['state'].get('fullscreenMonitors'), list):
             self._backend_fullscreen = True
             names = tuple(sorted(self.screen_names(message['state']['fullscreenMonitors'])))
+            self._backend_fullscreen_names = names
             if names != self.fullscreen_names:
                 self.fullscreen_names = names
                 self.frameChanged.emit()
@@ -157,7 +169,7 @@ class StateMixin:
             self.audioOutputs.sync([d for d in audio.get('devices', []) if d['flow'] == 0])
             self.audioInputs.sync([d for d in audio.get('devices', []) if d['flow'] == 1])
             dock_changed = any(
-                self._state.get(key) != message['state'].get(key) for key in ('taskbarApps', 'runningApps')
+                self._state.get(key) != message['state'].get(key) for key in ('taskbarApps', 'runningApps', 'trayIcons')
             )
             clipboard_changed = self._state.get('clipboard') != message['state'].get('clipboard')
             media_changed = self._state.get('media') != message['state'].get('media')
@@ -234,7 +246,7 @@ class StateMixin:
                 continue
             if event == 'dock':
                 self.force_dock = time.monotonic() + 3
-                if self.dock_peek_toggle() == 'off':
+                if self.dock_peek_toggle() in ('off', 'ignored'):
                     continue
             if event in (
                 'toggle',

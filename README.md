@@ -8,11 +8,11 @@
 
 <a href="https://discord.gg/5jXv7NRj3Q"><img src="https://img.shields.io/badge/Join%20our%20Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join the Winlestia Discord server" height="40"></a>
 
-[![Release](https://img.shields.io/github/v/release/lilidoxdev/winlestia?style=flat-square)](https://github.com/lilidoxdev/winlestia/releases/tag/v1.0.2)
+[![Release](https://img.shields.io/github/v/release/lilidoxdev/winlestia?style=flat-square)](https://github.com/lilidoxdev/winlestia/releases/tag/v1.0.3)
 [![License](https://img.shields.io/github/license/lilidoxdev/winlestia?style=flat-square)](LICENSE)
 [![Windows 11](https://img.shields.io/badge/Windows-11-0078D4?style=flat-square)](docs/INSTALL.md)
 
-[Download WinlestiaSetup.exe](https://github.com/lilidoxdev/winlestia/releases/latest) · [Release 1.0.2](https://github.com/lilidoxdev/winlestia/releases/tag/v1.0.2) · [Install guide](docs/INSTALL.md) · [Shortcuts](docs/SHORTCUTS.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Discord](https://discord.gg/5jXv7NRj3Q)
+[Download WinlestiaSetup.exe](https://github.com/lilidoxdev/winlestia/releases/latest) · [Release 1.0.3](https://github.com/lilidoxdev/winlestia/releases/tag/v1.0.3) · [Install guide](docs/INSTALL.md) · [Shortcuts](docs/SHORTCUTS.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Discord](https://discord.gg/5jXv7NRj3Q)
 
 </div>
 
@@ -44,6 +44,17 @@ The optional terminal integration applies the same palette to Command Prompt (se
 The images and videos in this page are motion-design illustrations made in HTML/CSS. They are not screen captures
 (see [docs/illustrations](docs/illustrations/README.md)).
 
+## What is new in 1.0.3
+
+- **Interface scale**: the interface scales in proportion to the main screen's resolution (panels, lock screen and guided tour included); 1.0 on a 2560 x 1440 reference, kept between 0.5 and 2.0.
+- **Static bar**: with "Hide the taskbar" unchecked in Settings > Docks and panels, the dock becomes a full-width bar that reserves the bottom edge of the screen. In fullscreen it turns back into the floating dock.
+- **Dock and favourites**: dock size from 75 to 150 %, favourites size from 32 to 72 px, both with a live preview while you adjust. Stable app order, optional standard Windows notification area, jump lists in app menus.
+- **Shortcuts**: a new recorder that shows conflicts and accepts multi-key chords.
+- **Panels and media pill**: optional tab switching on hover and closing when the pointer leaves the top panel; in fullscreen the top panel opens after a 0.5 s hold on the top edge. The media pill can be dragged to any of the four edges.
+- **Also**: programs you launch (portable ones included) join your workspace, browser detection with logos, a centred fixed grid when editing Winjets, MSIX package watching, start-up caches and a warm render pass.
+
+Full list and fixes: [CHANGELOG.md](CHANGELOG.md) and [release notes](docs/RELEASE-NOTES-1.0.3.md).
+
 ## What is new in 1.0
 
 - **Dock**: it grows with the open apps and scrolls when it overflows; optional battery pill for Bluetooth and XInput devices; pins of Store (MSIX)
@@ -64,6 +75,8 @@ Full list: [CHANGELOG.md](CHANGELOG.md) and [release notes](docs/RELEASE-NOTES-1
 A dock instead of the Windows taskbar, with window previews on hover and a virtual-desktop indicator. It grows with the open apps and scrolls
 with the mouse wheel when it overflows. It auto-hides: it slides away about 0.45 s after the pointer leaves it, and appears when the pointer
 reaches the bottom edge of the screen. The Windows key opens the normal Windows Start menu.
+
+With "Hide the taskbar" unchecked, the dock is a static full-width bar that reserves the bottom edge of the screen (it becomes the floating dock in fullscreen). The dock size (75 to 150 %) is set in Settings > Docks and panels, with a live preview. Open apps keep a stable order, jump lists appear in app menus, and the standard Windows notification area can be shown in the dock (off by default).
 
 <img src="docs/illustrations/dock-1.0.webp" alt="The dock growing with open apps, with the battery pill for connected devices" width="100%">
 
@@ -101,9 +114,11 @@ and links, Files and Windows, General, Winjets, Lock.
 
 - **Docks and panels**: the dock, the bookmarks panel (left edge) and the social networks panel (right edge) can each be hidden. Hiding the dock
   while it replaces the Windows taskbar gives the Windows taskbar back, so there is always one bar.
-- **Keyboard shortcuts**: every global shortcut in one page, grouped. "Modifier" opens a capture dialog; a combination reserved by Windows or
-  already used by another action is refused with the reason. Fixed shortcuts (backup dashboard shortcut, desktop rescue, tiling keys, dictation
+- **Keyboard shortcuts**: every global shortcut in one page, grouped. "Modifier" opens a recorder that accepts multi-key chords; a combination reserved by Windows or
+  already used by another action is refused with the reason (the conflicting action is named). Fixed shortcuts (backup dashboard shortcut, desktop rescue, tiling keys, dictation
   key) show why they cannot be changed here. A shortcut that another application already holds at start-up is flagged "Inactif".
+- **Apps, bookmarks and links**: detected browsers are listed with their logos; the favourites size (32 to 72 px) shows a live preview.
+- **Personalisation**: the top panel can switch tab on hover and close when the pointer leaves it. In fullscreen it opens after a 0.5 s hold on the top edge.
 - **Opening Settings**: **Win+Alt+S** (reassignable), the tray icon menu ("Paramètres de Winlestia"), or `winlestia panel settings` from a terminal.
 - Also in Settings: screen frame, accent border on windows, desktop logo, quiet mode (dock and OSD hidden during fullscreen), on-screen
   indicators for volume, brightness and microphone, and optional automatic tiling (off by default; Ctrl+Alt+arrows).
@@ -153,7 +168,7 @@ Press **Ctrl+F1**. The dashboard has four pages: **Dashboard** (clock, calendar,
 <img src="docs/illustrations/workspaces.webp" alt="Workspaces page of the dashboard" width="100%">
 
 Applications, Games, Projects and Documents boards, your favorites, recent shortcuts and quick actions (Clipboard, Quick command, Add website,
-Customize).
+Customize). Programs you launch, portable ones included, are added to the workspace.
 
 </td>
 <td width="50%" valign="top">
@@ -280,7 +295,7 @@ All shortcuts (reassignable in Settings), palette prefixes and the `winlestia` c
 
 Winjets are small desktop widgets placed behind your windows, on the desktop. Each one is a package (a ZIP or a folder) that describes its layout, settings and data in JSON; no code from a package is ever run. The default set is: Calendar, Clock, Music (the Windows media session), System, Markets (Yahoo Finance equities and indexes), Storage, Files, Notes, Agenda (an ICS link, for example an Outlook published calendar) and Weather (a city setting, or the Windows location), plus Battery. They follow your palette and sit on the glass; see [all of them](docs/media/winjets/all.png). Add them from Settings > Winjets. Each Winjet has its own background transparency slider (0 to 100 %, or "Par défaut" to follow the global glass setting), under the settings button of its row; text stays opaque.
 
-To move or resize Winjets, double-click one: edit mode starts for all of them (double-click again, Esc, or a click on the empty desktop ends it). A grid of cells (168 px with a 16 px gap, so 4 x 2 cells is 720 x 352) appears under the cards with the screen centre lines. Drag a card by its body or a handle; edges and sizes snap to the grid, to the screen centre and to the other cards, with an accent guide line when they align. Hold Alt for free placement. The position is saved once, when you release.
+To move or resize Winjets, double-click one: edit mode starts for all of them (double-click again, Esc, or a click on the empty desktop ends it). A grid of cells (168 px with a 16 px gap, so 4 x 2 cells is 720 x 352) appears under the cards with the screen centre lines. Drag a card by its body or a handle; edges and sizes snap to the grid, to the screen centre and to the other cards, with an accent guide line when they align. Hold Alt for free placement. The grid is centred on the screen's work area. The position is saved once, when you release.
 
 To make your own, see [docs/winjets/MON-PREMIER-WINJET.md](docs/winjets/MON-PREMIER-WINJET.md) (step-by-step guide, in French) and the format reference [docs/winjets/FORMAT-v1.md](docs/winjets/FORMAT-v1.md). A fill-in template and an example are in `docs/winjets/`.
 

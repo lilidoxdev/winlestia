@@ -2,6 +2,33 @@
 
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Les notes de chaque version sont aussi publiées sur la page GitHub Releases. Les entrées 0.9.0 et antérieures sont conservées dans la langue où elles ont été écrites.
 
+## 1.0.3 — 2026-11-29
+
+### Nouveautés
+
+- Échelle d'interface proportionnelle à la résolution de l'écran principal (`ui_scale.py`, `Bridge.uiScale`) : panneaux, écran de verrouillage et visite guidée s'adaptent ; 1.0 sur l'écran de référence, bornée entre 0,5 et 2,0.
+- Barre fixe pleine largeur : avec « Masquer la barre des tâches » décoché (Réglages > Docks et panneaux), le dock devient une barre qui réserve le bord bas de l'écran. En plein écran, elle redevient le dock flottant.
+- Dock : taille réglable de 75 à 150 %. Favoris : taille des pastilles de 32 à 72 px. Le panneau concerné reste affiché pendant le réglage (aperçu en direct).
+- Raccourcis : nouvel enregistreur de touches avec détection des conflits et accords à plusieurs touches (par exemple Ctrl+1+2).
+- Dock : ordre des applications stable (ordre d'apparition, indépendant du focus) ; zone de notification standard de Windows dans le dock (`standardTray`, désactivée par défaut) ; listes de raccourcis (jump lists) dans les menus des applications.
+- Espace de travail : les programmes lancés, portables compris, y sont ajoutés.
+- Favoris : détection des navigateurs et logos dans les réglages.
+- Panneau du haut : changement d'onglet au survol et fermeture à la sortie de la souris (deux options de Réglages > Personnalisation). En plein écran, il s'ouvre après un maintien de 0,5 s sur le bord haut.
+- Pilule média : déplaçable vers les quatre bords de l'écran.
+- Winjets : grille d'édition fixe et centrée.
+- Applications : surveillance des paquets MSIX (installation, mise à jour, retrait).
+- Démarrage : caches et passe de rendu à blanc (`WINLESTIA_NO_WARMRENDER=1` la désactive), profilage optionnel par `WINLESTIA_PROFILE_STARTUP=1`.
+- Écran de verrouillage : mise en page des réglages revue.
+
+### Corrections
+
+- Winjets : cartes invisibles après Win+D ou la sortie du mode édition.
+- Réservation du bord de l'écran perdue quand Explorer réinitialise la zone de travail.
+- Panneau fermé à tort pendant une saisie, un clic ou un glisser.
+- Touche Windows en plein écran : le menu Démarrer natif est refermé et le dock révélé à la place.
+- Écran de verrouillage : boucle de liaison dans `LockNotifs`.
+- Écran de verrouillage : disposition des boutons des réglages.
+
 ## 1.0.2 — 2026-11-22
 
 ### Nouveautés

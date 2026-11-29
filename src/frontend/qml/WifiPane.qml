@@ -159,7 +159,7 @@ Item {
             }
             ColumnLayout {
                 Layout.fillWidth: true
-                spacing: 3
+                spacing: Appearance.px(3)
                 StyledText {
                     text: qsTr("Réseaux Wi-Fi")
                     font.pointSize: Appearance.font.size.title
@@ -310,13 +310,13 @@ Item {
                         spacing: Appearance.spacing.normal
                         Row {
                             Layout.preferredWidth: implicitWidth
-                            Layout.preferredHeight: 14
+                            Layout.preferredHeight: Appearance.px(14)
                             spacing: Appearance.spacing.small / 2
                             Repeater {
                                 model: 4
                                 Rectangle {
                                     required property int index
-                                    width: 3
+                                    width: Appearance.px(3)
                                     height: 4 + index * 3
                                     y: 14 - height
                                     radius: 1
@@ -326,7 +326,7 @@ Item {
                         }
                         ColumnLayout {
                             Layout.fillWidth: true
-                            spacing: 2
+                            spacing: Appearance.px(2)
                             StyledText {
                                 text: row.ssid
                                 Layout.fillWidth: true
@@ -390,7 +390,7 @@ Item {
                                 spacing: Appearance.spacing.smaller
                                 StyledRect {
                                     Layout.fillWidth: true
-                                    implicitHeight: 40
+                                    implicitHeight: Appearance.px(40)
                                     radius: Appearance.rounding.full
                                     color: Colours.palette.m3surfaceContainerHigh
                                     StyledTextField {
@@ -415,8 +415,8 @@ Item {
                                     id: eye
                                     objectName: "wifiEye"
                                     readonly property bool pressed: eyeArea.pressed
-                                    implicitWidth: 40
-                                    implicitHeight: 40
+                                    implicitWidth: Appearance.px(40)
+                                    implicitHeight: Appearance.px(40)
                                     radius: Appearance.rounding.full
                                     color: eyeArea.pressed ? Colours.palette.m3secondaryContainer : Colours.palette.m3surfaceContainerHigh
                                     MaterialIcon {

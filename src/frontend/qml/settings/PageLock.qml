@@ -151,6 +151,9 @@ ColumnLayout {
         }
 
         Layout.preferredWidth: 220
+        Layout.maximumWidth: 220
+        Layout.minimumWidth: 120
+        Layout.fillWidth: true
         implicitHeight: input.implicitHeight + Appearance.padding.small * 2
         color: Colours.layer(Colours.palette.m3surfaceContainer, 2)
         radius: Appearance.rounding.small
@@ -291,6 +294,17 @@ ColumnLayout {
                 id: confirmField
 
                 objectName: "lockConfirmField"
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: Appearance.padding.larger
+            Layout.rightMargin: Appearance.padding.larger
+            Layout.bottomMargin: Appearance.padding.normal
+
+            Item {
+                Layout.fillWidth: true
             }
 
             TextButton {

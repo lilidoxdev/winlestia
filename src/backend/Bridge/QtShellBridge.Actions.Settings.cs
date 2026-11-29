@@ -63,7 +63,11 @@ internal sealed partial class QtShellBridge
     [BridgeAction("captureShortcutMode")]
     void OnCaptureShortcutMode(BridgeCall c)
     {
-        CapturingShortcut = Flag(c.Args, "enabled");
+        bool enabled = Flag(c.Args, "enabled");
+        // Nouvelle écoute alors que le mode est déjà actif (l'utilisateur clique « Enregistrer ») : le délai de 20 s repart.
+        if (enabled && CapturingShortcut)
+            StartKeyCapture();
+        CapturingShortcut = enabled;
     }
 
     [BridgeAction("customTheme")]
@@ -204,9 +208,19 @@ internal sealed partial class QtShellBridge
             case "desktopIndicator":
                 Store.State.DesktopIndicator = Flag(c.Args, "enabled");
                 break;
+            case "hoverTabs":
+                Store.State.HoverTabs = Flag(c.Args, "enabled");
+                break;
+            case "autoCloseOnLeave":
+                Store.State.AutoCloseOnLeave = Flag(c.Args, "enabled");
+                break;
             case "peripheralBattery":
                 Store.State.PeripheralBatteryEnabled = Flag(c.Args, "enabled");
                 UpdatePeripherals();
+                break;
+            case "standardTray":
+                Store.State.StandardTray = Flag(c.Args, "enabled");
+                owner.SyncTray();
                 break;
             case "dockDrawerOpen":
                 Store.State.DockDrawerOpen = Flag(c.Args, "enabled");
@@ -238,6 +252,16 @@ internal sealed partial class QtShellBridge
                 Store.State.FrameThickness = (int)Math.Round(Math.Clamp(Number(c.Args, "value"), 4, 40));
                 frame.UpdateThickness();
                 break;
+            case "pillEdge":
+                {
+                    string edge = Text(c.Args, "value");
+                    if (edge is "top" or "right" or "bottom" or "left")
+                        Store.State.PillEdge = edge;
+                    break;
+                }
+            case "pillPos":
+                Store.State.PillPos = Math.Clamp(Number(c.Args, "value"), 0, 1);
+                break;
             case "glassOpacity":
                 Store.State.GlassOpacity = Math.Clamp(Number(c.Args, "value"), .02, .95);
                 break;
@@ -258,6 +282,15 @@ internal sealed partial class QtShellBridge
                 break;   // dock masqué pendant qu'il remplace la barre Windows : on rend la barre Windows, jamais sans barre
             case "bookmarksRailVisible":
                 Store.State.BookmarksRailVisible = Flag(c.Args, "enabled");
+                break;
+            case "bookmarksIconSize":
+                Store.State.BookmarksIconSize = (int)Math.Round(Math.Clamp(Number(c.Args, "value"), 32, 72));
+                break;
+            case "dockAutoHide":
+                Store.State.DockAutoHide = Flag(c.Args, "enabled");
+                break;
+            case "dockScale":
+                Store.State.DockScale = (int)Math.Round(Math.Clamp(Number(c.Args, "value"), 75, 150));
                 break;
             case "socialRailVisible":
                 Store.State.SocialRailVisible = Flag(c.Args, "enabled");
@@ -281,7 +314,7 @@ internal sealed partial class QtShellBridge
                 if (Store.State.ScreenFrame)
                     frame.Enable();
                 else
-                    frame.Disable();
+                    frame.Disable(true);
                 break;
             case "socialBackground":
                 Store.State.SocialBackground = Flag(c.Args, "enabled");
@@ -322,7 +355,7 @@ internal sealed partial class QtShellBridge
             return;
         }
         uint modifiers = (uint)Number(c.Args, "modifiers"), key = (uint)Number(c.Args, "key");
-        if (modifiers is > 0 and <= 15 && key is >= 0x20 and <= 0xFE)
+        if (modifiers <= 15 && GlobalShortcut.ValidKey(key))
         {
             string error;
             bool success = Text(c.Args, "kind") switch
@@ -333,9 +366,12 @@ internal sealed partial class QtShellBridge
             };
             c.Notice = success ? "Raccourci enregistré" : error;
             if (success)
+            {
+                ChordMatcher.Shared.Remove(Text(c.Args, "kind") switch { "palette" => "palette", "wallpaper" => "wallpaper", _ => "dashboard" });
                 Send("shortcut-saved:" + Text(c.Args, "kind"));
+            }
         }
         else
-            c.Notice = "Choisis Ctrl, Alt ou Windows avec une autre touche.";
+            c.Notice = "Cette combinaison n’est pas utilisable.";
     }
 }

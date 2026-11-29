@@ -191,6 +191,22 @@ QtObject {
             kw: "plein ecran jeu video quiet fullscreen osd"
         },
         {
+            id: "hoverTabs",
+            page: 0,
+            section: qsTr("Panneau du haut"),
+            label: qsTr("Changer d'onglet au survol"),
+            desc: qsTr("Le panneau du haut affiche la page de l'onglet pointé, sans clic."),
+            kw: "onglet survol hover tab panneau haut dashboard"
+        },
+        {
+            id: "autoCloseOnLeave",
+            page: 0,
+            section: qsTr("Panneau du haut"),
+            label: qsTr("Fermer en sortant la souris"),
+            desc: qsTr("Le panneau du haut se ferme dès que la souris le quitte."),
+            kw: "fermer sortie souris survol auto close leave panneau haut"
+        },
+        {
             id: "topActivation",
             page: 0,
             section: qsTr("Panneau du haut"),
@@ -231,6 +247,14 @@ QtObject {
             kw: "batterie casque manette souris clavier bluetooth peripheriques niveau pile"
         },
         {
+            id: "standardTray",
+            page: 1,
+            section: qsTr("Barre d’icônes"),
+            label: qsTr("Zone de notification standard"),
+            desc: qsTr("Affiche dans le dock la zone de notification de Windows : chaque icône garde ses menus et son comportement"),
+            kw: "zone notification tray systray icones arriere plan menu steam"
+        },
+        {
             id: "bookmarksRail",
             page: 1,
             section: qsTr("Visibilité"),
@@ -247,12 +271,12 @@ QtObject {
             kw: "reseaux sociaux messagerie social rail droite"
         },
         {
-            id: "replaceTaskbar",
+            id: "dockAutoHide",
             page: 1,
             section: qsTr("Barre des tâches"),
-            label: qsTr("Masquer la barre des tâches de Windows"),
-            desc: qsTr("Elle se rétablit à tout moment depuis Général › Restauration."),
-            kw: "taskbar barre windows cacher remplacer hide"
+            label: qsTr("Masquer la barre des tâches"),
+            desc: qsTr("Activé : le dock flottant se masque tout seul. Désactivé : barre fixe sur toute la largeur, qui réserve sa place."),
+            kw: "taskbar barre dock cacher masquer hide auto fixe static"
         },
         {
             id: "iconSize",
@@ -261,6 +285,14 @@ QtObject {
             label: qsTr("Taille des aperçus de bureaux"),
             desc: qsTr("Taille des icônes dans les vues de bureaux et d’applications"),
             kw: "icones vignettes workspace taille size"
+        },
+        {
+            id: "dockScale",
+            page: 1,
+            section: qsTr("Barre des tâches"),
+            label: qsTr("Taille du dock"),
+            desc: qsTr("Taille de la barre du bas ; elle reste affichée pendant le réglage"),
+            kw: "dock barre taskbar taille size echelle scale zoom"
         },
         {
             id: "autoTile",
@@ -335,6 +367,14 @@ QtObject {
             label: qsTr("Navigateur des favoris"),
             desc: qsTr("Le navigateur dont Winlestia lit les favoris"),
             kw: "chrome edge firefox brave signets bookmarks browser"
+        },
+        {
+            id: "bookmarksIconSize",
+            page: 4,
+            section: qsTr("Favoris"),
+            label: qsTr("Taille des icônes"),
+            desc: qsTr("Taille des pastilles dans le panneau des favoris ; il reste affiché pendant le réglage"),
+            kw: "favoris signets bookmarks icones taille size rail"
         },
         {
             id: "bookmarksUnhide",

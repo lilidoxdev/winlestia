@@ -61,6 +61,21 @@ class ActionMixin:
         if name == 'preference' and args.get('key') == 'dictationKey':
             self._state.setdefault('settings', {})['dictationKey'] = int(args.get('value', 0xA5))
             self.changed.emit()
+        if name == 'preference' and args.get('key') == 'pillEdge' and args.get('value') in ('top', 'right', 'bottom', 'left'):
+            self._state.setdefault('settings', {})['pillEdge'] = args['value']
+            self.changed.emit()
+        if name == 'preference' and args.get('key') == 'pillPos':
+            self._state.setdefault('settings', {})['pillPos'] = max(0.0, min(1.0, float(args.get('value', 1))))
+            self.changed.emit()
+        if name == 'preference' and args.get('key') == 'bookmarksIconSize':
+            self._state.setdefault('settings', {})['bookmarksIconSize'] = max(32, min(72, round(float(args.get('value', 48)))))
+            self.changed.emit()
+        if name == 'preference' and args.get('key') == 'dockAutoHide':
+            self._state.setdefault('settings', {})['dockAutoHide'] = bool(args.get('enabled', True))
+            self.changed.emit()
+        if name == 'preference' and args.get('key') == 'dockScale':
+            self._state.setdefault('settings', {})['dockScale'] = max(75, min(150, round(float(args.get('value', 100)))))
+            self.changed.emit()
         if name == 'preference' and args.get('key') in ('glassOpacity', 'frameThickness'):
             key = args['key']
             value = (
@@ -185,6 +200,18 @@ class ActionMixin:
         if updated != self.client.subscription:
             self.client.subscription = updated
             kernel32.SetEvent(self.client.wakeup)
+
+    @Slot(float)
+    def reportDockBar(self, logical):
+        # Barre fixe du dock : hauteur logique (bande du cadre incluse) et écran, pour que le backend réserve le bord bas
+        # (appbar). 0 = pas de barre fixe (dock flottant masquable, masqué, ou plein écran).
+        logical = max(0.0, float(logical))
+        name = self._screen.name()
+        current = self.client.subscription
+        if current.get('dockBar') == logical and current.get('dockScreen') == name:
+            return
+        self.client.subscription = {**current, 'dockBar': logical, 'dockScreen': name}
+        kernel32.SetEvent(self.client.wakeup)
 
     @Slot(int)
     def openTab(self, index):

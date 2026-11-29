@@ -9,6 +9,9 @@ LockCard {
 
     property var model: []
 
+    // Hauteur donnée par la colonne (fillHeight) : ne dépend pas des enfants ancrés au bas de la carte (évite la boucle de liaison).
+    implicitHeight: head.implicitHeight + inset * 2
+
     StyledText {
         id: head
 

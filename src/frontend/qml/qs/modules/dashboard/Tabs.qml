@@ -14,9 +14,13 @@ Item {
 
     signal tabPressed(int index)
 
+    // Vrai pour la bande repliée (peek) de Main.qml ; faux pour les onglets du panneau déplié.
+    property bool strip: false
     required property real nonAnimWidth
     required property PersistentProperties state
     readonly property alias count: bar.count
+    // ~260 ms ; suit l'échelle des animations (effets allégés = quasi instantané).
+    readonly property int switchDuration: Math.round(260 * Appearance.anim.durations.scale)
 
     implicitHeight: bar.implicitHeight + indicator.implicitHeight + indicator.anchors.topMargin + separator.implicitHeight
 
@@ -85,15 +89,18 @@ Item {
             radius: Appearance.rounding.full
         }
 
+        // Glissement interruptible : chaque nouvelle cible reprend depuis la position courante (la dernière gagne).
         Behavior on x {
             Anim {
-                duration: Appearance.reducedEffects ? 0 : Appearance.anim.durations.normal
+                duration: root.switchDuration
+                easing.type: Easing.OutCubic
             }
         }
 
         Behavior on implicitWidth {
             Anim {
-                duration: Appearance.reducedEffects ? 0 : Appearance.anim.durations.normal
+                duration: root.switchDuration
+                easing.type: Easing.OutCubic
             }
         }
     }
@@ -124,6 +131,60 @@ Item {
             implicitHeight: icon.height + label.height
 
             cursorShape: Qt.PointingHandCursor
+
+            // Survol : bascule après un court délai d'intention (balayage en diagonale sans clignoter chaque page).
+            // Timer à usage unique, inactif hors survol ; le clic reste immédiat.
+            Timer {
+                id: hoverIntent
+
+                interval: 50
+                // Bande repliée : n'importe quel onglet (même le courant) déplie. Panneau déplié : seulement un autre onglet.
+                onTriggered: if (Bridge.panelAnimating !== true && (root.strip || root.state.currentTab !== tab.TabBar.index)) {
+                    root.state.currentTab = tab.TabBar.index;
+                    Bridge.openTab(tab.TabBar.index);
+                }
+            }
+
+            // Bande repliée : curseur sur un onglet à la fin de l'animation suffit, sans mouvement.
+            // Panneau déplié : le survol seul (contenu qui glisse sous un curseur immobile) ne déclenche rien ;
+            // un vrai mouvement est requis, y compris s'il a eu lieu pendant l'animation.
+            Connections {
+                target: Bridge
+
+                function onPanelAnimatingChanged(): void {
+                    if (Bridge.panelAnimating === true || !hoverHandler.hovered || hoverIntent.running || !(Bridge.settings.hoverTabs ?? true))
+                        return;
+                    if (root.strip || (hoverHandler.moved && root.state.currentTab !== tab.TabBar.index))
+                        hoverIntent.start();
+                }
+            }
+
+            HoverHandler {
+                id: hoverHandler
+
+                property point origin
+                property bool moved: false
+
+                enabled: Bridge.settings.hoverTabs ?? true
+                onHoveredChanged: {
+                    origin = point.position;
+                    moved = false;
+                    hoverIntent.stop();
+                    if (hovered && root.strip && Bridge.panelAnimating !== true)
+                        hoverIntent.start();
+                }
+                onPointChanged: {
+                    if (!hovered || moved)
+                        return;
+                    const dx = point.position.x - origin.x;
+                    const dy = point.position.y - origin.y;
+                    if (dx * dx + dy * dy <= 4)
+                        return;
+                    moved = true;
+                    if (!hoverIntent.running && Bridge.panelAnimating !== true && (root.strip || root.state.currentTab !== tab.TabBar.index))
+                        hoverIntent.start();
+                }
+            }
 
             onPressed: event => {
                 root.state.currentTab = tab.TabBar.index;

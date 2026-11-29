@@ -15,6 +15,22 @@ internal static class ShortcutGateRules
         && action is HotkeyAction.Palette or HotkeyAction.Capture or HotkeyAction.Toggle;
 }
 
+internal static class ShortcutActions
+{
+    // Action déclenchée par l'accord d'un raccourci du catalogue (ceux qui ne passent pas par RegisterHotKey).
+    internal static HotkeyAction OfId(string id) => id switch
+    {
+        "dashboard" => HotkeyAction.Toggle,
+        "palette" => HotkeyAction.Palette,
+        "settings" => HotkeyAction.Settings,
+        "wallpaper" => HotkeyAction.Wallpaper,
+        "capture" => HotkeyAction.Capture,
+        "pin" => HotkeyAction.Pin,
+        "lock" => HotkeyAction.Lock,
+        _ => HotkeyAction.None
+    };
+}
+
 internal interface IShortcutBindings : IDisposable
 {
     string ShortcutStatus

@@ -120,6 +120,12 @@ internal sealed partial class QtShellBridge
         nextTasks = DateTime.MinValue;
     }
 
+    [BridgeAction("trayClick")]
+    void OnTrayClick(BridgeCall c)
+    {
+        c.Notice = TrayAction(c.Args);
+    }
+
     [BridgeAction("dockPreview")]
     void OnDockPreview(BridgeCall c)
     {

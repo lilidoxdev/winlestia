@@ -14,7 +14,7 @@ public class BridgeHandlerTests
     });
 
     [Fact]
-    public void RealTableRegistersExactlyTheSchemaActions() => Assert.Equal(135, QtShellBridge.ActionNames.Count);
+    public void RealTableRegistersExactlyTheSchemaActions() => Assert.Equal(136, QtShellBridge.ActionNames.Count);
 
     [Fact]
     public void UnknownCommandLeavesTheStateReply() => With(r =>
@@ -288,6 +288,8 @@ public class BridgeHandlerTests
     [InlineData("lyrics", nameof(Preferences.Lyrics))]
     [InlineData("quietFullscreen", nameof(Preferences.QuietFullscreen))]
     [InlineData("desktopIndicator", nameof(Preferences.DesktopIndicator))]
+    [InlineData("hoverTabs", nameof(Preferences.HoverTabs))]
+    [InlineData("autoCloseOnLeave", nameof(Preferences.AutoCloseOnLeave))]
     [InlineData("dockDrawerOpen", nameof(Preferences.DockDrawerOpen))]
     [InlineData("bookmarksRailVisible", nameof(Preferences.BookmarksRailVisible))]
     [InlineData("socialRailVisible", nameof(Preferences.SocialRailVisible))]
@@ -312,6 +314,15 @@ public class BridgeHandlerTests
     [InlineData("dockWidth", 9000.0, 4000.0)]
     [InlineData("frameThickness", 2.0, 4.0)]
     [InlineData("frameThickness", 22.4, 22.0)]
+    [InlineData("bookmarksIconSize", 5.0, 32.0)]
+    [InlineData("bookmarksIconSize", 500.0, 72.0)]
+    [InlineData("bookmarksIconSize", 47.6, 48.0)]
+    [InlineData("dockScale", 10.0, 75.0)]
+    [InlineData("dockScale", 900.0, 150.0)]
+    [InlineData("dockScale", 112.4, 112.0)]
+    [InlineData("pillPos", -1.0, 0.0)]
+    [InlineData("pillPos", 7.0, 1.0)]
+    [InlineData("pillPos", 0.25, 0.25)]
     [InlineData("glassOpacity", 0.0, .02)]
     [InlineData("glassOpacity", 3.0, .95)]
     [InlineData("motion", 9.0, 1.5)]
@@ -325,6 +336,16 @@ public class BridgeHandlerTests
         r.Run("preference", "{\"key\":\"" + key + "\",\"value\":" + sent.ToString(System.Globalization.CultureInfo.InvariantCulture) + "}");
         var prop = typeof(Preferences).GetProperty(char.ToUpperInvariant(key[0]) + key.Substring(1))!;
         Assert.Equal(expected, Convert.ToDouble(prop.GetValue(r.Prefs)));
+    });
+
+    [Fact]
+    public void PillEdgeAcceptsOnlyScreenEdges() => With(r =>
+    {
+        Assert.Equal("right", r.Prefs.PillEdge);
+        r.Run("preference", "{\"key\":\"pillEdge\",\"value\":\"left\"}");
+        Assert.Equal("left", r.Prefs.PillEdge);
+        r.Run("preference", "{\"key\":\"pillEdge\",\"value\":\"middle\"}");
+        Assert.Equal("left", r.Prefs.PillEdge);
     });
 
     [Fact]
@@ -398,15 +419,15 @@ public class BridgeHandlerTests
     });
 
     [Theory]
-    [InlineData("{\"modifiers\":0,\"key\":75}")]
     [InlineData("{\"modifiers\":16,\"key\":75}")]
-    [InlineData("{\"modifiers\":3,\"key\":31}")]
+    [InlineData("{\"modifiers\":3,\"key\":7}")]
+    [InlineData("{\"modifiers\":0,\"key\":16}")]
     [InlineData("{\"modifiers\":3,\"key\":255}")]
     [InlineData("{}")]
     public void ShortcutOutOfRangeAsksForAValidCombination(string args) => With(r =>
     {
         var (_, c, events) = r.Run("shortcut", args);
-        Assert.Equal("Choisis Ctrl, Alt ou Windows avec une autre touche.", c.Notice);
+        Assert.Equal("Cette combinaison n’est pas utilisable.", c.Notice);
         Assert.Empty(r.Owner.KeysStub.Calls);
         Assert.Empty(events);
     });

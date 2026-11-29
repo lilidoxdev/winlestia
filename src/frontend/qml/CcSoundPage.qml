@@ -28,7 +28,7 @@ Item {
 
     component Section: StyledText {
         Layout.topMargin: Appearance.spacing.smaller
-        Layout.leftMargin: 4
+        Layout.leftMargin: Appearance.px(4)
         font.pointSize: Appearance.font.size.small
         color: Colours.palette.m3onSurfaceVariant
     }
@@ -59,9 +59,9 @@ Item {
             id: chip
             x: 12
             y: 10
-            width: 36
-            height: 36
-            radius: 18
+            width: Appearance.px(36)
+            height: Appearance.px(36)
+            radius: Appearance.px(18)
             color: row.chosen ? Colours.palette.m3primary : Colours.palette.m3secondaryContainer
             MaterialIcon {
                 anchors.centerIn: parent
@@ -84,7 +84,7 @@ Item {
             id: tick
             objectName: "soundTick"
             anchors.right: parent.right
-            anchors.rightMargin: 16
+            anchors.rightMargin: Appearance.px(16)
             y: 28 - height / 2
             text: "check"
             color: Colours.palette.m3primary
@@ -100,7 +100,7 @@ Item {
             x: 12
             y: 56
             width: row.width - 24
-            height: 44
+            height: Appearance.px(44)
             icon: row.modelData.muted ? "mic_off" : "mic"
             source: row.modelData.volume ?? 0
             onMoved: Bridge.action("deviceVolume", {
@@ -136,7 +136,7 @@ Item {
             ColumnLayout {
                 id: body
                 width: scroll.width
-                spacing: 2
+                spacing: Appearance.px(2)
                 Section {
                     text: qsTr("Sortie audio")
                 }
@@ -163,7 +163,7 @@ Item {
                 StyledText {
                     visible: outRep.count === 0
                     Layout.fillWidth: true
-                    Layout.leftMargin: 4
+                    Layout.leftMargin: Appearance.px(4)
                     text: Bridge.audioReady ? qsTr("Aucune sortie audio détectée") : qsTr("Recherche des périphériques…")
                     font.pointSize: Appearance.font.size.small
                     color: Colours.palette.m3outline
@@ -183,7 +183,7 @@ Item {
                 StyledText {
                     visible: inRep.count === 0
                     Layout.fillWidth: true
-                    Layout.leftMargin: 4
+                    Layout.leftMargin: Appearance.px(4)
                     text: Bridge.audioReady ? qsTr("Aucun microphone connecté") : qsTr("Recherche des périphériques…")
                     font.pointSize: Appearance.font.size.small
                     color: Colours.palette.m3outline
@@ -203,17 +203,17 @@ Item {
                         interactive: false
                         first: index === 0
                         last: index === appRep.count - 1
-                        implicitHeight: 96
+                        implicitHeight: Appearance.px(96)
                         ColumnLayout {
                             anchors.fill: parent
-                            anchors.margins: 12
+                            anchors.margins: Appearance.px(12)
                             spacing: Appearance.spacing.smaller
                             RowLayout {
                                 Layout.fillWidth: true
                                 spacing: Appearance.spacing.smaller
                                 Image {
-                                    Layout.preferredWidth: 24
-                                    Layout.preferredHeight: 24
+                                    Layout.preferredWidth: Appearance.px(24)
+                                    Layout.preferredHeight: Appearance.px(24)
                                     sourceSize.width: Math.ceil(24 * Screen.devicePixelRatio)
                                     sourceSize.height: Math.ceil(24 * Screen.devicePixelRatio)
                                     source: Bridge.iconUrl(app.modelData.id, Bridge.iconRevision)
@@ -252,7 +252,7 @@ Item {
                 StyledText {
                     visible: appRep.count === 0
                     Layout.fillWidth: true
-                    Layout.leftMargin: 4
+                    Layout.leftMargin: Appearance.px(4)
                     text: Bridge.audioReady ? qsTr("Aucune application ne joue de son") : qsTr("Recherche des sessions audio…")
                     font.pointSize: Appearance.font.size.small
                     color: Colours.palette.m3outline

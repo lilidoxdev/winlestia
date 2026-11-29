@@ -39,8 +39,8 @@ EdgeRail {
                     readonly property bool muted: rail.globalMuted || (modelData.muted ?? false)
                     readonly property int count: modelData.count ?? 0
                     readonly property bool connected: modelData.connected ?? false
-                    Layout.preferredWidth: 54
-                    Layout.preferredHeight: 54
+                    Layout.preferredWidth: Appearance.px(54)
+                    Layout.preferredHeight: Appearance.px(54)
                     Layout.alignment: Qt.AlignHCenter
                     Image {
                         anchors.fill: parent
@@ -75,7 +75,7 @@ EdgeRail {
                         property string label: logo.count > 99 ? "99+" : String(logo.count)
                         x: -4
                         y: -8
-                        height: 22
+                        height: Appearance.px(22)
                         width: Math.max(22, badgeText.implicitWidth + 10)
                         radius: Appearance.rounding.full
                         color: Colours.palette.m3error
@@ -103,8 +103,8 @@ EdgeRail {
                     Rectangle {
                         objectName: "muted-" + logo.modelData.id
                         visible: logo.muted || !logo.connected
-                        width: 20
-                        height: 20
+                        width: Appearance.px(20)
+                        height: Appearance.px(20)
                         radius: Appearance.rounding.full
                         x: logo.width - width + 4
                         y: logo.height - height + 4
@@ -123,7 +123,7 @@ EdgeRail {
             Rectangle {
                 visible: rail.networks.length > 0
                 Layout.alignment: Qt.AlignHCenter
-                implicitWidth: 34
+                implicitWidth: Appearance.px(34)
                 implicitHeight: 1
                 color: Colours.palette.m3outlineVariant
             }
@@ -146,7 +146,7 @@ EdgeRail {
         id: chevron
         objectName: "socialChevron"
         width: rail.chevronW
-        height: 56
+        height: Appearance.px(56)
         y: (parent.height - height) / 2
         x: rail.width - width + rail.offset
         StateLayer {
@@ -377,8 +377,8 @@ EdgeRail {
                         anchors.margins: Appearance.padding.smaller
                         spacing: Appearance.spacing.small
                         Image {
-                            Layout.preferredWidth: 24
-                            Layout.preferredHeight: 24
+                            Layout.preferredWidth: Appearance.px(24)
+                            Layout.preferredHeight: Appearance.px(24)
                             Layout.alignment: Qt.AlignTop
                             sourceSize.width: 48
                             sourceSize.height: 48

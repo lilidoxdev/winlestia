@@ -21,7 +21,7 @@ RowLayout {
     StyledRect {
         id: searchBox
         Layout.fillWidth: true
-        implicitHeight: 50
+        implicitHeight: Appearance.px(50)
         radius: Appearance.rounding.full
         color: query.activeFocus ? Colours.palette.m3surfaceContainerHighest : Colours.palette.m3surfaceContainerHigh
         Rectangle {

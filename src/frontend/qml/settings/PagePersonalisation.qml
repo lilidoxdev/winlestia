@@ -440,6 +440,32 @@ ColumnLayout {
         label: qsTr("Panneau du haut")
 
         SettingsRow {
+            rowId: "hoverTabs"
+
+            SettingsSwitch {
+                objectName: "hoverTabsToggle"
+                value: Bridge.settings.hoverTabs ?? true
+                onToggled: Bridge.action("preference", {
+                    key: "hoverTabs",
+                    enabled: checked
+                })
+            }
+        }
+
+        SettingsRow {
+            rowId: "autoCloseOnLeave"
+
+            SettingsSwitch {
+                objectName: "autoCloseOnLeaveToggle"
+                value: Bridge.settings.autoCloseOnLeave ?? true
+                onToggled: Bridge.action("preference", {
+                    key: "autoCloseOnLeave",
+                    enabled: checked
+                })
+            }
+        }
+
+        SettingsRow {
             rowId: "topActivation"
             hint: SettingsIndex.desc("topActivation") + " (" + (Bridge.settings.topActivationMargin ?? 2) + " px)"
             preview: Component {

@@ -23,10 +23,11 @@ JsonObject {
     }
 
     component Sizes: JsonObject {
-        property int itemWidth: 600
-        property int itemHeight: 57
-        property int wallpaperWidth: 280
-        property int wallpaperHeight: 200
+        readonly property real scale: Bridge.uiScale ?? 1
+        property int itemWidth: Math.round(600 * scale)
+        property int itemHeight: Math.round(57 * scale)
+        property int wallpaperWidth: Math.round(280 * scale)
+        property int wallpaperHeight: Math.round(200 * scale)
     }
 
     property list<var> actions: [

@@ -20,6 +20,7 @@ Item {
     property string scope: "apps"
     property string category: "Tout"
     readonly property bool dialogOpen: editor.open
+    readonly property bool menuOpen: context.opened
     // Le champ de recherche vit dans WorkspaceSearchRow : on l'expose sous l'ancien nom `query`.
     readonly property alias query: searchRow.queryField
     property bool favoritesOnly: false

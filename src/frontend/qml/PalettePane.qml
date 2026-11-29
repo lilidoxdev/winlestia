@@ -55,12 +55,16 @@ Column {
             text: qsTr("↑ ↓ naviguer · Entrée ouvrir · Échap fermer")
             font.pointSize: Appearance.font.size.small
             color: Colours.palette.m3outline
+            elide: Text.ElideRight
             Layout.fillWidth: true
+            Layout.minimumWidth: 0
         }
         StyledText {
             text: qsTr("> commandes · 24 × 7 calculer")
             font.pointSize: Appearance.font.size.small
             color: Colours.palette.m3outline
+            elide: Text.ElideRight
+            Layout.maximumWidth: footer.width * 0.5
         }
     }
     function reset() {

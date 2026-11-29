@@ -11,9 +11,9 @@ import qs.config
 StyledRect {
     id: side
     required property var browser
-    Layout.preferredWidth: 252
-    Layout.minimumWidth: 252
-    Layout.maximumWidth: 252
+    Layout.preferredWidth: Appearance.px(252)
+    Layout.minimumWidth: Appearance.px(252)
+    Layout.maximumWidth: Appearance.px(252)
     Layout.fillWidth: false
     Layout.fillHeight: true
     radius: Appearance.rounding.large
@@ -32,8 +32,8 @@ StyledRect {
             Layout.bottomMargin: Appearance.spacing.normal
             spacing: Appearance.spacing.normal
             StyledRect {
-                implicitWidth: 40
-                implicitHeight: 40
+                implicitWidth: Appearance.px(40)
+                implicitHeight: Appearance.px(40)
                 radius: Appearance.rounding.full
                 color: Colours.palette.m3primaryContainer
                 MaterialIcon {
@@ -63,7 +63,7 @@ StyledRect {
             // Pastille de sélection glissante : un seul rectangle qui rebondit d'un élément à l'autre.
             Rectangle {
                 width: parent.width
-                height: 48
+                height: Appearance.px(48)
                 radius: Appearance.rounding.full
                 color: Colours.palette.m3secondaryContainer
                 visible: browser.navIndex >= 0

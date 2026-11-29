@@ -44,14 +44,14 @@ Item {
         }
         StyledRect {
             Layout.fillWidth: true
-            implicitHeight: 48
+            implicitHeight: Appearance.px(48)
             radius: Appearance.rounding.large
             color: Colours.palette.m3surfaceContainer
             StyledTextField {
                 id: query
                 anchors.fill: parent
-                anchors.leftMargin: 18
-                anchors.rightMargin: 18
+                anchors.leftMargin: Appearance.px(18)
+                anchors.rightMargin: Appearance.px(18)
                 placeholderText: qsTr("Rechercher dans l’historique")
             }
         }
@@ -68,7 +68,7 @@ Item {
                 id: row
                 required property var modelData
                 width: list.width
-                implicitHeight: 76
+                implicitHeight: Appearance.px(76)
                 radius: Appearance.rounding.normal
                 color: Colours.palette.m3surfaceContainerLow
                 StateLayer {
@@ -89,8 +89,8 @@ Item {
                         color: Colours.palette.m3primary
                     }
                     Image {
-                        Layout.preferredWidth: 55
-                        Layout.preferredHeight: 45
+                        Layout.preferredWidth: Appearance.px(55)
+                        Layout.preferredHeight: Appearance.px(45)
                         sourceSize.width: Math.ceil(55 * Screen.devicePixelRatio)
                         sourceSize.height: Math.ceil(45 * Screen.devicePixelRatio)
                         source: Bridge.localUrl(row.modelData.image)

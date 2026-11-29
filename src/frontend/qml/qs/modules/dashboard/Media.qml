@@ -271,7 +271,7 @@ Item {
             id: slider
 
             enabled: !!Players.active
-            implicitWidth: 280
+            implicitWidth: Appearance.px(280)
             implicitHeight: Appearance.padding.normal * 3
 
             onMoved: {
@@ -351,8 +351,8 @@ Item {
                 visible: false
                 from: 0
                 to: 100
-                implicitWidth: 100
-                implicitHeight: 28
+                implicitWidth: Appearance.px(100)
+                implicitHeight: Appearance.px(28)
                 onMoved: Bridge.action("mediaVolume", {
                     value: value
                 })

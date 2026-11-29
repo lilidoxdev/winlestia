@@ -22,7 +22,7 @@ StyledRect {
     signal previous
     signal next
 
-    implicitWidth: 480
+    implicitWidth: Math.round(480 * (Bridge.uiScale ?? 1))
     // Largeur utile du texte : un Text qui retourne à la ligne doit recevoir une largeur explicite dans une mise en page.
     readonly property real inner: width - Appearance.padding.large * 2
     implicitHeight: column.implicitHeight + Appearance.padding.large * 2
@@ -45,8 +45,8 @@ StyledRect {
             spacing: Appearance.spacing.normal
 
             StyledRect {
-                implicitWidth: 44
-                implicitHeight: 44
+                implicitWidth: Math.round(44 * (Bridge.uiScale ?? 1))
+                implicitHeight: Math.round(44 * (Bridge.uiScale ?? 1))
                 radius: Appearance.rounding.full
                 color: Colours.palette.m3primaryContainer
 
@@ -115,9 +115,9 @@ StyledRect {
                     Rectangle {
                         required property int index
 
-                        width: index === card.index ? 16 : 5
-                        height: 5
-                        radius: 3
+                        width: Math.max(2, Math.round((index === card.index ? 16 : 5) * (Bridge.uiScale ?? 1)))
+                        height: Math.max(2, Math.round(5 * (Bridge.uiScale ?? 1)))
+                        radius: Math.round(3 * (Bridge.uiScale ?? 1))
                         color: index === card.index ? Colours.palette.m3primary : Colours.palette.m3outlineVariant
 
                         Behavior on width {

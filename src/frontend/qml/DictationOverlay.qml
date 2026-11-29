@@ -27,7 +27,7 @@ Window {
     // La dictée partage l'emplacement bas-centre avec le dock : le dock se rétracte d'abord
     // (et revient une fois la pastille partie), la pastille n'émerge que lorsque l'emplacement est libre.
     property bool dockWas: false
-    readonly property bool dockClear: !dock || !dock.visible || (!dock.shown && (dock.reduced ? dock.fade < 0.05
+    readonly property bool dockClear: !dock || !dock.visible || dock.pinned || (!dock.shown && (dock.reduced ? dock.fade < 0.05
         : dock.offset >= dock.height - 2))
     readonly property bool open: shown && dockClear
     property real fade: open ? 1 : 0
@@ -57,10 +57,11 @@ Window {
         }
     }
     readonly property real pillWidth: animW + 2 * r
-    width: 480
-    height: 64
+    width: Appearance.px(480)
+    height: Appearance.px(64)
     x: area.x + (area.width - width) / 2
     y: area.y + area.height - height - (Bridge.screenFullscreen ? 12 : Math.max(0, Config.border.thickness))
+        - (dock && dock.pinned ? dock.height + 8 : 0)
     visible: area.width > 0 && live
     function settle() {
         if (open)
@@ -184,8 +185,8 @@ Window {
             }
             Rectangle {
                 id: badge
-                width: 40
-                height: 40
+                width: Appearance.px(40)
+                height: Appearance.px(40)
                 radius: Appearance.rounding.full
                 x: 14
                 anchors.verticalCenter: parent.verticalCenter
@@ -258,15 +259,15 @@ Window {
             Row {
                 x: transLabel.x + transLabel.implicitWidth + 8
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 4
+                spacing: Appearance.px(4)
                 opacity: root.st === "transcribing" ? 1 : 0
                 visible: opacity > 0.01
                 Repeater {
                     model: 3
                     Rectangle {
                         required property int index
-                        width: 5
-                        height: 5
+                        width: Appearance.px(5)
+                        height: Appearance.px(5)
                         radius: Appearance.rounding.full
                         color: Colours.palette.m3primary
                         opacity: 0.3 + 0.7 * Math.max(0, Math.sin(root.t * 6 - index * 0.9))
@@ -295,7 +296,7 @@ Window {
                 }
                 Rectangle {
                     visible: !root.reduced
-                    width: 44
+                    width: Appearance.px(44)
                     height: parent.height
                     x: ((root.t * 0.9) % 1.6 - 0.3) * (loadBox.width + 44) - 44
                     gradient: Gradient {
@@ -320,8 +321,8 @@ Window {
                 id: chip
                 visible: (root.st === "done" || root.st === "typing") && Bridge.dictationLang !== ""
                 x: root.contentX
-                width: 34
-                height: 22
+                width: Appearance.px(34)
+                height: Appearance.px(22)
                 radius: Appearance.rounding.full
                 anchors.verticalCenter: parent.verticalCenter
                 color: Colours.palette.m3secondaryContainer

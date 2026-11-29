@@ -16,7 +16,7 @@
 
 # -CI : fabrication de verification sur runner CI. Les composants natifs ignores par git (MSVC requis) sont
 # remplaces par des fichiers vides : le setup produit sert uniquement de test de fumee, jamais de livraison.
-param([switch]$CI)
+param([switch]$CI, [switch]$PayloadOnly)
 
 $ErrorActionPreference = 'Stop'
 $root    = Split-Path $PSScriptRoot -Parent
@@ -219,6 +219,7 @@ New-Item -ItemType Directory -Force -Path $winjetsDest | Out-Null
 robocopy (Join-Path $root 'src\winjets\builtin') $winjetsDest /E /NFL /NDL /NJH /NJS /NP /XF '*.log' '*.tmp' | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "Copie des Winjets inclus échouée (robocopy $LASTEXITCODE)." }
 $LASTEXITCODE = 0
+if ($PayloadOnly) { Write-Host "`nTerminé : build\payload (setup Inno ignoré)" -ForegroundColor Green; exit 0 }
 Write-Host '→ Compilation du setup' -ForegroundColor Cyan
 $iscc = @(
     "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",

@@ -5,8 +5,8 @@ import qs.config
 import "."
 
 // Petit aperçu décoratif (≈ 120×72) des pages Dock, Raccourcis et Médias : montre en direct où à l'écran agit un réglage.
-// kind : dock | iconSize | peripheral | dockLayout | rail | autoTile | tiles | shortcut | osd | pill | lyrics | dictation
-// value : booléen (interrupteurs), taille en px (iconSize), nombre d'éléments de la barre (dockLayout), variante (tiles :
+// kind : dock | dockMode | iconSize | dockScale | peripheral | dockLayout | rail | autoTile | tiles | shortcut | osd | pill | lyrics | dictation
+// value : booléen (interrupteurs), taille en px (iconSize), échelle du dock en % (dockScale), nombre d'éléments de la barre (dockLayout), variante (tiles :
 //         focus | swap | float | grow | shrink | exclude), identifiant du raccourci (shortcut).
 // value2 : côté (rail : left | right), nombre d'appareils (peripheral), éléments du tiroir (dockLayout),
 //          combinaison de touches (shortcut), nom de la touche (dictation).
@@ -243,7 +243,7 @@ Item {
                 Item {
                     id: dockView
 
-                    visible: root.kind === "dock" || root.kind === "iconSize" || root.kind === "peripheral" || root.kind === "dockLayout"
+                    visible: root.kind === "dock" || root.kind === "dockMode" || root.kind === "iconSize" || root.kind === "dockScale" || root.kind === "peripheral" || root.kind === "dockLayout"
                     anchors.fill: parent
 
                     Win {
@@ -252,17 +252,18 @@ Item {
                         width: parent.width * 0.7
                         height: parent.height * 0.36
                     }
-                    // « dock » éteint : la barre des tâches de Windows reprend la place.
+                    // « dock » éteint : la barre des tâches de Windows reprend la place. « dockMode » éteint : barre fixe pleine largeur.
                     Fade {
-                        visible: root.kind === "dock"
+                        visible: root.kind === "dock" || root.kind === "dockMode"
                         opacity: root.flag ? 0 : 1
                         anchors.left: parent.left
                         anchors.right: parent.right
                         anchors.bottom: parent.bottom
-                        height: 8
+                        height: root.kind === "dockMode" ? mainDock.height + 6 : 8
                         color: root.tone(root.pal.m3onSurface, 0.24)
 
                         Rectangle {
+                            visible: root.kind === "dock"
                             x: 3
                             anchors.verticalCenter: parent.verticalCenter
                             width: 20
@@ -279,7 +280,7 @@ Item {
                         visible: root.kind !== "peripheral"
                         opacity: root.kind === "dock" && !root.flag ? 0 : 1
                         count: isLayout ? root.clamp(Number(root.value), 1, 8) : 5
-                        iw: root.kind === "iconSize" ? 6 + (root.clamp(Number(root.value), 40, 80) - 40) / 40 * 7 : isLayout ? 8 : 9
+                        iw: root.kind === "iconSize" ? 6 + (root.clamp(Number(root.value), 40, 80) - 40) / 40 * 7 : root.kind === "dockScale" ? 9 * root.clamp(Number(root.value), 75, 150) / 100 : isLayout ? 8 : 9
                         x: (parent.width - width) / 2
                         y: parent.height - height - 3
 

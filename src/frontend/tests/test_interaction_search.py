@@ -139,3 +139,13 @@ class PaletteSourcesTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_workspace_app_found_by_partial_accentless_name():
+    import search
+
+    for query in ('lichi', 'LICHI', 'lichíi'):
+        needle = search.fold(query)
+        entry = {'id': 'dock:x', 'name': 'lichii', 'category': 'Applications'}
+        assert search.app_score(needle, needle.split(), entry) is not None
+    assert search.app_score('zelda', ['zelda'], {'id': 'a', 'name': 'lichii', 'category': 'Applications'}) is None

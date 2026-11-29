@@ -96,11 +96,41 @@ internal sealed partial class QtShellBridge : IDisposable
     static readonly JsonSerializerOptions Json = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
     internal void DisplaysChanged() => frame.DisplaysChanged();
+    // Libère l'espace réservé par la barre fixe du dock (barre Windows rétablie, moteur arrêté).
+    internal void ReleaseDockBar() => frame.ReleaseBar();
     internal bool Visible => active;
     internal bool DialogOpen;
+    bool capturingShortcut;
+    // Levé quand l'enregistreur de raccourci s'ouvre ou se ferme : les liaisons globales se mettent en pause le temps de la saisie.
+    internal event Action<bool>? CaptureModeChanged;
     internal bool CapturingShortcut
     {
-        get; private set;
+        get => capturingShortcut;
+        private set
+        {
+            if (capturingShortcut == value)
+                return;
+            capturingShortcut = value;
+            if (value)
+                StartKeyCapture();
+            else
+                KeyCapture.Shared.Stop();
+            CaptureModeChanged?.Invoke(value);
+        }
+    }
+    // Le hook clavier existant rapporte les touches à l'interface le temps de la saisie (20 s au plus, délai armé ici seulement).
+    internal void StartKeyCapture() =>
+        KeyCapture.Shared.Start((vk, up) => dispatcher.BeginInvoke(DispatcherPriority.Input, (Action)(() => Send("keycap:" + (up ? "u:" : "d:") + vk))),
+            OnCaptureEnded);
+    // Fin spontanée de la capture (délai ou combinaison de secours), levée hors du fil d'interface.
+    void OnCaptureEnded()
+    {
+        if (!disposed)
+            _ = dispatcher.BeginInvoke(DispatcherPriority.Input, (Action)(() =>
+            {
+                CapturingShortcut = false;
+                Send("keycap:stop");
+            }));
     }
     internal void CaptureHotkey(IntPtr data)
     {
@@ -169,7 +199,7 @@ internal sealed partial class QtShellBridge : IDisposable
         Safe.Try(() =>
         {
             foreach (string stale in Directory.GetFiles(Path.Combine(cache, "icons"), "*.fb.png").Concat(Directory.GetFiles(Path.Combine(
-                cache, "icons"), "win-*.png")))
+                cache, "icons"), "win-*.png")).Concat(Directory.GetFiles(Path.Combine(cache, "icons"), "tray-*.png")))
                 File.Delete(stale);
         });
 
@@ -385,6 +415,7 @@ internal sealed partial class QtShellBridge : IDisposable
         if (disposed)
             return;
         disposed = true;
+        CapturingShortcut = false;
         var running = frontend;
         frontend = null;
         StopProcess(running);

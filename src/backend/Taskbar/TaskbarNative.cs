@@ -34,6 +34,9 @@ internal static class TaskbarNative
     }
     internal sealed record AppWindow(IntPtr Handle, string Title, string Path)
     {
+        // Identité lue sur la fenêtre (AppUserModelID, nom de relance) ; vide quand la fenêtre n'en déclare pas.
+        internal string Aumid { get; init; } = "";
+        internal string DisplayName { get; init; } = "";
         internal string RealPath => CatalogueWatchRules.IsPseudoPath(Path) ? "" : Path;
     }
     [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
@@ -108,6 +111,34 @@ internal static class TaskbarNative
             finally { PropVariantClear(ref value); }
         }
         catch { return ""; }
+        finally { if (store != null) Marshal.ReleaseComObject(store); }
+    }
+    // Propriétés de relance de la fenêtre : AppUserModel_ID (5), RelaunchCommand (2), RelaunchIconResource (3), RelaunchDisplayNameResource (4).
+    internal static (string Aumid, string Command, string Icon, string Name) WindowRelaunchProps(IntPtr window)
+    {
+        IPropertyStore? store = null;
+        try
+        {
+            Guid iid = typeof(IPropertyStore).GUID;
+            if (SHGetPropertyStoreForWindow(window, ref iid, out store) != 0 || store == null)
+                return default;
+            string Read(uint id)
+            {
+                var key = new PropKey { Format = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), Id = id };
+                if (store.GetValue(ref key, out var value) != 0)
+                    return "";
+                try
+                {
+                    if (value.Type != 31 || PropVariantToStringAlloc(ref value, out IntPtr text) != 0 || text == IntPtr.Zero)
+                        return "";
+                    try { return Marshal.PtrToStringUni(text) ?? ""; }
+                    finally { Marshal.FreeCoTaskMem(text); }
+                }
+                finally { PropVariantClear(ref value); }
+            }
+            return (Read(5), Read(2), Read(3), Read(4));
+        }
+        catch { return default; }
         finally { if (store != null) Marshal.ReleaseComObject(store); }
     }
     // Empaqueté = id AppsFolder avec une famille de paquet (« Name_hash!App ») ; les ids de bureau simples (un chemin ou un nom nu)
@@ -312,19 +343,27 @@ internal static class TaskbarNative
             {
                 // Processus fermé ou inaccessible : chemin d'image vide.
             }
+            string windowAumid = "", displayName = "";
             if (NeedsPackageKey(path))
             {
                 string aumid = AppUserModelId(h);
+                windowAumid = aumid;
                 if (aumid.Contains('!'))
                     path = @"shell:AppsFolder\" + aumid;
+            }
+            else
+            {
+                GetWindowThreadProcessId(h, out uint ownerPid);
+                (path, windowAumid, displayName) = WindowIdentity.Resolve(h, ownerPid, path);
             }
             if (path.EndsWith(@"\ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase))
                 path = "";
             if (string.IsNullOrEmpty(path))
                 path = CatalogueWatchRules.PseudoPath(h.ToInt64());
-            result.Add(new(h, title, path));
+            result.Add(new AppWindow(h, title, path) { Aumid = windowAumid, DisplayName = displayName });
             return true;
         }, IntPtr.Zero);
+        WindowIdentity.Prune(result.Select(w => w.Handle));
         return result;
     }
     internal static void Activate(AppWindow app)

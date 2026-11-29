@@ -82,7 +82,7 @@ internal sealed class ShellTaskbar : IDisposable
             enabled = true;
             CreateBars();
             TaskbarNative.HideExplorer();
-            tray = TrayHost.Start();
+            tray = TrayHost.Acquire();
             if (owner.QtShell == null)
                 foreach (var bar in bars)
                     bar.Register();
@@ -194,7 +194,8 @@ internal sealed class ShellTaskbar : IDisposable
         enabled = false;
         windowsKey?.Dispose();
         windowsKey = null;
-        tray?.Dispose();
+        // Compté : l'hôte reste actif si le réglage standardTray (Coordinator) l'utilise encore.
+        TrayHost.Release(tray);
         tray = null;
         refresh.Stop();
         foreach (var hook in hooks)

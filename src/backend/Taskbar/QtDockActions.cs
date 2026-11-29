@@ -11,8 +11,12 @@ namespace PanneauxGlass;
 internal sealed partial class QtShellBridge
 {
     object[] runningApps = Array.Empty<object>();
+    readonly DockOrder dockOrder = new();
     // Bulle d'aperçu des fenêtres (DockPreviewPopup.cs) : hwnd/titre par id d'élément du dock, rafraîchis à chaque RefreshDockApps.
     readonly DockPreviewHost dockPreview = new(); readonly Dictionary<string, PreviewWindow[]> dockWindows = new();
+    // Listes de raccourcis natives par id d'élément du dock (mêmes indices que le modèle envoyé à QML) ; rafraîchies avec le dock.
+    // Remplacé d'un bloc (jamais modifié en place) : la lecture par jumpItem ne croise donc jamais un remplissage en cours.
+    Dictionary<string, JumpCategory[]> dockJump = new();
     void DockPreviewOpen(JsonElement args)
     {
         string id = Text(args, "id");
@@ -60,20 +64,41 @@ internal sealed partial class QtShellBridge
         new(StringComparer.OrdinalIgnoreCase);
     (double Cpu, int Memory, int Count) UsageOf(string path) => usageByPath.TryGetValue(path, out var u)
         ? (Math.Round(u.Cpu, 1), (int)Math.Round(u.MemoryBytes / 1048576.0), u.Count) : (0, 0, 0);
+    // Un programme vu en fenêtre (portable compris) rejoint l'espace et les préférences : il apparaît dans les catégories et la recherche,
+    // sans polling supplémentaire (le passage suit le rafraîchissement du dock).
+    void IndexLaunchedApps(IEnumerable<TaskbarNative.AppWindow> windows)
+    {
+        var seen = windows.Where(w => w.RealPath.Length > 0).Select(w => (w.RealPath, w.DisplayName)).Distinct().ToArray();
+        if (seen.Length == 0)
+            return;
+        var added = CatalogueRules.LaunchedEntries(Store.Entries, seen, Store.State.Hidden.ToHashSet(),
+            Environment.GetFolderPath(Environment.SpecialFolder.Windows), Environment.ProcessPath ?? "");
+        if (added.Count == 0)
+            return;
+        Store.State.Custom.AddRange(added);
+        Store.Entries.AddRange(added);
+        Store.Save();
+    }
     void RefreshDockApps()
     {
         // Nom historique conservé pour compatibilité (préfixe de titre des fenêtres Qt, défini dans les fichiers QML).
         var windows = TaskbarNative.Applications().Where(w => !w.Title.Contains("Caelestia") && !w.Title.StartsWith("Panneaux ·",
             StringComparison.Ordinal)).ToArray();
+        IndexLaunchedApps(windows);
         var livePseudo = new HashSet<string>();
         var result = new List<object>();
         var running = new List<object>();
         var pinnedEntries = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
         dockEntries.Clear();
         dockWindows.Clear();
+        var jumpNext = new Dictionary<string, JumpCategory[]>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var groups = windows.GroupBy(w => CatalogueWatchRules.WindowGroupKey(w.Path, w.Handle.ToInt64()), StringComparer.OrdinalIgnoreCase)
+        var byKey = windows.GroupBy(w => CatalogueWatchRules.WindowGroupKey(w.Path, w.Handle.ToInt64()), StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.ToArray(), StringComparer.OrdinalIgnoreCase);
+        // Ordre d'apparition (pas le z-order d'EnumWindows, qui remontait l'app au premier plan en tête de liste).
+        var groups = new List<KeyValuePair<string, TaskbarNative.AppWindow[]>>();
+        foreach (string key in dockOrder.Sort(byKey.Keys))
+            groups.Add(new(key, byKey[key]));
         var entries = Store.Entries.Where(e => !string.IsNullOrEmpty(e.Target)).ToArray();
         object Value(Entry entry, TaskbarNative.AppWindow[] matches, bool pinned, bool background = false)
         {
@@ -88,6 +113,10 @@ internal sealed partial class QtShellBridge
                 LoadIcon(entry);
             dockWindows[entry.Id] = matches.Select(w => new PreviewWindow(w.Handle.ToInt64(), w.Title)).ToArray();
             var usage = UsageOf(path);
+            string aumid = matches.Select(w => w.Aumid).FirstOrDefault(a => a.Length > 0) ?? "";
+            var jump = JumpListReader.For(aumid, path);
+            if (jump.Length > 0)
+                jumpNext[entry.Id] = jump;
             return new
             {
                 id = entry.Id,
@@ -97,13 +126,20 @@ internal sealed partial class QtShellBridge
                 pinned,
                 favorite = Store.State.Favorites.Contains(entry.Id),
                 background,
+                trayKey = TrayHost.Current?.KeyFor(path) ?? "",
                 canStop = CanStop(path),
                 count = matches.Length,
                 active = matches.Any(w => w.Handle == Native.GetForegroundWindow()),
                 windows = matches.Select(w => new { hwnd = w.Handle.ToInt64(), title = w.Title }).ToArray(),
                 cpu = usage.Cpu,
                 mem = usage.Memory,
-                procs = usage.Count
+                procs = usage.Count,
+                jump = jump.Select((c, ci) => new
+                {
+                    name = c.Name,
+                    kind = c.Kind,
+                    items = c.Items.Select((it, ii) => new { i = ii, title = it.Title, sep = it.Separator }).ToArray()
+                }).ToArray()
             };
         }
         bool pinsChanged = false;
@@ -147,7 +183,7 @@ internal sealed partial class QtShellBridge
             string path = TaskbarNative.LaunchPath(e.Target);
             if (!seen.Add(path))
                 continue;
-            var matches = groups.GetValueOrDefault(path) ?? windows.Where(w => Store.Fold(Path.GetFileNameWithoutExtension(w.Path))
+            var matches = byKey.GetValueOrDefault(path) ?? windows.Where(w => Store.Fold(Path.GetFileNameWithoutExtension(w.Path))
                 .Replace(" ", "") == Store.Fold(e.Name).Replace(" ", "")).ToArray();
             pinnedEntries[path] = e;
             foreach (var match in matches)
@@ -163,7 +199,8 @@ internal sealed partial class QtShellBridge
             {
                 Id = "task:" + group.Key,
                 Name = CatalogueWatchRules.IsPseudoPath(group.Key) || group.Key.StartsWith("shell:",
-                StringComparison.OrdinalIgnoreCase) ? group.Value[0].Title : Path.GetFileNameWithoutExtension(group.Key),
+                StringComparison.OrdinalIgnoreCase) ? group.Value[0].Title : group.Value[0].DisplayName.Length > 0
+                ? group.Value[0].DisplayName : Path.GetFileNameWithoutExtension(group.Key),
                 Target = group.Key,
                 IconPath = group.Key
             };
@@ -175,12 +212,13 @@ internal sealed partial class QtShellBridge
         }
         foreach (var e in backgroundEntries)
         {
-            if (groups.ContainsKey(e.Target) || !seen.Add(e.Target))
+            if (byKey.ContainsKey(e.Target) || !seen.Add(e.Target))
                 continue;
             running.Add(Value(e, Array.Empty<TaskbarNative.AppWindow>(), Store.State.TaskbarPins.Contains(e.Id), true));
         }
         tasks = result.Take(48).ToArray();
         runningApps = running.ToArray();
+        System.Threading.Volatile.Write(ref dockJump, jumpNext);
         ForgetWindowIcons(livePseudo);
         SyncDockPreview();
     }
@@ -221,6 +259,9 @@ internal sealed partial class QtShellBridge
     }
     void RefreshBackgroundApps()
     {
+        // La liste d'arrière-plan affiche les icônes de notification : dessinées tant qu'elle est consultée.
+        TrayWantFor(TimeSpan.FromSeconds(6));
+        trayStale = true;
         if (scanningBackground || DateTime.UtcNow < backgroundAt)
             return;
         scanningBackground = true;
@@ -438,6 +479,26 @@ internal sealed partial class QtShellBridge
                         Store.State.TaskbarPins.Add(favorite.Id);
                 }
                 Store.Save();
+                break;
+            case "jumpItem":
+                // L'élément est relu dans le cache du backend : QML ne fournit que des indices, jamais un chemin.
+                int category = (int)Number(args, "c"), index = (int)Number(args, "i");
+                string expected = Text(args, "title");
+                if (!System.Threading.Volatile.Read(ref dockJump).TryGetValue(entry.Id, out var jump) || category < 0 || category >= jump.Length || index < 0
+                    || index >= jump[category].Items.Length || jump[category].Items[index] is not { Separator: false } item)
+                    return "Cet élément n’est plus disponible.";
+                // La liste a changé depuis l'affichage du menu : on n'ouvre pas un autre élément.
+                if (!string.Equals(item.Title, expected, StringComparison.Ordinal))
+                    return null;
+                try
+                {
+                    string file = item.Target.Length > 0 ? item.Target : item.Arguments;
+                    UserAppLauncher.Start(file, item.Target.Length > 0 ? item.Arguments : null, item.Directory);
+                }
+                catch (Exception)
+                {
+                    return "Impossible d’ouvrir cet élément.";
+                }
                 break;
             case "reveal":
                 owner.Reveal(entry);

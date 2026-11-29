@@ -9,7 +9,8 @@ RowLayout {
 
     property real screenHeight: 1440
     readonly property real centerWidthBase: 600
-    readonly property real centerScale: Math.min(1, screenHeight / 1440)
+    // Proportionnelle à l'écran (Bridge.uiScale) ; les valeurs issues d'Appearance sont déjà mises à l'échelle, seuls les littéraux l'utilisent.
+    readonly property real centerScale: Bridge.uiScale ?? 1
 
     function focusInput(): void {
         center.focusInput();

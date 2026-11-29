@@ -19,7 +19,7 @@ StyledRect {
     Behavior on hk {
         WorkspacesSpring {}
     }
-    implicitHeight: 36
+    implicitHeight: Appearance.px(36)
     implicitWidth: pillRow.implicitWidth + Appearance.padding.large * 2
     radius: Appearance.rounding.full
     color: filled ? Colours.palette.m3primaryContainer : Colours.palette.m3surfaceContainerHigh

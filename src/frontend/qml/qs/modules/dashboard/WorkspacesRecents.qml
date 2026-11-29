@@ -13,8 +13,8 @@ StyledRect {
     required property var root
     Layout.fillWidth: true
     Layout.fillHeight: true
-    Layout.preferredWidth: 3
-    implicitHeight: 188
+    Layout.preferredWidth: Appearance.px(3)
+    implicitHeight: Appearance.px(188)
     radius: Appearance.rounding.large
     color: Colours.palette.m3surfaceContainer
     opacity: re.alpha
@@ -46,7 +46,7 @@ StyledRect {
             WorkspacesPill {
                 host: root
                 order: 7
-                implicitHeight: 28
+                implicitHeight: Appearance.px(28)
                 icon: "arrow_forward"
                 text: qsTr("Voir")
                 onClicked: Bridge.navigate("workspace:recent")
@@ -61,7 +61,7 @@ StyledRect {
                 readonly property var board: root.boards.find(b => b.id === item.board)
                 readonly property bool hot: rl.containsMouse || activeFocus
                 Layout.fillWidth: true
-                implicitHeight: 34
+                implicitHeight: Appearance.px(34)
                 radius: Appearance.rounding.normal
                 color: "transparent"
                 opacity: rce.alpha
@@ -97,9 +97,9 @@ StyledRect {
                         }
                     }
                     WorkspacesAppIcon {
-                        Layout.preferredWidth: 28
-                        Layout.preferredHeight: 28
-                        size: 28
+                        Layout.preferredWidth: Appearance.px(28)
+                        Layout.preferredHeight: Appearance.px(28)
+                        size: Appearance.px(28)
                         appId: rec.item.id ?? ""
                         appName: rec.item.name ?? ""
                     }
@@ -113,7 +113,7 @@ StyledRect {
                             font.pointSize: Appearance.font.size.normal
                         }
                         RowLayout {
-                            spacing: 4
+                            spacing: Appearance.px(4)
                             visible: !!rec.board
                             MaterialIcon {
                                 text: rec.board?.icon ?? ""
@@ -156,8 +156,8 @@ StyledRect {
             Layout.fillHeight: true
             spacing: Appearance.spacing.normal
             Item {
-                implicitWidth: 48
-                implicitHeight: 48
+                implicitWidth: Appearance.px(48)
+                implicitHeight: Appearance.px(48)
                 WorkspacesBlob {
                     anchors.fill: parent
                     lobes: 6

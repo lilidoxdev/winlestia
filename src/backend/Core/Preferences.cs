@@ -45,9 +45,15 @@ public sealed class Preferences
     public bool Lyrics { get; set; } = true;
     public bool QuietFullscreen { get; set; } = true;
     public bool DesktopIndicator { get; set; } = true;
+    // Survol d'un onglet du panneau du haut : bascule la page sans clic.
+    public bool HoverTabs { get; set; } = true;
+    // Fermeture automatique des panneaux ouverts quand le pointeur les quitte.
+    public bool AutoCloseOnLeave { get; set; } = true;
     public bool DockDrawerOpen { get; set; } = false;
     // Batterie des périphériques Bluetooth / manettes dans le dock (sondage lent, voir PeripheralBatteryService)
     public bool PeripheralBatteryEnabled { get; set; } = true;
+    // Zone de notification standard affichée dans le dock (icônes natives, avec leurs menus).
+    public bool StandardTray { get; set; }
     public List<string> PeripheralHidden { get; set; } = new();
     public Dictionary<string, string> PeripheralKindOverrides { get; set; } = new();
     public List<string> DockBar { get; set; } = DockItems.DefaultBar.ToList();
@@ -71,6 +77,12 @@ public sealed class Preferences
     }   // 0 si absent du fichier (déclenche Store.MigrateSettings) ; les fichiers écrits par cette version portent 2
     public bool DockVisible { get; set; } = true;
     public bool BookmarksRailVisible { get; set; } = true;
+    public int BookmarksIconSize { get; set; } = 48;
+    // Échelle du dock du bas en pourcentage (75..150, 100 = taille d'origine).
+    public int DockScale { get; set; } = 100;
+    // true = dock flottant centré qui se masque seul (comportement historique) ; false = barre fixe pleine largeur qui réserve
+    // sa place. Absent d'un ancien fichier -> true. La barre Windows reste masquée dans les deux cas (ReplaceTaskbar).
+    public bool DockAutoHide { get; set; } = true;
     public bool SocialRailVisible { get; set; } = true;
     // Win+Alt+S : ouvre la page de réglages
     public ShortcutPreferences SettingsShortcut { get; set; } = new() { Modifiers = 9, Key = 0x53 };
@@ -84,6 +96,9 @@ public sealed class Preferences
     public string RailSide { get; set; } = "left";
     public string PreviousTheme { get; set; } = "";
     public int FrameThickness { get; set; } = 16;
+    // Pilule média : bord d'écran (top|right|bottom|left) et position 0..1 le long de ce bord. Défaut : coin bas droit.
+    public string PillEdge { get; set; } = "right";
+    public double PillPos { get; set; } = 1;
     public double GlassOpacity { get; set; } = .95; public int GlassOpacityRevision
     {
         get; set;
@@ -174,6 +189,10 @@ public sealed class Preferences
     public void Normalize()
     {
         FrameThickness = Math.Clamp(FrameThickness, 4, 40);
+        BookmarksIconSize = Math.Clamp(BookmarksIconSize, 32, 72);
+        DockScale = Math.Clamp(DockScale, 75, 150);
+        PillEdge = PillEdge is "top" or "right" or "bottom" or "left" ? PillEdge : "right";
+        PillPos = double.IsFinite(PillPos) ? Math.Clamp(PillPos, 0, 1) : 1;
         GlassOpacity = double.IsFinite(GlassOpacity) ? Math.Clamp(GlassOpacity, .02, .95) : .95;
         Tint = double.IsFinite(Tint) ? Math.Clamp(Tint, .05, .75) : .2;
         Reflections = double.IsFinite(Reflections) ? Math.Clamp(Reflections, 0, 1) : .8;

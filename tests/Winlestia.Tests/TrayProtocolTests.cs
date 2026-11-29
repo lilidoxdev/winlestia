@@ -1,6 +1,7 @@
 // C#12 / TrayProtocol : lecture d'un SHELLTRAYDATA, suivi des icônes et messages de menu contextuel.
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using PanneauxGlass;
 namespace Winlestia.Tests;
@@ -37,15 +38,106 @@ public class TrayProtocolTests
         bad[0] = 0;
         Assert.True(!TrayProtocol.TryParse(bad, out _, out _, out _) && !TrayProtocol.TryParse(new byte[8], out _, out _, out _), "reject");
     }
+    static byte[] WithIconState(byte[] b, int icon, uint state, uint mask)
+    {
+        BitConverter.GetBytes(icon).CopyTo(b, 28);
+        BitConverter.GetBytes(state).CopyTo(b, 288);
+        BitConverter.GetBytes(mask).CopyTo(b, 292);
+        return b;
+    }
     [Fact]
-    public void ContextMessages()
+    public void FlagsAndIconLifecycle()
+    {
+        var icons = new Dictionary<(long, uint), TrayIcon>();
+        var freed = new List<IntPtr>();
+        // Add : icône + tip + état masqué + message, avec NIF_SHOWTIP.
+        uint addFlags = 1 | 2 | 4 | 8 | 0x80;
+        Assert.True(TrayProtocol.TryParse(WithIconState(Buffer(0, 0x50, 3, addFlags, 0x8002, "Steam", 0), 0x77, 1, 1), out int m,
+            out var icon, out uint f));
+        Assert.True(icon.RawIcon == (IntPtr)0x77 && icon.State == 1 && icon.StateMask == 1, "parsedIconState");
+        icon.Icon = (IntPtr)0x1000;
+        Assert.True(TrayProtocol.Apply(icons, m, icon, f, freed.Add), "add");
+        var kept = icons[(0x50, 3)];
+        Assert.True(kept.Hidden && kept.ShowTip && kept.Tip == "Steam" && kept.Icon == (IntPtr)0x1000 && kept.IconRev == 1, "addFields");
+        // Modify sans NIF_ICON ni NIF_STATE : icône et état conservés.
+        TrayProtocol.TryParse(Buffer(1, 0x50, 3, 4, 0, "Steam 2", 0), out m, out icon, out f);
+        TrayProtocol.Apply(icons, m, icon, f, freed.Add);
+        Assert.True(kept.Tip == "Steam 2" && kept.Hidden && kept.Icon == (IntPtr)0x1000 && freed.Count == 0, "modifyKeepsIconState");
+        // Modify NIF_STATE : le masque limite les bits touchés.
+        TrayProtocol.TryParse(WithIconState(Buffer(1, 0x50, 3, 8, 0, "", 0), 0, 0, 1), out m, out icon, out f);
+        TrayProtocol.Apply(icons, m, icon, f, freed.Add);
+        Assert.True(!kept.Hidden, "unhide");
+        TrayProtocol.TryParse(WithIconState(Buffer(1, 0x50, 3, 8, 0, "", 0), 0, 1, 0), out m, out icon, out f);
+        TrayProtocol.Apply(icons, m, icon, f, freed.Add);
+        Assert.True(!kept.Hidden, "emptyMaskChangesNothing");
+        // Modify NIF_ICON : l'ancien HICON copié est libéré, la révision avance.
+        TrayProtocol.TryParse(WithIconState(Buffer(1, 0x50, 3, 2, 0, "", 0), 0x78, 0, 0), out m, out icon, out f);
+        icon.Icon = (IntPtr)0x2000;
+        TrayProtocol.Apply(icons, m, icon, f, freed.Add);
+        Assert.True(kept.Icon == (IntPtr)0x2000 && kept.IconRev == 2 && freed.Count == 1 && freed[0] == (IntPtr)0x1000, "iconReplaced");
+        // Modify d'une icône inconnue : ignoré.
+        TrayProtocol.TryParse(Buffer(1, 0x99, 1, 4, 0, "x", 0), out m, out icon, out f);
+        Assert.True(!TrayProtocol.Apply(icons, m, icon, f, freed.Add), "unknownModify");
+        // Delete : libère l'icône.
+        TrayProtocol.TryParse(Buffer(2, 0x50, 3, 0, 0, "", 0), out m, out icon, out f);
+        Assert.True(TrayProtocol.Apply(icons, m, icon, f, freed.Add) && icons.Count == 0 && freed.Count == 2
+            && freed[1] == (IntPtr)0x2000, "delete");
+        // Add sans NIF_MESSAGE / NIF_TIP / NIF_STATE : rien n'est hérité du tampon.
+        TrayProtocol.TryParse(WithIconState(Buffer(0, 0x51, 1, 0, 0x8003, "Ghost", 0), 0, 1, 1), out m, out icon, out f);
+        TrayProtocol.Apply(icons, m, icon, f, freed.Add);
+        var bare = icons[(0x51, 1)];
+        Assert.True(bare.Callback == 0 && bare.Tip == "" && !bare.Hidden && bare.Icon == IntPtr.Zero, "maskedFlags");
+    }
+    [Fact]
+    public void ClickSequences()
     {
         var v4 = new TrayIcon { Window = (IntPtr)1, Id = 9, Callback = 0x8001, Version = 4 };
-        var one = TrayProtocol.ContextMessages(v4, 100, 200);
-        Assert.True(one.Length == 1 && one[0].Message == 0x8001 && one[0].WParam == (IntPtr)((200 << 16) | 100)
-            && one[0].LParam == (IntPtr)((9 << 16) | 0x7B), "v4");
-        var legacy = TrayProtocol.ContextMessages(new TrayIcon { Id = 9, Callback = 0x8001, Version = 3 }, 1, 2);
-        Assert.True(legacy.Length == 2 && legacy[0].WParam == (IntPtr)9 && legacy[0].LParam == (IntPtr)0x204
-            && legacy[1].LParam == (IntPtr)0x205, "legacy");
+        IntPtr point = (IntPtr)((200 << 16) | 100);
+        IntPtr Lp(uint e) => (IntPtr)((9 << 16) | (int)e);
+        var left = TrayProtocol.ClickMessages(v4, "left", 100, 200);
+        Assert.True(left.Select(x => x.LParam).SequenceEqual(new[] { Lp(0x201), Lp(0x202), Lp(0x400) })
+            && left.All(x => x.Message == 0x8001 && x.WParam == point), "v4left");
+        var dbl = TrayProtocol.ClickMessages(v4, "double", 100, 200);
+        Assert.True(dbl.Select(x => x.LParam).SequenceEqual(new[] { Lp(0x203), Lp(0x202) }), "v4double");
+        var right = TrayProtocol.ClickMessages(v4, "right", 100, 200);
+        Assert.True(right.Select(x => x.LParam).SequenceEqual(new[] { Lp(0x204), Lp(0x205), Lp(0x7B) }), "v4right");
+        var old = new TrayIcon { Window = (IntPtr)1, Id = 9, Callback = 0x8001, Version = 0 };
+        var legacy = TrayProtocol.ClickMessages(old, "left", 1, 2);
+        Assert.True(legacy.Select(x => x.LParam).SequenceEqual(new[] { (IntPtr)0x201, (IntPtr)0x202 })
+            && legacy.All(x => x.WParam == (IntPtr)9), "legacyLeft");
+        Assert.True(TrayProtocol.ClickMessages(old, "double", 1, 2).Select(x => x.LParam)
+            .SequenceEqual(new[] { (IntPtr)0x203, (IntPtr)0x202 }), "legacyDouble");
+        Assert.True(TrayProtocol.ClickMessages(old, "right", 1, 2).Select(x => x.LParam)
+            .SequenceEqual(new[] { (IntPtr)0x204, (IntPtr)0x205 }), "legacyRight");
+        Assert.True(TrayProtocol.ClickMessages(v4, "middle", 1, 2).Length == 0, "unknownKind");
+        // Coordonnées négatives (moniteur à gauche) : 16 bits chacune, sans déborder sur l'autre mot.
+        Assert.True(TrayProtocol.ClickMessages(v4, "left", -1, 5)[0].WParam == (IntPtr)((5 << 16) | 0xFFFF), "negativeX");
+    }
+    [Fact]
+    public void OwnershipMatching()
+    {
+        string steam = @"C:\Games\Steam\steam.exe";
+        var own = new TrayIcon { Exe = steam, Pid = 10 };
+        Assert.True(TrayProtocol.Owns(own, steam.ToUpperInvariant()) && TrayProtocol.Owns(own, "", 10)
+            && !TrayProtocol.Owns(own, @"C:\Other\app.exe", 11) && !TrayProtocol.Owns(own, ""), "exeAndPid");
+        var helper = new TrayIcon { Exe = @"C:\Games\Steam\bin\cef\cef.win64\steamwebhelper.exe", Pid = 20 };
+        Assert.True(TrayProtocol.Owns(helper, steam), "helperInstallFolder");
+        Assert.True(!TrayProtocol.Owns(helper, @"C:\Other\steam.exe"), "helperOtherFolder");
+        var viaParent = new TrayIcon { Exe = @"D:\x\crashpad_handler.exe", Ancestor = steam, Pid = 30 };
+        Assert.True(TrayProtocol.Owns(viaParent, steam), "helperAncestor");
+        var plain = new TrayIcon { Exe = @"C:\Games\Steam\other.exe", Pid = 40 };
+        Assert.True(!TrayProtocol.Owns(plain, steam), "plainSiblingNotMatched");
+    }
+    [Fact]
+    public void ForwardDecision()
+    {
+        const uint created = 0xC123;
+        // Commandes de la barre (Afficher le bureau 419, Exécuter 401), paramètres, raccourcis, menu système, messages privés.
+        foreach (uint m in new uint[] { 0x111, 0x1A, 0x312, 0x112, 0x0400, 0x8001, 0xC124, 0xFFFF, 0x0E })
+            Assert.True(TrayProtocol.ShouldForward(m, created), "forwarded " + m.ToString("X"));
+        // Gestion de notre propre fenêtre, WM_COPYDATA (traité à part) et TaskbarCreated : jamais relayés.
+        foreach (uint m in new uint[] { 1, 2, 0x81, 0x82, 0x46, 0x47, 3, 5, 0x18, 6, 0x1C, 0x86, 0x83, 0x24, 0x113, 0x4A, created })
+            Assert.True(!TrayProtocol.ShouldForward(m, created), "excluded " + m.ToString("X"));
+        Assert.True(TrayProtocol.ShouldForward(0xC123, 0), "no registered id");
     }
 }

@@ -22,6 +22,10 @@ To stop Winlestia from replacing the taskbar, switch off the taskbar replacement
 - Ctrl+Alt+Backspace (emergency restore) deletes the `WinlestiaShell` scheduled task, so autostart stays off until you re-enable it.
 - Older installs made as administrator: the uninstaller may ask for UAC.
 
+## The dock is a bar and the screen edge is reserved
+
+With "Hide the taskbar" unchecked (Settings > Docks and panels), the dock is a static full-width bar that reserves the bottom edge of the screen, so windows stop above it. In fullscreen it becomes the floating dock. To leave this mode, check "Masquer la barre des tâches" again: the dock goes back to auto-hiding. If Winlestia is not responding, Ctrl+Alt+Backspace stops it and the Windows taskbar comes back through the watchdog (see the first section); when the Windows taskbar is restored, the code releases the edge the bar reserved.
+
 ## The dock is not visible
 
 The dock auto-hides. Move the pointer to the bottom edge of the screen. The Windows key opens the Start menu, not the dock.

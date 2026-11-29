@@ -30,7 +30,7 @@ RowLayout {
             objectName: "workspace-" + modelData.id
             Layout.fillWidth: true
             Layout.preferredWidth: 1
-            implicitHeight: 118
+            implicitHeight: Appearance.px(118)
             radius: Appearance.rounding.large
             color: Colours.palette.m3surfaceContainer
             z: hot ? 1 : 0
@@ -60,8 +60,8 @@ RowLayout {
                 id: shape
                 x: Appearance.padding.normal
                 y: Appearance.padding.normal
-                width: 62
-                height: 62
+                width: Appearance.px(62)
+                height: Appearance.px(62)
                 lobes: space.modelData.lobes
                 amp: space.modelData.amp
                 color: root.tone(space.modelData.id)
@@ -122,7 +122,7 @@ RowLayout {
                 anchors.rightMargin: Appearance.padding.normal
                 anchors.bottomMargin: Appearance.padding.normal
                 width: 26 + Math.max(0, space.info.top.length - 1) * (space.hot ? 20 : 15)
-                height: 26
+                height: Appearance.px(26)
                 Behavior on width {
                     WorkspacesSpring {}
                 }
@@ -133,8 +133,8 @@ RowLayout {
                         required property int index
                         readonly property var app: space.info.top[index]
                         x: (space.info.top.length - 1 - index) * (space.hot ? 20 : 15)
-                        width: 26
-                        height: 26
+                        width: Appearance.px(26)
+                        height: Appearance.px(26)
                         radius: Appearance.rounding.full
                         color: Colours.palette.m3surfaceContainerHigh
                         border.width: 2
@@ -145,7 +145,7 @@ RowLayout {
                         }
                         WorkspacesAppIcon {
                             anchors.centerIn: parent
-                            size: 18
+                            size: Appearance.px(18)
                             appId: chip.app?.id ?? ""
                             appName: chip.app?.name ?? ""
                         }

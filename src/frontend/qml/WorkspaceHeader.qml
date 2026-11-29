@@ -27,7 +27,7 @@ RowLayout {
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 implicitWidth: Math.max(28, countText.implicitWidth + 16)
-                implicitHeight: 22
+                implicitHeight: Appearance.px(22)
                 radius: Appearance.rounding.full
                 color: Colours.palette.m3primaryContainer
                 StyledText {

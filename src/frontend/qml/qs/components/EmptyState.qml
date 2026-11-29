@@ -19,8 +19,8 @@ ColumnLayout {
 
     StyledRect {
         Layout.alignment: Qt.AlignHCenter
-        implicitWidth: 72
-        implicitHeight: 72
+        implicitWidth: Appearance.px(72)
+        implicitHeight: Appearance.px(72)
         radius: Appearance.rounding.full
         color: Colours.palette.m3surfaceContainerHigh
 
@@ -42,7 +42,7 @@ ColumnLayout {
 
     StyledText {
         Layout.alignment: Qt.AlignHCenter
-        Layout.maximumWidth: 360
+        Layout.maximumWidth: Appearance.px(360)
         visible: root.body !== ""
         text: root.body
         horizontalAlignment: Text.AlignHCenter

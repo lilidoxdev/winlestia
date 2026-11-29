@@ -1,7 +1,8 @@
 """Couche bureau des Winjets (Win32 via ctypes).
 
 Les cartes sont des fenêtres Qt.Tool sans propriétaire (un propriétaire Progman serait détruit au redémarrage d'Explorer) :
-WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, placées HWND_BOTTOM sans activation.
+WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, placées sans activation juste au-dessus du bureau (et non HWND_BOTTOM, qui les
+enfouirait sous Progman/WorkerW : invisibles après Win+D ou la sortie du mode édition).
 
 - Hors édition, WM_WINDOWPOSCHANGING est filtré (QAbstractNativeEventFilter) pour que le fond de pile tienne.
 - « Afficher le bureau » : SetWinEventHook(EVENT_SYSTEM_FOREGROUND, WINEVENT_OUTOFCONTEXT), donc événementiel, sans sondage.
@@ -21,6 +22,8 @@ from PySide6.QtCore import QAbstractNativeEventFilter, QCoreApplication, QObject
 from PySide6.QtGui import QGuiApplication, QPainterPath
 
 GWL_EXSTYLE = -20
+GW_HWNDPREV = 3
+WS_EX_TOPMOST = 0x00000008
 WS_EX_TOOLWINDOW = 0x00000080
 WS_EX_APPWINDOW = 0x00040000
 WS_EX_NOACTIVATE = 0x08000000
@@ -69,16 +72,30 @@ def classify_foreground(class_name):
     return 'other'
 
 
-def forced_insert_after(mode, insert_after, flags):
+def forced_insert_after(mode, insert_after, flags, target=HWND_TOP):
     """Nouveau (insertAfter, flags) pour un WM_WINDOWPOSCHANGING, ou None si rien à changer.
 
-    Seul le mode « fond » force HWND_BOTTOM ; un changement qui ne touche pas à l'ordre Z est laissé tel quel.
+    Seul le mode « fond » force `target` (voir bottom_insert_after) ; un changement qui ne touche pas à l'ordre Z est laissé tel quel.
     """
     if mode != 'bottom' or flags & SWP_NOZORDER:
         return None
-    if insert_after == HWND_BOTTOM:
+    if insert_after == target:
         return None
-    return HWND_BOTTOM, flags
+    return target, flags
+
+
+def bottom_insert_after(above_desktop, ours):
+    """hWndInsertAfter du mode « fond » : la carte se place SOUS la handle donnée (SetWindowPos), donc sous la première
+    fenêtre au-dessus du bureau, mais au-dessus du bureau lui-même.
+
+    `above_desktop` : [(hwnd, topmost)] en montant dans l'ordre Z depuis le bureau (GW_HWNDPREV) ; nos propres fenêtres
+    (`ours`) sont ignorées. Aucune fenêtre ordinaire, ou une fenêtre topmost, au-dessus : HWND_TOP (en haut des non-topmost).
+    """
+    for hwnd, topmost in above_desktop:
+        if hwnd in ours:
+            continue
+        return HWND_TOP if topmost else hwnd
+    return HWND_TOP
 
 
 def exstyle_for_focus(style, accept):
@@ -182,6 +199,11 @@ class DesktopLayer(QObject):
         user.SetWindowPos.argtypes = [
             ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_uint
         ]
+        user.GetShellWindow.restype = ctypes.c_void_p
+        user.FindWindowExW.restype = ctypes.c_void_p
+        user.FindWindowExW.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_wchar_p]
+        user.GetWindow.restype = ctypes.c_void_p
+        user.GetWindow.argtypes = [ctypes.c_void_p, ctypes.c_uint]
         user.GetClassNameW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_int]
         user.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
         self.filter = _ZFilter(self)
@@ -220,7 +242,7 @@ class DesktopLayer(QObject):
         self.recompute = QTimer(self)
         self.recompute.setSingleShot(True)
         self.recompute.setInterval(GEOMETRY_DEBOUNCE_MS)
-        self.recompute.timeout.connect(self._refresh_pause)
+        self.recompute.timeout.connect(self._geometry_settled)
 
         def on_geometry(hook, event, hwnd, object_id, child_id, thread, time):
             if hwnd and object_id == OBJID_WINDOW and hwnd not in self.handles:  # filtre bon marché, avant tout appel système
@@ -312,6 +334,11 @@ class DesktopLayer(QObject):
             self.fullscreen, self.covered = fullscreen, covered
             self.pauseChanged.emit()
 
+    def _geometry_settled(self):
+        self._refresh_pause()
+        if self.mode == 'bottom':
+            self._stack_all()  # fenêtres réduites par Win+D : un seul repositionnement, sans minuteur au repos
+
     @Slot(QObject, result=bool)
     def paused(self, window):
         """Vrai si le rendu animé de cette carte doit être suspendu."""
@@ -331,6 +358,8 @@ class DesktopLayer(QObject):
         if mode != self.mode:
             self.mode = mode
             self._stack_all()
+        elif kind == 'desktop' and mode == 'bottom':
+            self._stack_all()  # Win+D : le bureau vient d'être remonté, les cartes reprennent place juste au-dessus
 
     def _top_windows(self):
         """Fenêtres de premier niveau visibles, décrites pour `desktop_shown` (EnumWindows, appelée à un changement de premier plan)."""
@@ -371,7 +400,9 @@ class DesktopLayer(QObject):
     def keep_bottom(self, lparam):
         """WM_WINDOWPOSCHANGING : réécrit la demande en place pour garder le fond de pile."""
         pos = WindowPos.from_address(lparam)
-        forced = forced_insert_after(self.mode, pos.hwndInsertAfter or 0, pos.flags)
+        if self.mode != 'bottom' or pos.flags & SWP_NOZORDER:
+            return
+        forced = forced_insert_after(self.mode, pos.hwndInsertAfter or 0, pos.flags, self._bottom_target())
         if forced:
             pos.hwndInsertAfter = forced[0]
 
@@ -382,9 +413,48 @@ class DesktopLayer(QObject):
             self.user.SetWindowLongPtrW(hwnd, GWL_EXSTYLE, wanted)
             self.user.SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED)
 
+    def _desktop_hwnd(self):
+        """Fenêtre bureau recalculée à chaque appel (Explorer peut redémarrer) : le WorkerW qui héberge SHELLDLL_DefView, sinon Progman."""
+        user = self.user
+        progman = user.GetShellWindow()
+        if not progman:
+            return 0
+        if user.FindWindowExW(progman, None, 'SHELLDLL_DefView', None):
+            return progman
+        found = []
+
+        def visit(hwnd, _):
+            if self._class_of(hwnd) == 'WorkerW' and user.FindWindowExW(hwnd, None, 'SHELLDLL_DefView', None):
+                found.append(hwnd)
+                return False
+            return True
+
+        proc = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+        user.EnumWindows(proc(visit), None)
+        return found[0] if found else progman
+
+    def _bottom_target(self):
+        """hWndInsertAfter du mode « fond » : juste au-dessus du bureau, sous les fenêtres d'application."""
+        try:
+            user = self.user
+            desktop = self._desktop_hwnd()
+            if not desktop:
+                return HWND_TOP
+            chain = []
+            hwnd = user.GetWindow(desktop, GW_HWNDPREV)
+            while hwnd and len(chain) < 4096:
+                topmost = bool(user.GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST)
+                chain.append((hwnd, topmost))
+                if hwnd not in self.handles:
+                    break  # la première fenêtre qui n'est pas à nous suffit
+                hwnd = user.GetWindow(hwnd, GW_HWNDPREV)
+            return bottom_insert_after(chain, self.handles)
+        except Exception:
+            return HWND_TOP
+
     def _stack(self, hwnd):
-        # HWND_BOTTOM au repos ; HWND_TOP quand le bureau est affiché ou en édition (toujours sans activation).
-        after = HWND_BOTTOM if self.mode == 'bottom' else HWND_TOP
+        # Juste au-dessus du bureau au repos ; HWND_TOP quand le bureau est affiché ou en édition (toujours sans activation).
+        after = self._bottom_target() if self.mode == 'bottom' else HWND_TOP
         self.user.SetWindowPos(hwnd, ctypes.c_void_p(after), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
 
     def _stack_all(self):

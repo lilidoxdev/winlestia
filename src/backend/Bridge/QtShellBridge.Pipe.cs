@@ -143,7 +143,11 @@ internal sealed partial class QtShellBridge
                 if (Store.State.ScreenFrame)
                     frame.Enable();
                 else
-                    frame.Disable();
+                    frame.Disable(true);
+                // Barre fixe du dock : espace réservé seulement si le dock remplace la barre Windows, est visible et non masqué
+                // automatiquement ; sinon (ou si la barre Windows est rétablie) tout est libéré.
+                bool staticBar = !Store.State.DockAutoHide && Store.State.DockVisible && owner.TaskbarEnabled;
+                frame.SetDockBar(Text(args, "dockScreen"), staticBar ? Number(args, "dockBar") : 0);
                 if (!shown)
                     CapturingShortcut = false;
                 page = (int)Number(args, "page");

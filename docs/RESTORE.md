@@ -20,6 +20,10 @@ Winlestia masque la barre Windows quand le dock Qt la remplace. Ce document fixe
 5. **Arrêt propre.** `Disable` signale `release`, attend le gardien (2,2 s) puis restaure lui-même ; l'arrêt du frontend seul (`SuspendTaskbar`) restaure sans modifier la préférence `ReplaceTaskbar`.
 6. **Restauration idempotente.** Restaurer une barre déjà visible est sans effet ; le gardien peut donc s'exécuter après une restauration manuelle.
 
+## Barre fixe du dock
+
+Avec « Masquer la barre des tâches » décoché (Réglages > Docks et panneaux), le dock est une barre fixe pleine largeur qui réserve le bord bas de l'écran (`ScreenFrameReservations`, `DockBarGeometry`) ; en plein écran, elle redevient le dock flottant. Pour la quitter : cocher de nouveau « Masquer la barre des tâches ». Quand la barre Windows est rétablie (arrêt du moteur ou restauration), le code appelle `ReleaseDockBar` et l'espace réservé est libéré ; `Dispose` envoie alors `ABM_REMOVE` pour le bord. Ctrl+Alt+Retour arrière (section suivante) arrête Winlestia et la barre Windows revient par le gardien.
+
 ## Ctrl+Alt+Retour arrière
 
 Ce raccourci global (`GlobalShortcut`, id 2) appelle `Coordinator.Rescue()` qui lance `SECOURS_BUREAU.exe` : il rétablit les **icônes du Bureau**, pas la barre des tâches. Il est enregistré par le processus shell : s'il est mort, le raccourci n'existe plus. Dans ce cas la barre est rétablie par le gardien (invariant 2) ; pour la forcer à la main : `RETABLIR_BARRE_WINDOWS.exe` ou `Panneaux.Glass.exe --restore-taskbar`.

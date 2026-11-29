@@ -640,6 +640,15 @@
       "args": {},
       "required": []
     },
+    "trayClick": {
+      "args": {
+        "key": "string",
+        "kind": "string",
+        "x": "number",
+        "y": "number"
+      },
+      "required": []
+    },
     "uninstall": {
       "args": {
         "keepData": "boolean"
@@ -881,11 +890,17 @@
     "activeBorderOnly": {
       "enabled": "boolean"
     },
+    "autoCloseOnLeave": {
+      "enabled": "boolean"
+    },
     "autoTile": {
       "enabled": "boolean"
     },
     "autostart": {
       "enabled": "boolean"
+    },
+    "bookmarksIconSize": {
+      "value": "number"
     },
     "bookmarksRailVisible": {
       "enabled": "boolean"
@@ -917,6 +932,12 @@
     "dockDrawerOpen": {
       "enabled": "boolean"
     },
+    "dockAutoHide": {
+      "enabled": "boolean"
+    },
+    "dockScale": {
+      "value": "number"
+    },
     "dockVisible": {
       "enabled": "boolean"
     },
@@ -938,6 +959,9 @@
     "glassOpacity": {
       "value": "number"
     },
+    "hoverTabs": {
+      "enabled": "boolean"
+    },
     "iconSize": {
       "value": "number"
     },
@@ -956,6 +980,12 @@
     "pill": {
       "enabled": "boolean"
     },
+    "pillEdge": {
+      "value": "string"
+    },
+    "pillPos": {
+      "value": "number"
+    },
     "quietFullscreen": {
       "enabled": "boolean"
     },
@@ -972,6 +1002,9 @@
       "enabled": "boolean"
     },
     "socialRailVisible": {
+      "enabled": "boolean"
+    },
+    "standardTray": {
       "enabled": "boolean"
     },
     "taskbar": {},
@@ -1078,6 +1111,7 @@
     "osd:brightness:",
     "shortcut-key:",
     "shortcut-saved:",
+    "keycap:",
     "osd:mic:",
     "dictation:key:"
   ]

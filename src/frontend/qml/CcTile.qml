@@ -16,7 +16,7 @@ Item {
     signal toggled
     signal opened
 
-    implicitHeight: 64
+    implicitHeight: Appearance.px(64)
     readonly property color onColour: root.checked ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
     readonly property color onSub: root.checked ? Colours.palette.m3onPrimary : Colours.palette.m3onSurfaceVariant
     Rectangle {
@@ -41,9 +41,9 @@ Item {
     }
     RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: 12
+        anchors.leftMargin: Appearance.px(12)
         anchors.rightMargin: root.chevron ? 2 : 10
-        spacing: 8
+        spacing: Appearance.px(8)
         MaterialIcon {
             text: root.icon
             fill: root.checked ? 1 : 0
@@ -75,8 +75,8 @@ Item {
         }
         Item {
             visible: root.chevron
-            Layout.preferredWidth: 24
-            Layout.preferredHeight: 32
+            Layout.preferredWidth: Appearance.px(24)
+            Layout.preferredHeight: Appearance.px(32)
             MaterialIcon {
                 anchors.centerIn: parent
                 text: "chevron_right"
@@ -103,7 +103,7 @@ Item {
         objectName: "tileOpen"
         visible: root.chevron
         x: root.width - 36
-        width: 36
+        width: Appearance.px(36)
         height: root.height
         cursorShape: Qt.PointingHandCursor
         onClicked: root.opened()

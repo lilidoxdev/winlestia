@@ -121,10 +121,10 @@ ColumnLayout {
         label: qsTr("Barre des tâches")
 
         SettingsRow {
-            rowId: "replaceTaskbar"
+            rowId: "dockAutoHide"
             preview: Component {
                 SystemPreview {
-                    kind: "dock"
+                    kind: "dockMode"
                     value: taskbar.checked
                 }
             }
@@ -133,10 +133,10 @@ ColumnLayout {
             SettingsSwitch {
                 id: taskbar
 
-                objectName: "replaceTaskbarToggle"
-                value: Bridge.taskbarEnabled
+                objectName: "dockAutoHideToggle"
+                value: Bridge.settings.dockAutoHide ?? true
                 onToggled: Bridge.action("preference", {
-                    key: "replaceTaskbar",
+                    key: "dockAutoHide",
                     enabled: checked
                 })
             }
@@ -160,6 +160,29 @@ ColumnLayout {
             onMoved: v => Bridge.action("preference", {
                     key: "iconSize",
                     value: v
+                })
+        }
+
+        SettingsSliderRow {
+            id: dockScaleRow
+
+            rowId: "dockScale"
+            preview: Component {
+                SystemPreview {
+                    kind: "dockScale"
+                    value: dockScaleRow.slider.value
+                }
+            }
+            from: 75
+            to: 150
+            stepSize: 5
+            value: Bridge.settings.dockScale ?? 100
+            valueText: Math.round(slider.value) + " %"
+            slider.objectName: "dockScaleSlider"
+            previewSurface: "dock"
+            onMoved: v => Bridge.action("preference", {
+                    key: "dockScale",
+                    value: Math.round(v)
                 })
         }
     }
@@ -425,6 +448,22 @@ ColumnLayout {
                 value: Bridge.settings.peripheralBattery ?? false
                 onToggled: Bridge.action("preference", {
                     key: "peripheralBattery",
+                    enabled: checked
+                })
+            }
+        }
+
+        SettingsRow {
+            rowId: "standardTray"
+            target: trayToggle
+
+            SettingsSwitch {
+                id: trayToggle
+
+                objectName: "standardTrayToggle"
+                value: Bridge.settings.standardTray ?? false
+                onToggled: Bridge.action("preference", {
+                    key: "standardTray",
                     enabled: checked
                 })
             }

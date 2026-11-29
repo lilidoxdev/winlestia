@@ -95,6 +95,8 @@ Window {
         clearRows();
         syncRows(true);
         settleTimer.restart();
+        if (!Appearance.reducedEffects)
+            tabFade.restart();
     }
     // Vide la liste sans transition (les glissements ne servent qu'aux changements d'un relevé à l'autre).
     function clearRows() {
@@ -109,8 +111,63 @@ Window {
         syncRows(true);
     }
     // Liste de tâches de la vue « running » : lignes mises à jour en place (jamais recréées) pour garder survol, bouton armé et icônes.
-    readonly property var liveApps: Bridge.runningApps
+    // Applications en cours + icônes de notification sans processus connu (une ligne d'arrière-plan chacune : toute application de la
+    // zone de notification apparaît).
+    readonly property var liveApps: {
+        const apps = Array.from(Bridge.runningApps ?? []);
+        const owned = {};
+        for (const app of apps)
+            if (app.trayKey)
+                owned[app.trayKey] = true;
+        for (const icon of Array.from(Bridge.trayIcons ?? []))
+            if (!owned[icon.key] && !icon.hidden)
+                apps.push({
+                    id: "tray:" + icon.key,
+                    name: icon.name || icon.tip,
+                    background: true,
+                    canStop: false,
+                    cpu: 0,
+                    mem: 0,
+                    procs: 0,
+                    trayKey: icon.key,
+                    trayOnly: true
+                });
+        return apps;
+    }
     onLiveAppsChanged: syncRows(false)
+    function trayOf(key) {
+        return key ? Array.from(Bridge.trayIcons ?? []).find(t => t.key === key) : undefined;
+    }
+    // Clic natif sur l'icône de notification de la ligne. Le menu n'est jamais masqué avant : il se referme tout seul en perdant
+    // l'activation (onActiveChanged) quand l'application prend le premier plan ; closeLate ne sert que si rien ne l'a prise.
+    function trayClick(key, kind) {
+        if (!key)
+            return false;
+        Bridge.action("trayClick", {
+            key: key,
+            kind: kind
+        });
+        closeLate.restart();
+        return true;
+    }
+    Timer {
+        id: closeLate
+        interval: 1500
+        repeat: false
+        onTriggered: if (menu.visible && menu.active)
+            menu.visible = false
+    }
+    // Fondu au changement d'onglet : la liste est reconstruite, pas animée ligne par ligne.
+    NumberAnimation {
+        id: tabFade
+        target: runningBox
+        property: "opacity"
+        from: 0
+        to: 1
+        duration: Appearance.anim.durations.small
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: Appearance.anim.curves.standard
+    }
     // Tailles structurelles de la vue « running » (sans jeton Appearance équivalent).
     readonly property int taskRowHeight: 54
     readonly property int taskIconSize: 30
@@ -196,6 +253,9 @@ Window {
             sub: rowSub(app),
             canStop: !!app.canStop,
             isBackground: !!app.background,
+            trayKey: app.trayKey ?? "",
+            trayOnly: !!app.trayOnly,
+            trayIcon: trayOf(app.trayKey)?.icon ?? "",
             cpu: app.cpu ?? 0,
             mem: app.mem ?? 0
         };
@@ -310,6 +370,20 @@ Window {
             confirmed: action === "stop"
         });
     }
+    function jumpAction(category, index, title) {
+        const selected = entry;
+        if (fromRunning)
+            kind = "running";
+        else
+            visible = false;
+        Bridge.action("dockApp", {
+            id: selected.id,
+            action: "jumpItem",
+            c: category,
+            i: index,
+            title: title ?? ""
+        });
+    }
     readonly property var systemItems: [
         {
             id: "apps",
@@ -397,6 +471,30 @@ Window {
             icon: "desktop_windows"
         }
     ]
+    // Liste de raccourcis native de l'application (catégories + tâches) aplatie en lignes : en-tête, élément ou séparateur.
+    readonly property var jumpRows: {
+        const rows = [];
+        for (const [c, category] of (entry.jump ?? []).entries()) {
+            rows.push({
+                kind: "header",
+                text: category.name || (category.kind === 2 ? qsTr("Tâches") : category.kind === 1 ? qsTr("Récents") : "")
+            });
+            for (const item of category.items)
+                rows.push(item.sep ? {
+                    kind: "sep"
+                } : {
+                    kind: "item",
+                    c: c,
+                    i: item.i,
+                    text: item.title
+                });
+        }
+        if (rows.length > 0)
+            rows.push({
+                kind: "sep"
+            });
+        return rows;
+    }
     readonly property var appItems: [
         {
             id: "open",
@@ -462,14 +560,14 @@ Window {
         border.color: Colours.palette.m3outlineVariant
         C.ScrollView {
             anchors.fill: parent
-            anchors.margins: 14
+            anchors.margins: Appearance.px(14)
             clip: true
             contentWidth: availableWidth
             C.ScrollBar.vertical.policy: menu.kind === "running" ? C.ScrollBar.AlwaysOff : C.ScrollBar.AsNeeded
             Column {
                 id: body
                 width: menu.width - 28
-                spacing: 3
+                spacing: Appearance.px(3)
                 StyledText {
                     width: parent.width - 12
                     x: 6
@@ -596,7 +694,7 @@ Window {
                         required property var modelData
                         objectName: "power-" + modelData.id
                         width: body.width
-                        height: 54
+                        height: Appearance.px(54)
                         radius: Appearance.rounding.normal
                         color: Colours.palette.m3surfaceContainer
                         StateLayer {
@@ -623,7 +721,7 @@ Window {
                         }
                         RowLayout {
                             anchors.fill: parent
-                            anchors.margins: 14
+                            anchors.margins: Appearance.px(14)
                             spacing: Appearance.spacing.larger
                             MaterialIcon {
                                 text: parent.parent.modelData.icon
@@ -788,12 +886,68 @@ Window {
                     bottomPadding: Appearance.padding.small
                 }
                 Repeater {
+                    model: menu.kind === "app" ? menu.jumpRows : []
+                    delegate: Item {
+                        id: jumpRow
+                        required property var modelData
+                        width: body.width
+                        height: modelData.kind === "sep" ? 7 : modelData.kind === "header" ? 28 : 38
+                        StyledText {
+                            visible: jumpRow.modelData.kind === "header"
+                            anchors.fill: parent
+                            anchors.leftMargin: Appearance.spacing.smaller
+                            verticalAlignment: Text.AlignBottom
+                            bottomPadding: Appearance.padding.smaller
+                            text: jumpRow.modelData.text ?? ""
+                            font.pointSize: Appearance.font.size.small
+                            color: Colours.palette.m3onSurfaceVariant
+                            elide: Text.ElideRight
+                        }
+                        Rectangle {
+                            visible: jumpRow.modelData.kind === "sep"
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width
+                            height: 1
+                            color: Colours.palette.m3outlineVariant
+                        }
+                        StyledRect {
+                            visible: jumpRow.modelData.kind === "item"
+                            anchors.fill: parent
+                            radius: Appearance.rounding.small
+                            color: "transparent"
+                            StateLayer {
+                                function onClicked() {
+                                    if (jumpRow.modelData.kind === "item")
+                                        menu.jumpAction(jumpRow.modelData.c, jumpRow.modelData.i, jumpRow.modelData.text);
+                                }
+                            }
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: Appearance.spacing.smaller
+                                anchors.rightMargin: Appearance.padding.smaller
+                                spacing: Appearance.spacing.smaller
+                                MaterialIcon {
+                                    text: "arrow_outward"
+                                    font.pointSize: Appearance.font.size.large
+                                    color: Colours.palette.m3primary
+                                }
+                                StyledText {
+                                    Layout.fillWidth: true
+                                    text: jumpRow.modelData.text ?? ""
+                                    font.pointSize: Appearance.font.size.small
+                                    elide: Text.ElideRight
+                                }
+                            }
+                        }
+                    }
+                }
+                Repeater {
                     model: menu.kind === "system" ? menu.systemItems : menu.kind === "app" ? menu.appItems : []
                     delegate: StyledRect {
                         id: row
                         required property var modelData
                         width: body.width
-                        height: 38
+                        height: Appearance.px(38)
                         radius: Appearance.rounding.small
                         color: "transparent"
                         StateLayer {
@@ -839,7 +993,7 @@ Window {
                         id: windowRow
                         required property var modelData
                         width: body.width
-                        height: 36
+                        height: Appearance.px(36)
                         radius: Appearance.rounding.small
                         color: "transparent"
                         StateLayer {
@@ -971,14 +1125,28 @@ Window {
                                     to: 1
                                     duration: Appearance.anim.durations.small
                                 }
+                                Anim {
+                                    property: "x"
+                                    from: Appearance.padding.large
+                                    to: 0
+                                    duration: Appearance.anim.durations.normal
+                                    easing.bezierCurve: Appearance.anim.curves.emphasizedDecel
+                                }
                             }
                         }
                         remove: Transition {
                             enabled: menu.rowsAnimated && !Appearance.reducedEffects
-                            Anim {
-                                property: "opacity"
-                                to: 0
-                                duration: Appearance.anim.durations.small
+                            ParallelAnimation {
+                                Anim {
+                                    property: "opacity"
+                                    to: 0
+                                    duration: Appearance.anim.durations.small
+                                }
+                                Anim {
+                                    property: "scale"
+                                    to: 0.96
+                                    duration: Appearance.anim.durations.small
+                                }
                             }
                         }
                         move: Transition {
@@ -1016,6 +1184,9 @@ Window {
                             required property string sub
                             required property bool canStop
                             required property bool isBackground
+                            required property string trayKey
+                            required property bool trayOnly
+                            required property string trayIcon
                             required property real cpu
                             required property real mem
                             readonly property bool armed: menu.armedId === rid
@@ -1030,6 +1201,13 @@ Window {
                             height: menu.taskRowHeight
                             radius: Appearance.rounding.normal
                             color: Colours.palette.m3surfaceContainer
+                            scale: rowLayer.pressed ? 0.985 : 1
+                            Behavior on scale {
+                                enabled: !Appearance.reducedEffects
+                                Anim {
+                                    duration: Appearance.anim.durations.small
+                                }
+                            }
                             HoverHandler {
                                 id: rowHover
                             }
@@ -1050,24 +1228,32 @@ Window {
                                 }
                             }
                             StateLayer {
-                                disabled: taskRow.isBackground
+                                id: rowLayer
+                                // Une ligne d'arrière-plan réagit (survol, appui) dès qu'elle a une icône de notification.
+                                disabled: taskRow.isBackground && taskRow.trayKey === ""
                                 function onClicked() {
+                                    if (taskRow.isBackground) {
+                                        menu.trayClick(taskRow.trayKey, "left");
+                                        return;
+                                    }
                                     const app = (Bridge.runningApps ?? []).find(a => a.id === parent.rid);
                                     if (app)
                                         menu.selectEntry(app);
                                 }
+                                onDoubleClicked: if (taskRow.isBackground)
+                                    menu.trayClick(taskRow.trayKey, "double")
                             }
                             TapHandler {
                                 enabled: taskRow.isBackground
                                 acceptedButtons: Qt.RightButton
                                 onTapped: {
-                                    // Le menu de l'icône appartient à l'application : on libère l'écran avant de le demander.
-                                    const id = taskRow.rid;
-                                    menu.visible = false;
-                                    Bridge.action("dockApp", {
-                                        id: id,
-                                        action: "trayMenu"
-                                    });
+                                    // Menu natif de l'application, demandé sans masquer le nôtre (voir trayClick). Sans icône de
+                                    // notification connue : repli sur la recherche par programme, qui répond par un avis.
+                                    if (!menu.trayClick(taskRow.trayKey, "right"))
+                                        Bridge.action("dockApp", {
+                                            id: taskRow.rid,
+                                            action: "trayMenu"
+                                        });
                                 }
                             }
                             RowLayout {
@@ -1086,7 +1272,8 @@ Window {
                                         anchors.fill: parent
                                         sourceSize.width: Math.ceil(menu.taskIconSize * Screen.devicePixelRatio)
                                         sourceSize.height: Math.ceil(menu.taskIconSize * Screen.devicePixelRatio)
-                                        source: Bridge.iconUrl(taskRow.rid, Bridge.iconRevision)
+                                        source: taskRow.trayIcon !== "" ? Bridge.localUrl(taskRow.trayIcon)
+                                            : taskRow.trayOnly ? "" : Bridge.iconUrl(taskRow.rid, Bridge.iconRevision)
                                         asynchronous: true
                                         fillMode: Image.PreserveAspectFit
                                     }

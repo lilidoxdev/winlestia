@@ -67,7 +67,7 @@ Item {
 
     component Section: StyledText {
         Layout.topMargin: Appearance.spacing.smaller
-        Layout.leftMargin: 4
+        Layout.leftMargin: Appearance.px(4)
         font.pointSize: Appearance.font.size.small
         color: Colours.palette.m3onSurfaceVariant
     }
@@ -83,19 +83,19 @@ Item {
         property int count: 0
         readonly property bool busy: root.busyId === devId
         Layout.fillWidth: true
-        implicitHeight: 60
+        implicitHeight: Appearance.px(60)
         first: index === 0
         last: index === count - 1
         onClicked: root.toggle(devId, connected, canConnect)
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: 12
-            anchors.rightMargin: 16
+            anchors.leftMargin: Appearance.px(12)
+            anchors.rightMargin: Appearance.px(16)
             spacing: Appearance.spacing.normal
             Rectangle {
-                Layout.preferredWidth: 36
-                Layout.preferredHeight: 36
-                radius: 18
+                Layout.preferredWidth: Appearance.px(36)
+                Layout.preferredHeight: Appearance.px(36)
+                radius: Appearance.px(18)
                 color: row.connected ? Colours.palette.m3primary : Colours.palette.m3secondaryContainer
                 MaterialIcon {
                     anchors.centerIn: parent
@@ -153,7 +153,7 @@ Item {
             ColumnLayout {
                 id: body
                 width: scroll.width
-                spacing: 2
+                spacing: Appearance.px(2)
                 ColumnLayout {
                     objectName: "btEmpty"
                     visible: root.total === 0 || !root.radioOn
@@ -205,14 +205,14 @@ Item {
                 CcRow {
                     Layout.fillWidth: true
                     Layout.topMargin: Appearance.spacing.normal
-                    implicitHeight: 48
+                    implicitHeight: Appearance.px(48)
                     first: true
                     last: true
                     onClicked: Bridge.action("openBluetooth", {})
                     RowLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 16
-                        anchors.rightMargin: 16
+                        anchors.leftMargin: Appearance.px(16)
+                        anchors.rightMargin: Appearance.px(16)
                         spacing: Appearance.spacing.normal
                         MaterialIcon {
                             text: "settings"

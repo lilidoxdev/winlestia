@@ -21,8 +21,8 @@ Shape {
         return out;
     }
     preferredRendererType: Shape.CurveRenderer
-    implicitWidth: 56
-    implicitHeight: 56
+    implicitWidth: Appearance.px(56)
+    implicitHeight: Appearance.px(56)
     ShapePath {
         strokeWidth: -1
         fillColor: blob.color

@@ -11,7 +11,7 @@ Item {
     property int count: -1
     property bool selected
     signal triggered
-    implicitHeight: 34
+    implicitHeight: Appearance.px(34)
     implicitWidth: chipRow.implicitWidth + Appearance.padding.large * 2
     Behavior on implicitWidth {
         enabled: !Appearance.reducedEffects

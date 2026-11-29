@@ -5,12 +5,14 @@ from PySide6.QtCore import QMetaObject, QObject, QTimer, QUrl, Qt, qInstallMessa
 from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import QApplication
 from PySide6.QtQml import QQmlApplicationEngine
+from PySide6.QtQuick import QQuickGraphicsConfiguration
 from localization import Translator
 from native_glass import NativeGlass
 from surface_geometry import SurfaceScene
 from win_native import user32
 from app_state import ROOT, CONFIG, QML_ISSUES
 import app_state
+import startup_profile
 from bridge import Bridge
 from shock_shot import ShockShot
 
@@ -58,7 +60,15 @@ def main():
     if args.verify:
         args.preview = True
     os.environ.setdefault('QSG_RHI_BACKEND', 'd3d11')
+    # Cache disque QML (bytecode compilé) dans le dossier de cache déjà utilisé par le frontend ; jamais désactivé ici.
+    qml_cache = CONFIG / 'cache' / 'qml'
+    try:
+        qml_cache.mkdir(parents=True, exist_ok=True)
+        os.environ.setdefault('QML_DISK_CACHE_PATH', str(qml_cache))
+    except OSError:
+        pass
     app = QApplication(sys.argv)
+    startup_profile.mark('qapp')
     app_state.TRANSLATOR = Translator(CONFIG)
     app.installTranslator(app_state.TRANSLATOR)
     app.setApplicationName('Panneaux · Caelestia Windows')
@@ -83,8 +93,10 @@ def main():
         threading.Thread(target=watch_backend, name='backend-watch', daemon=True).start()
     for font in (ROOT / 'assets/fonts').glob('*.ttf'):
         QFontDatabase.addApplicationFont(str(font))
+    startup_profile.mark('fonts')
     bridge = Bridge(args)
-    engine = QQmlApplicationEngine()
+    startup_profile.mark('bridge')
+    engine =QQmlApplicationEngine()
     bridge.engine = engine
     engine.addImportPath(str(ROOT / 'qml'))
     engine.addImageProvider('capture', bridge.capture.provider)
@@ -96,10 +108,22 @@ def main():
     bridge.changed.connect(bridge.theme_inputs_changed)
     QTimer.singleShot(0, bridge.theme_inputs_changed)
     engine.load(QUrl.fromLocalFile(str(ROOT / 'qml/Main.qml')))
+    startup_profile.mark('qml_load')
     if not engine.rootObjects():
         bridge.stop()
         return 1
     root = engine.rootObjects()[0]
+    startup_profile.hook_window(root)
+    try:
+        # Cache de pipelines RHI persistant (chargement tolérant : fichier absent ou corrompu = ignoré par Qt, régénéré à la sortie).
+        graphics = QQuickGraphicsConfiguration()
+        rhi_cache = CONFIG / 'cache' / 'rhi-pipeline.bin'
+        graphics.setPipelineCacheLoadFile(str(rhi_cache))
+        graphics.setPipelineCacheSaveFile(str(rhi_cache))
+        if not root.isVisible():
+            root.setGraphicsConfiguration(graphics)
+    except Exception:
+        pass
     bridge.top = root
     bridge._window = root
     # Fenêtre native du shell créée (sans être affichée) pendant le préchargement : la première ouverture ne paie plus la création du HWND.

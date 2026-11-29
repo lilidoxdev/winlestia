@@ -48,7 +48,9 @@ ColumnLayout {
                 namePrefix: "bookmarksBrowser-"
                 model: page.browsers.map(b => ({
                             label: b.name + (b.isDefault ? qsTr(" (navigateur par défaut)") : ""),
-                            value: b.id
+                            value: b.id,
+                            iconKey: "browser:" + b.id,
+                            icon: "public"
                         }))
                 current: Bridge.bookmarks.browser
                 onChosen: v => Bridge.action("bookmarksBrowser", {
@@ -63,6 +65,29 @@ ColumnLayout {
                 font.pointSize: Appearance.font.size.small
                 color: Colours.palette.m3onSurfaceVariant
             }
+        }
+
+        SettingsSliderRow {
+            id: bookmarksSizeRow
+
+            rowId: "bookmarksIconSize"
+            preview: Component {
+                PagePreview {
+                    kind: "bookmarksIconSize"
+                    value: bookmarksSizeRow.slider.value
+                }
+            }
+            from: 32
+            to: 72
+            stepSize: 2
+            value: Bridge.settings.bookmarksIconSize ?? 48
+            valueText: Math.round(slider.value) + " px"
+            slider.objectName: "bookmarksIconSizeSlider"
+            previewSurface: "bookmarks"
+            onMoved: v => Bridge.action("preference", {
+                    key: "bookmarksIconSize",
+                    value: Math.round(v)
+                })
         }
 
         SettingsRow {

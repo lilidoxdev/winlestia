@@ -43,16 +43,13 @@ internal sealed class LaunchService : ILaunchService
             string? packaged = !LaunchRules.IsShellTarget(entry.Target) && !File.Exists(entry.Target)
                 ? PackagedApps.ResolveAumid(entry.Target, Store.Entries) : null;
             if (packaged != null)
-                Process.Start(new ProcessStartInfo("explorer.exe", PackagedApps.ShellPrefix + packaged) { UseShellExecute = true });
+                UserAppLauncher.Start("explorer.exe", PackagedApps.ShellPrefix + packaged);
             else if (LaunchRules.IsShellTarget(entry.Target))
-                Process.Start(new ProcessStartInfo("explorer.exe", entry.Target) { UseShellExecute = true });
+                UserAppLauncher.Start("explorer.exe", entry.Target);
             else
             {
-                var start = new ProcessStartInfo(entry.Target) { UseShellExecute = true, WindowStyle = ProcessWindowStyle.Normal };
                 string? directory = File.Exists(entry.Target) ? Path.GetDirectoryName(entry.Target) : null;
-                if (directory != null && Directory.Exists(directory))
-                    start.WorkingDirectory = directory;
-                Process.Start(start);
+                UserAppLauncher.Start(entry.Target, null, directory != null && Directory.Exists(directory) ? directory : null);
             }
             Done(entry);
         }
@@ -82,7 +79,7 @@ internal sealed class LaunchService : ILaunchService
         collapseNow();
         try
         {
-            Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+            UserAppLauncher.Start(target);
         }
         catch (Exception ex) { message(ex.Message); }
     }
@@ -93,7 +90,7 @@ internal sealed class LaunchService : ILaunchService
         {
             if (LaunchRules.IsScreenClip(shortcut.Target))
                 await Task.Delay(LaunchRules.ScreenClipDelayMs);
-            Process.Start(new ProcessStartInfo(shortcut.Target) { Arguments = shortcut.Arguments, UseShellExecute = true });
+            UserAppLauncher.Start(shortcut.Target, shortcut.Arguments);
         }
         catch (Exception ex)
         {

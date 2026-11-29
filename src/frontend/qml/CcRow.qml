@@ -14,7 +14,7 @@ StyledRect {
     signal clicked
 
     color: root.selected ? Colours.palette.m3secondaryContainer : Colours.palette.m3surfaceContainer
-    radius: 4
+    radius: Appearance.px(4)
     topLeftRadius: first ? 16 : 4
     topRightRadius: first ? 16 : 4
     bottomLeftRadius: last ? 16 : 4

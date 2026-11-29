@@ -48,6 +48,8 @@ Window {
     property real hw: 0
     property real hh: 0
     readonly property real spotPad: Appearance.padding.normal
+    // Échelle proportionnelle à l'écran (1.0 sur l'écran de référence).
+    readonly property real ui: Bridge.uiScale ?? 1
     readonly property bool locked: !!(Bridge.lock && Bridge.lock.locked)
 
     function combo(id: string, fallback: string): string {
@@ -344,6 +346,8 @@ Window {
             Bridge.holdEdge("panel", true);
             Bridge.openTab(step.openTab);
             held.panel = true;
+            // Le panneau s'ouvre après nous (autre fenêtre toujours au premier plan) : on repasse au-dessus sans minuteur.
+            Qt.callLater(raiseAbove);
         } else if (needs !== "" && !held[needs]) {
             Bridge.holdEdge(needs, true);
             held[needs] = true;
@@ -436,6 +440,28 @@ Window {
         keys.forceActiveFocus();
     }
 
+    // Le dock anime sa largeur et sa position à l'apparition (échelle d'écran comprise) : la cible dock/pastille suit sa géométrie réelle.
+    Connections {
+        target: root.dock
+        enabled: !root.ended && (root.step.target === "dock" || root.step.target === "pill")
+
+        function onXChanged() {
+            root.refresh();
+        }
+        function onYChanged() {
+            root.refresh();
+        }
+        function onWidthChanged() {
+            root.refresh();
+        }
+        function onHeightChanged() {
+            root.refresh();
+        }
+        function onVisibleChanged() {
+            root.refresh();
+        }
+    }
+
     // Une fois les animations d'ouverture finies : mesure définitive de la cible, au-dessus du panneau qui vient de s'ouvrir.
     Timer {
         id: settle
@@ -520,7 +546,7 @@ Window {
             readonly property real ph: offPanel ? Number(root.panel.panelHeight || root.panel.height) : 0
             readonly property real pl: offPanel ? root.panel.x - root.x + (root.panel.width - pw) / 2 : 0
             readonly property real pb: offPanel ? root.panel.y - root.y + ph : 0
-            readonly property string panelPlace: !offPanel ? "" : pb + gap + height + margin <= root.height ? "below" : pl + pw + gap + width + margin <= root.width ? "right" : pl - gap - width - margin >= 0 ? "left" : "bottom"
+            readonly property string panelPlace: !offPanel ? "" : pb + gap + height + margin <= root.height ? "below" : pl + pw + gap + width + margin <= root.width ? "right" : pl - gap - width - margin >= 0 ? "left" : (root.width - (pl + pw) >= pl ? "right" : "left")
             readonly property string place: offPanel ? panelPlace : root.hasTarget ? (root.step.place ?? "center") : "center"
 
             function clampX(v: real): real {
@@ -530,7 +556,9 @@ Window {
                 return Math.max(margin, Math.min(root.height - height - margin, v));
             }
 
-            width: root.step.wide ? 620 : 480
+            // Proportionnelle à l'écran, jamais plus étroite que 340 px (texte lisible) ni plus large que l'écran moins les marges.
+            readonly property real baseWidth: root.step.wide ? 620 : 480
+            width: Math.min(root.width - margin * 2, Math.max(Math.round(baseWidth * root.ui), Math.min(baseWidth, 340)))
             height: implicitHeight
             x: offPanel ? (panelPlace === "below" ? clampX(pl + pw / 2 - width / 2) : panelPlace === "right" ? clampX(pl + pw + gap) : panelPlace === "left" ? clampX(pl - width - gap) : (root.width - width) / 2) : place === "right" ? clampX(root.hx + root.hw + gap) : place === "left" ? clampX(root.hx - width - gap) : place === "center" ? (root.width - width) / 2 : clampX(root.hx + root.hw / 2 - width / 2)
             y: offPanel ? (panelPlace === "below" ? clampY(pb + gap) : panelPlace === "bottom" ? root.height - height - margin : clampY(root.hy)) : place === "below" ? clampY(root.hy + root.hh + gap) : place === "above" ? clampY(root.hy - height - gap) : place === "center" ? (root.height - height) / 2 : clampY(root.hy + root.hh / 2 - height / 2)
@@ -595,7 +623,7 @@ Window {
                 spacing: Appearance.spacing.normal
 
                 DiscordLogo {
-                    size: 40
+                    size: Math.round(40 * root.ui)
                     color: Colours.palette.m3primary
                 }
 

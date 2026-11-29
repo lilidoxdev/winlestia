@@ -89,7 +89,7 @@ ListView {
         }
         Rectangle {
             anchors.fill: parent
-            anchors.margins: 2
+            anchors.margins: Appearance.px(2)
             radius: Appearance.rounding.small
             color: Colours.palette.m3onSurface
             opacity: headHit.pressed ? .12 : headHit.containsMouse ? .07 : 0
@@ -123,7 +123,7 @@ ListView {
             }
             Rectangle {
                 implicitWidth: Math.max(24, cnt.implicitWidth + 14)
-                implicitHeight: 22
+                implicitHeight: Appearance.px(22)
                 radius: Appearance.rounding.full
                 color: Colours.palette.m3surfaceContainerHighest
                 StyledText {

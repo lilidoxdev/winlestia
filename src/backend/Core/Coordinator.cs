@@ -22,6 +22,7 @@ internal sealed partial class Coordinator : IDisposable
     readonly GlassWindow rail = new("Winlestia — poignée latérale"), toolbar = new("Winlestia — commandes");
     readonly GlassWindow leftArrow = new("Winlestia — explorer à gauche"), rightArrow = new("Winlestia — explorer à droite");
     internal QtShellBridge? QtShell;
+    TrayHost? coordinatorTray;
     // Vue des raccourcis globaux pour la page de réglages (liste, réaffectation avec retour arrière, conflits)
     internal ShortcutManager Shortcuts = null!;
     readonly ShellTaskbar? taskbar;
@@ -50,6 +51,7 @@ internal sealed partial class Coordinator : IDisposable
     readonly ILaunchService launcher;
     readonly ITickController ticks;
     internal readonly IShortcutBindings Keys;
+    readonly GlobalShortcut hotkeys;
     readonly bool preview;
     readonly IntPtr hwnd;
     readonly HwndSource source;
@@ -102,7 +104,7 @@ internal sealed partial class Coordinator : IDisposable
         // HomeWindow lit Keys dans son constructeur : les liaisons existent avant toute fenetre. Le hook reste branche apres.
         hwnd = new WindowInteropHelper(controller).EnsureHandle();
         source = HwndSource.FromHwnd(hwnd);
-        var global = new GlobalShortcut(hwnd, Store.State.Shortcut, Store.State.PaletteShortcut, Store.State.PinShortcut,
+        var global = hotkeys = new GlobalShortcut(hwnd, Store.State.Shortcut, Store.State.PaletteShortcut, Store.State.PinShortcut,
             Store.State.CaptureShortcut, Store.State.WallpaperShortcut, Store.State.SettingsShortcut,
             Store.State.LockShortcut);
         Keys = new ShortcutBindings(global, BuildRail, RefreshPaletteLabels);
@@ -153,7 +155,16 @@ internal sealed partial class Coordinator : IDisposable
                 catch (Exception ex) { Store.Log("Winjets indisponibles : " + ex.GetType().Name + ": " + ex.Message); }
             }
             QtShell = new QtShellBridge(this, options ?? RunOptions.Default);
+            // Pendant l'enregistrement d'un raccourci, les liaisons globales et les accords se taisent : l'interface reçoit toutes les touches.
+            QtShell.CaptureModeChanged += on => controller.Dispatcher.BeginInvoke(() =>
+            {
+                ChordMatcher.Shared.Suspended = on;
+                hotkeys.SetSuspended(on);
+            });
+            ChordMatcher.Shared.Fired = OnChord;
             QtShell.StartLock();
+            // Zone de notification : hôte actif seulement avec le réglage standardTray (la barre remplacée l'acquiert elle-même).
+            SyncTray();
         }
         taskbar = new ShellTaskbar(this);
         StartTaskbar();
@@ -186,7 +197,7 @@ internal sealed partial class Coordinator : IDisposable
             ExplorerCreated();
         if (msg != 0x0312)
             return IntPtr.Zero;
-        if (QtShell?.CapturingShortcut == true)
+        if (QtShell?.CapturingShortcut == true && wp.ToInt32() != 2)   // 2 = secours : jamais capturé
         {
             handled = true;
             QtShell.CaptureHotkey(lp);
@@ -201,6 +212,19 @@ internal sealed partial class Coordinator : IDisposable
                 QtShell.RescueLock();
             return IntPtr.Zero;
         }
+        Run(action);
+        return IntPtr.Zero;
+    }
+    // Accord à plusieurs touches reconnu par le hook clavier : mêmes garde-fous qu'un raccourci RegisterHotKey.
+    void OnChord(string id)
+    {
+        var action = ShortcutActions.OfId(id);
+        if (action == HotkeyAction.None || QtShell?.CapturingShortcut == true || QtShell?.IsLocked == true)
+            return;
+        Run(action);
+    }
+    void Run(HotkeyAction action)
+    {
         switch (action)
         {
             case HotkeyAction.Lock:
@@ -237,7 +261,20 @@ internal sealed partial class Coordinator : IDisposable
                     ToggleShortcut();
                 break;
         }
-        return IntPtr.Zero;
+    }
+    // Démarre ou arrête l'hôte selon standardTray ; appelé au démarrage et à chaque changement du réglage (effet immédiat).
+    internal void SyncTray()
+    {
+        if (preview || !Program.QtMode)
+            return;
+        bool want = Store.State.StandardTray;
+        if (want && coordinatorTray == null)
+            coordinatorTray = TrayHost.Acquire();
+        else if (!want && coordinatorTray != null)
+        {
+            TrayHost.Release(coordinatorTray);
+            coordinatorTray = null;
+        }
     }
     public void Dispose()
     {
@@ -248,6 +285,7 @@ internal sealed partial class Coordinator : IDisposable
         taskbar?.Dispose();
         QtShell?.ReleaseLock();
         QtShell?.Dispose();
+        TrayHost.Release(coordinatorTray);
         winjets?.Dispose();
         RestoreDesktopIcons();
         desktopIcons.Dispose();
@@ -257,6 +295,7 @@ internal sealed partial class Coordinator : IDisposable
         debounce.Stop();
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= DisplayChanged;
         StopPowerWatch();
+        ChordMatcher.Shared.Fired = null;
         Keys.Dispose();
         source.RemoveHook(Hook);
         clipboard.Dispose();

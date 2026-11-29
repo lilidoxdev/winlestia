@@ -3,6 +3,7 @@ from __future__ import annotations
 import io, json, os, queue, threading, time
 from PySide6.QtCore import Signal, QThread
 from win_native import kernel32
+import startup_profile
 
 
 # Version du protocole (docs/BRIDGE.md), annoncée dans args.protocol de chaque requête ; le serveur journalise une divergence.
@@ -32,6 +33,7 @@ class PipeClient(QThread):
             try:
                 with open(self.path, 'r+b', buffering=0) as connection:
                     self.handle = connection
+                    startup_profile.mark('pipe')
                     reader = io.BufferedReader(connection, 65536)
                     while not self.stopping:
                         try:

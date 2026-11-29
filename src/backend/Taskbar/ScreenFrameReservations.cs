@@ -15,16 +15,27 @@ internal sealed class ScreenFrameReservations : IDisposable
     // Regroupe les rafales d'événements de fenêtres en un seul recalcul des réservations d'écran.
     const int ChangeDebounceMs = 160;
 
+    [StructLayout(LayoutKind.Sequential)]
+    struct MonitorInfo
+    {
+        public int Size; public Native.Rect Monitor, Work; public uint Flags;
+    }
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(Native.Point point, uint flags);
+    [DllImport("user32.dll")] static extern bool GetMonitorInfoW(IntPtr monitor, ref MonitorInfo info);
+
     sealed class Edge : IDisposable
     {
         readonly HwndSource source; readonly Forms.Screen screen; readonly uint edge, message;
-        readonly uint explorerRestart = TaskbarNative.RegisterWindowMessage("TaskbarCreated"); int inset; bool placing, closed;
+        readonly uint explorerRestart = TaskbarNative.RegisterWindowMessage("TaskbarCreated"); readonly Func<int> insetOf; bool placing, closed;
         Native.Rect last;
-        internal Edge(Forms.Screen screen, uint edge, int inset)
+        // Relances de ABM_SETPOS quand Windows a effacé la zone de travail ; remis à 0 dès qu'elle reflète la réservation.
+        int repairs, lastInset = -1;
+        internal Forms.Screen Screen => screen;
+        internal Edge(Forms.Screen screen, uint edge, Func<int> insetOf)
         {
             this.screen = screen;
             this.edge = edge;
-            this.inset = inset;
+            this.insetOf = insetOf;
             source = new HwndSource(new HwndSourceParameters("Panneaux · marge du cadre")
             {
                 WindowStyle = unchecked((int)0x80000000),
@@ -40,11 +51,8 @@ internal sealed class ScreenFrameReservations : IDisposable
                 throw new InvalidOperationException("Réservation du cadre refusée.");
             Place();
         }
-        internal void UpdateThickness()
-        {
-            inset = (int)Math.Round((Store.State.FrameThickness + 4) * TaskbarNative.Scale(screen));
-            Place();
-        }
+        // Recalcule l'épaisseur voulue (cadre ou barre fixe) ; sans effet si le rectangle réservé ne change pas.
+        internal void Refresh() => Place();
         void Place()
         {
             if (placing || closed)
@@ -52,6 +60,12 @@ internal sealed class ScreenFrameReservations : IDisposable
             placing = true;
             try
             {
+                int inset = insetOf();
+                if (inset != lastInset)
+                {
+                    lastInset = inset;
+                    repairs = 0;   // nouvelle épaisseur demandée : nouveau budget de relances (jamais remis à 0 par SPI_SETWORKAREA)
+                }
                 var b = screen.Bounds;
                 var data = TaskbarNative.Data(source.Handle);
                 data.Edge = edge;
@@ -75,22 +89,42 @@ internal sealed class ScreenFrameReservations : IDisposable
                         data.Rect.Left = data.Rect.Right - inset;
                         break;
                     case 3:
-                        data.Rect.Top = data.Rect.Bottom - inset;
+                        data.Rect = DockBarGeometry.BottomRect(data.Rect, inset);
                         break;
                 }
-                if (!Same(data.Rect, last))
+                // Explorer peut réinitialiser la zone de travail (barre Windows masquée) sans toucher à la liste des appbars :
+                // si elle ne reflète plus notre réservation, ABM_SETPOS est renvoyé (3 essais au plus, sans minuterie).
+                bool stale = !Same(data.Rect, last) || (last.Right > last.Left && !DockBarGeometry.Honoured(edge, last, WorkOf())
+                    && repairs++ < 3);
+                if (stale)
                 {
                     TaskbarNative.SHAppBarMessage(3, ref data);
                     last = data.Rect;
                     TaskbarNative.SetWindowPos(source.Handle, IntPtr.Zero, last.Left, last.Top, Math.Max(1, last.Right - last.Left),
                         Math.Max(1, last.Bottom - last.Top), 0x14);
+                    if (edge == 3)
+                        Store.Log($"Réservation du bord bas {screen.DeviceName} : {last.Left},{last.Top},{last.Right},{last.Bottom} "
+                            + $"(px physiques, épaisseur {inset}, zone de travail {WorkOf().Top}..{WorkOf().Bottom})");
                 }
+                else if (last.Right > last.Left && DockBarGeometry.Honoured(edge, last, WorkOf()))
+                    repairs = 0;
             }
             finally { placing = false; }
         }
+        // Zone de travail vivante du moniteur de l'écran (Forms.Screen peut garder une valeur en cache).
+        Native.Rect WorkOf()
+        {
+            var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+            var b = screen.Bounds;
+            if (GetMonitorInfoW(MonitorFromPoint(new Native.Point { X = b.Left + 10, Y = b.Top + 10 }, 2), ref info))
+                return info.Work;
+            var w = screen.WorkingArea;
+            return new Native.Rect { Left = w.Left, Top = w.Top, Right = w.Right, Bottom = w.Bottom };
+        }
         IntPtr Hook(IntPtr h, int msg, IntPtr wp, IntPtr lp, ref bool handled)
         {
-            if ((uint)msg == message && wp.ToInt32() == 1)
+            // WM_SETTINGCHANGE / SPI_SETWORKAREA : la zone de travail a changé, on vérifie qu'elle contient toujours la réservation.
+            if ((uint)msg == message && wp.ToInt32() == 1 || msg == 0x1A && wp.ToInt32() == 0x2F)
                 source.Dispatcher.BeginInvoke(DispatcherPriority.Background, (Action)Place);
             else if ((uint)msg == explorerRestart && !closed)
             {
@@ -98,6 +132,7 @@ internal sealed class ScreenFrameReservations : IDisposable
                 data.Callback = message;
                 TaskbarNative.SHAppBarMessage(0, ref data);
                 last = default;
+                repairs = 0;
                 source.Dispatcher.BeginInvoke((Action)Place);
             }
             return IntPtr.Zero;
@@ -112,6 +147,95 @@ internal sealed class ScreenFrameReservations : IDisposable
             source.RemoveHook(Hook);
             source.Dispose();
         }
+    }
+    // Barre fixe du dock (mode non masqué) : réservation du bord bas de l'écran du dock, pleine largeur. Sans cadre, un appbar
+    // propre ; avec le cadre, c'est l'appbar bas du cadre de cet écran qui prend la plus grande des deux épaisseurs.
+    Edge? barEdge; string barScreen = ""; double barLogical;
+    static string ScreenKey(Forms.Screen screen) => screen.DeviceName;
+    Forms.Screen? BarTarget() => barLogical > 0
+        ? Forms.Screen.AllScreens.FirstOrDefault(s => ScreenKey(s) == barScreen) ?? Forms.Screen.PrimaryScreen
+        : null;
+    int InsetFor(Forms.Screen screen, uint edge)
+    {
+        double scale = TaskbarNative.Scale(screen);
+        bool bar = edge == 3 && barLogical > 0 && BarTarget() is { } target && ScreenKey(target) == ScreenKey(screen);
+        return edge == 3 ? DockBarGeometry.BottomInset(enabled, Store.State.FrameThickness, bar ? barLogical : 0, scale)
+            : DockBarGeometry.FrameInset(Store.State.FrameThickness, scale);
+    }
+    void DisposeBar()
+    {
+        barEdge?.Dispose();
+        barEdge = null;
+    }
+    // Aligne les appbars sur la barre voulue : idempotent (rien n'est renvoyé à Windows si les rectangles sont identiques).
+    void SyncBar()
+    {
+        if (disposed)
+            return;
+        foreach (var edge in edges)
+            edge.Refresh();
+        var target = BarTarget();
+        if (enabled || target == null)
+        {
+            DisposeBar();
+            return;
+        }
+        if (barEdge != null && ScreenKey(barEdge.Screen) != ScreenKey(target))
+            DisposeBar();
+        try
+        {
+            if (barEdge == null)
+                barEdge = new Edge(target, 3, () => InsetFor(target, 3));
+            else
+                barEdge.Refresh();
+        }
+        catch (InvalidOperationException) { barEdge = null; }
+    }
+    // `logicalHeight` : hauteur logique de la barre (bande du cadre incluse), 0 = pas de barre fixe. Appelé par le pipe.
+    internal void SetDockBar(string screenName, double logicalHeight)
+    {
+        logicalHeight = logicalHeight > 0 && logicalHeight < 4000 ? logicalHeight : 0;
+        if (screenName == barScreen && logicalHeight == barLogical)
+            return;
+        Store.Log(logicalHeight > 0 ? $"Barre fixe du dock : réservation demandée sur « {screenName} » ({logicalHeight} px logiques, cadre "
+            + (enabled ? "actif" : "coupé") + ")" : "Barre fixe du dock : réservation libérée");
+        barScreen = screenName;
+        barLogical = logicalHeight;
+        SyncBar();
+        if (enabled)
+            foreach (var window in TaskbarNative.Applications())
+                Constrain(window.Handle);
+        RefitMaximized();
+    }
+    // Un coup, sans minuterie : Windows ne réajuste pas toujours les fenêtres maximisées quand la zone de travail change ;
+    // celles dont le haut/bas s'écarte de la zone de travail de leur écran (au-delà des bordures invisibles) y sont recalées.
+    // Plein écran (fenêtre = écran entier), réduites et nos fenêtres : ignorées.
+    static void RefitMaximized()
+    {
+        foreach (var window in TaskbarNative.Applications())
+        {
+            var h = window.Handle;
+            if (!Native.IsWindow(h) || Native.Owns(h) || !IsZoomed(h) || TaskbarNative.IsIconic(h) || !TaskbarNative.GetWindowRect(h, out var rect))
+                continue;
+            var screen = Forms.Screen.FromHandle(h);
+            var bounds = screen.Bounds;
+            if (rect.Left <= bounds.Left && rect.Top <= bounds.Top && rect.Right >= bounds.Right && rect.Bottom >= bounds.Bottom)
+                continue;
+            var area = screen.WorkingArea;
+            if (Math.Abs(rect.Bottom - area.Bottom) <= 16 && Math.Abs(rect.Top - area.Top) <= 16)
+                continue;
+            TaskbarNative.SetWindowPos(h, IntPtr.Zero, area.Left, area.Top, area.Width, area.Height, 0x14);
+        }
+    }
+    // Libère tout de suite l'espace de la barre fixe (retour de la barre Windows, arrêt du moteur).
+    internal void ReleaseBar()
+    {
+        if (barLogical > 0)
+            Store.Log("Barre fixe du dock : réservation libérée (barre Windows rétablie ou arrêt)");
+        barLogical = 0;
+        barScreen = "";
+        SyncBar();
+        RefitMaximized();
     }
     readonly List<Edge> edges = new(); readonly Dictionary<IntPtr, (Native.Rect original, Native.Rect placed)> adjusted = new();
     readonly Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
@@ -144,9 +268,13 @@ internal sealed class ScreenFrameReservations : IDisposable
         enabled = true;
         try
         {
+            DisposeBar();
             foreach (var screen in Forms.Screen.AllScreens)
                 for (uint edge = 0; edge < 4; edge++)
-                    edges.Add(new Edge(screen, edge, (int)Math.Round((Store.State.FrameThickness + 4) * TaskbarNative.Scale(screen))));
+                {
+                    uint side = edge;   // copie : la lambda ne doit pas capturer la variable de boucle
+                    edges.Add(new Edge(screen, side, () => InsetFor(screen, side)));
+                }
             if (!constrainWindows)
                 return;
             fullscreenCheck.Start();
@@ -162,7 +290,7 @@ internal sealed class ScreenFrameReservations : IDisposable
         if (enabled)
         {
             foreach (var edge in edges)
-                edge.UpdateThickness();
+                edge.Refresh();
             foreach (var window in TaskbarNative.Applications())
                 Constrain(window.Handle);
         }
@@ -170,8 +298,12 @@ internal sealed class ScreenFrameReservations : IDisposable
     internal void DisplaysChanged()
     {
         if (!enabled)
+        {
+            DisposeBar();
+            SyncBar();
             return;
-        Disable();
+        }
+        Disable(true);
         Enable();
     }
     static bool Same(Native.Rect a, Native.Rect b) => a.Left == b.Left && a.Top == b.Top && a.Right == b.Right && a.Bottom == b.Bottom;
@@ -300,8 +432,12 @@ internal sealed class ScreenFrameReservations : IDisposable
             adjusted[h] = (adjusted[h].original, next);
         TaskbarNative.SetWindowPos(h, IntPtr.Zero, x, y, w, height, 0x14);
     }
-    internal void Disable()
+    // keepBar : le cadre est coupé mais la barre fixe du dock garde sa réservation (cycle normal du pipe). Par défaut tout est libéré.
+    internal void Disable(bool keepBar = false)
     {
+        // Déjà coupé et barre gérée par SetDockBar : rien à resynchroniser (évite un ABM_QUERYPOS à chaque message du pipe).
+        if (keepBar && !enabled)
+            return;
         foreach (var h in rounded.Keys.ToArray())
             RestoreRound(h);
         enabled = false;
@@ -315,6 +451,10 @@ internal sealed class ScreenFrameReservations : IDisposable
         foreach (var edge in edges)
             edge.Dispose();
         edges.Clear();
+        if (keepBar)
+            SyncBar();
+        else
+            ReleaseBar();
         foreach (var item in adjusted)
             if (Native.IsWindow(item.Key) && !IsZoomed(item.Key) && TaskbarNative.GetWindowRect(item.Key, out var rect) && Same(rect,
                 item.Value.placed))

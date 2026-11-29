@@ -140,20 +140,35 @@ def _targets(others, work, axis):
     index, size = (0, 2) if axis == 'x' else (1, 3)
     other_index = 1 - index
     length = work[index]
-    out += [(MARGIN, None, None), (length - MARGIN, None, None), (length / 2, None, None)]
+    start, count = _axis_grid(length)  # bords de la grille dessinée, pas ceux de la zone
+    out += [(start, None, None), (start + count * PITCH - GUTTER, None, None), (length / 2, None, None)]
     for rect in others:
         lo, hi = rect[other_index], rect[other_index] + rect[other_index + 2]
         out += [(rect[index], lo, hi), (rect[index] + rect[size] / 2, lo, hi), (rect[index] + rect[size], lo, hi)]
     return out
 
 
-def grid_line(anchor, end=False):
-    """Ligne de cellule la plus proche : débuts à MARGIN + k·PITCH, fins une gouttière avant la cellule suivante."""
-    base = MARGIN - (GUTTER if end else 0)
+def _axis_grid(length):
+    """(origine, nombre de cellules) sur un axe : pas constant, reste réparti en marges égales de part et d'autre."""
+    count = max(1, int((length - 2 * MARGIN + GUTTER) // PITCH))
+    used = count * PITCH - GUTTER
+    return MARGIN + max(0, int((length - 2 * MARGIN - used) // 2)), count
+
+
+def grid_layout(work_w, work_h):
+    """Grille d'édition d'une zone de travail : cellules de taille fixe centrées (marges ≥ MARGIN), tout écran jouable."""
+    ox, cols = _axis_grid(work_w)
+    oy, rows = _axis_grid(work_h)
+    return {'cols': cols, 'rows': rows, 'x': ox, 'y': oy, 'cell': CELL, 'gap': GUTTER}
+
+
+def grid_line(anchor, end=False, origin=MARGIN):
+    """Ligne de cellule la plus proche : débuts à origin + k·PITCH, fins une gouttière avant la cellule suivante."""
+    base = origin - (GUTTER if end else 0)
     return base + round((anchor - base) / PITCH) * PITCH
 
 
-def _best(anchors, targets, grid_anchors=(), threshold=THRESHOLD):
+def _best(anchors, targets, grid_anchors=(), threshold=THRESHOLD, origin=MARGIN):
     """Meilleur décalage (anchor -> target). Retourne (delta, target) ; la grille (cellules puis pas de 8) ne sert que si
     rien d'autre n'est à portée. grid_anchors = [(position, est_une_fin)] ; le premier est aussi aimanté sur le pas de 8."""
     best = None
@@ -164,7 +179,7 @@ def _best(anchors, targets, grid_anchors=(), threshold=THRESHOLD):
                 best = (delta, target)
     if best is not None:
         return best
-    cells = [grid_line(a, end) - a for a, end in grid_anchors]
+    cells = [grid_line(a, end, origin) - a for a, end in grid_anchors]
     cells = [d for d in cells if abs(d) <= threshold]
     if cells:
         return min(cells, key=abs), None
@@ -184,7 +199,7 @@ def _guide(axis, target, rect):
     return {'axis': axis, 'pos': round(target[0], 2), 'from': round(start, 2), 'to': round(end, 2)}
 
 
-def snap_move(rect, others, work, threshold=THRESHOLD, snap=True):
+def snap_move(rect, others, work, threshold=THRESHOLD, snap=True, origin=(MARGIN, MARGIN)):
     """Déplacement : aimante la carte (bords/centre) sur les autres cartes, les bords de zone (marge 16) puis la grille 8.
 
     rect = (x, y, w, h) relatif à la zone de travail ; work = (W, H). Renvoie (x, y, repères).
@@ -193,8 +208,8 @@ def snap_move(rect, others, work, threshold=THRESHOLD, snap=True):
     if not snap:  # Alt : position libre
         return round(x, 2), round(y, 2), []
     guides = []
-    delta_x, target_x = _best([x, x + w / 2, x + w], _targets(others, work, 'x'), [(x, False), (x + w, True)], threshold)
-    delta_y, target_y = _best([y, y + h / 2, y + h], _targets(others, work, 'y'), [(y, False), (y + h, True)], threshold)
+    delta_x, target_x = _best([x, x + w / 2, x + w], _targets(others, work, 'x'), [(x, False), (x + w, True)], threshold, origin[0])
+    delta_y, target_y = _best([y, y + h / 2, y + h], _targets(others, work, 'y'), [(y, False), (y + h, True)], threshold, origin[1])
     x, y = x + delta_x, y + delta_y
     if target_x:
         guides.append(_guide('x', target_x, (x, y, w, h)))
@@ -203,7 +218,7 @@ def snap_move(rect, others, work, threshold=THRESHOLD, snap=True):
     return round(x, 2), round(y, 2), guides
 
 
-def snap_resize(rect, handle, others, work, minimum=(MIN_SIDE, MIN_SIDE), maximum=(MAX_W, MAX_H), threshold=THRESHOLD, snap=True):
+def snap_resize(rect, handle, others, work, minimum=(MIN_SIDE, MIN_SIDE), maximum=(MAX_W, MAX_H), threshold=THRESHOLD, snap=True, origin=(MARGIN, MARGIN)):
     """Redimensionnement par une poignée (n s e w ne nw se sw) : seuls les bords déplacés s'aimantent.
 
     Renvoie (x, y, w, h, repères) en respectant min/max et la zone de travail.
@@ -216,22 +231,22 @@ def snap_resize(rect, handle, others, work, minimum=(MIN_SIDE, MIN_SIDE), maximu
     if not snap:  # Alt : seules les bornes min/max et la zone de travail s'appliquent
         threshold = -1
     if 'e' in handle:
-        delta, target = _best([right], _targets(others, work, 'x'), [(right, True)], threshold)
+        delta, target = _best([right], _targets(others, work, 'x'), [(right, True)], threshold, origin[0])
         right = min(left + max_w, max(left + min_w, min(right + delta, work[0])))
         if target and right == target[0]:
             guides.append(_guide('x', target, (left, top, right - left, bottom - top)))
     if 'w' in handle:
-        delta, target = _best([left], _targets(others, work, 'x'), [(left, False)], threshold)
+        delta, target = _best([left], _targets(others, work, 'x'), [(left, False)], threshold, origin[0])
         left = max(right - max_w, min(right - min_w, max(left + delta, 0)))
         if target and left == target[0]:
             guides.append(_guide('x', target, (left, top, right - left, bottom - top)))
     if 's' in handle:
-        delta, target = _best([bottom], _targets(others, work, 'y'), [(bottom, True)], threshold)
+        delta, target = _best([bottom], _targets(others, work, 'y'), [(bottom, True)], threshold, origin[1])
         bottom = min(top + max_h, max(top + min_h, min(bottom + delta, work[1])))
         if target and bottom == target[0]:
             guides.append(_guide('y', target, (left, top, right - left, bottom - top)))
     if 'n' in handle:
-        delta, target = _best([top], _targets(others, work, 'y'), [(top, False)], threshold)
+        delta, target = _best([top], _targets(others, work, 'y'), [(top, False)], threshold, origin[1])
         top = max(bottom - max_h, min(bottom - min_h, max(top + delta, 0)))
         if target and top == target[0]:
             guides.append(_guide('y', target, (left, top, right - left, bottom - top)))
@@ -556,6 +571,17 @@ class WinjetsBridge(QObject):
         screen = next((s for s in self._screens if s['name'] == screen_name), None)
         return {k: screen[k] for k in ('x', 'y', 'w', 'h')} if screen else {}
 
+    @staticmethod
+    def _origin(screen):
+        layout = grid_layout(screen['w'], screen['h'])
+        return layout['x'], layout['y']
+
+    @Slot(str, result='QVariantMap')
+    def gridLayout(self, screen_name):
+        """Grille d'édition de l'écran (cols, rows, x, y relatifs à la zone de travail) ; recalculée avec revision/screens."""
+        screen = next((s for s in self._screens if s['name'] == screen_name), None)
+        return grid_layout(screen['w'], screen['h']) if screen else {}
+
     @Slot(str, str, float, result='QVariantMap')
     def clockInfo(self, timezone, pattern, now_ms):
         """Heure d'un fuseau IANA (repli : heure locale) : composantes pour l'analogique + texte formaté."""
@@ -726,7 +752,8 @@ class WinjetsBridge(QObject):
         info, screen, others = self._frame(instance_id)
         if screen is None:
             return {'x': x, 'y': y, 'guides': []}
-        nx, ny, guides = snap_move((x - screen['x'], y - screen['y'], w, h), others, (screen['w'], screen['h']), snap=snap)
+        nx, ny, guides = snap_move((x - screen['x'], y - screen['y'], w, h), others, (screen['w'], screen['h']), snap=snap,
+                                       origin=self._origin(screen))
         nx, ny, w, h = clamp_rect(nx, ny, w, h, screen['w'], screen['h'])
         self.setGuides(screen['name'], guides)
         self._publish_live(screen, nx, ny, w, h)
@@ -739,7 +766,7 @@ class WinjetsBridge(QObject):
             return {'x': x, 'y': y, 'w': w, 'h': h, 'guides': []}
         rx, ry, rw, rh, guides = snap_resize(
             (x - screen['x'], y - screen['y'], w, h), handle, others, (screen['w'], screen['h']),
-            (info['minW'], info['minH']), (info['maxW'], info['maxH']), snap=snap,
+            (info['minW'], info['minH']), (info['maxW'], info['maxH']), snap=snap, origin=self._origin(screen),
         )
         self.setGuides(screen['name'], guides)
         self._publish_live(screen, rx, ry, rw, rh)

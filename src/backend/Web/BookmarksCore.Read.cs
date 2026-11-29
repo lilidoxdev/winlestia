@@ -26,7 +26,8 @@ internal static partial class BookmarksCore
         return browser + ":u" + Hash((node["url"]?.GetValue<string>() ?? "") + "|" + (node["name"]?.GetValue<string>() ?? ""))[..12];
     }
 
-    static List<BNode> ReadChromium(BrowserInfo b) => ParseChromium(ReadShared(b.BookmarksFile), b.Id);
+    static List<BNode> ReadChromium(BrowserInfo b)
+        => File.Exists(b.BookmarksFile) ? ParseChromium(ReadShared(b.BookmarksFile), b.Id) : new();
 
     // Partie pure : le JSON « Bookmarks » de Chromium vers l'arbre. Les bornes de nœuds et de profondeur protègent contre un fichier
     // géant ou cyclique en apparence ; un dossier vide « Autres » ou « mobiles » n'est pas affiché.

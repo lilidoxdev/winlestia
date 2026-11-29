@@ -23,7 +23,7 @@ Item {
                 color: Colours.palette.m3primary
             }
             ColumnLayout {
-                spacing: 3
+                spacing: Appearance.px(3)
                 StyledText {
                     text: root.microphone ? qsTr("Microphones") : qsTr("Sortie audio")
                     font.pointSize: Appearance.font.size.title
@@ -81,7 +81,7 @@ Item {
                 id: row
                 required property var modelData
                 width: list.width
-                implicitHeight: 126
+                implicitHeight: Appearance.px(126)
                 radius: Appearance.rounding.large
                 color: row.modelData.selected ? Colours.palette.m3secondaryContainer : Colours.palette.m3surfaceContainer
                 ColumnLayout {
@@ -90,7 +90,7 @@ Item {
                     spacing: Appearance.spacing.smaller
                     RowLayout {
                         Layout.fillWidth: true
-                        spacing: 12
+                        spacing: Appearance.px(12)
                         IconButton {
                             icon: row.modelData.selected ? "check_circle" : root.microphone ? "mic" : "speaker"
                             type: IconButton.Text
@@ -100,7 +100,7 @@ Item {
                         }
                         ColumnLayout {
                             Layout.fillWidth: true
-                            spacing: 4
+                            spacing: Appearance.px(4)
                             StyledText {
                                 text: row.modelData.name
                                 Layout.fillWidth: true
@@ -123,7 +123,7 @@ Item {
                     }
                     RowLayout {
                         Layout.fillWidth: true
-                        spacing: 12
+                        spacing: Appearance.px(12)
                         IconButton {
                             icon: row.modelData.muted ? (root.microphone ? "mic_off" : "volume_off") : (root.microphone ? "mic"
                                 : "volume_up")
@@ -136,7 +136,7 @@ Item {
                         StyledSlider {
                             id: gain
                             Layout.fillWidth: true
-                            implicitHeight: 30
+                            implicitHeight: Appearance.px(30)
                             from: 0
                             to: 100
                             stepSize: 1
@@ -153,7 +153,7 @@ Item {
                         }
                         StyledText {
                             text: Math.round(gain.value) + " %"
-                            Layout.preferredWidth: 43
+                            Layout.preferredWidth: Appearance.px(43)
                             font.pointSize: Appearance.font.size.small
                         }
                     }

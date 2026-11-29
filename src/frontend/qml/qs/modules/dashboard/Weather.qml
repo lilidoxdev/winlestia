@@ -7,7 +7,7 @@ import QtQuick.Layouts
 Item {
     id: root
 
-    implicitWidth: layout.implicitWidth > 800 ? layout.implicitWidth : 840
+    implicitWidth: layout.implicitWidth > Appearance.px(800) ? layout.implicitWidth : Appearance.px(840)
     implicitHeight: layout.implicitHeight
 
     readonly property var today: Weather.forecast && Weather.forecast.length > 0 ? Weather.forecast[0] : null
@@ -241,7 +241,7 @@ Item {
         property color colour
 
         Layout.fillWidth: true
-        Layout.preferredHeight: 60
+        Layout.preferredHeight: Appearance.px(60)
         radius: Appearance.rounding.small
         color: Colours.tPalette.m3surfaceContainer
 

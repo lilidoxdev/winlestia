@@ -58,7 +58,7 @@ ColumnLayout {
             id: card
             required property var modelData
             Layout.fillWidth: true
-            implicitHeight: 95
+            implicitHeight: Appearance.px(95)
             radius: Appearance.rounding.large
             color: Colours.palette.m3surfaceContainer
             StateLayer {

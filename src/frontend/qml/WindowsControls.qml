@@ -67,8 +67,8 @@ Item {
         signal activated
         Layout.fillWidth: true
         Layout.preferredWidth: 1
-        implicitHeight: 52
-        radius: 16
+        implicitHeight: Appearance.px(52)
+        radius: Appearance.px(16)
         color: Colours.palette.m3surfaceContainerHigh
         RowLayout {
             anchors.centerIn: parent
@@ -162,7 +162,7 @@ Item {
         ColumnLayout {
             id: mainCol
             width: parent.width
-            spacing: 14
+            spacing: Appearance.px(14)
 
             RowLayout {
                 Layout.fillWidth: true
@@ -299,7 +299,7 @@ Item {
 
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 8
+                spacing: Appearance.px(8)
                 CcSlider {
                     objectName: "ccVolume"
                     Layout.fillWidth: true
@@ -314,9 +314,9 @@ Item {
                 }
                 StyledRect {
                     objectName: "ccSoundOpen"
-                    implicitWidth: 44
-                    implicitHeight: 44
-                    radius: 14
+                    implicitWidth: Appearance.px(44)
+                    implicitHeight: Appearance.px(44)
+                    radius: Appearance.px(14)
                     color: Colours.palette.m3secondaryContainer
                     MaterialIcon {
                         anchors.centerIn: parent
@@ -377,7 +377,7 @@ Item {
                 ColumnLayout {
                     id: screenCol
                     width: parent.width
-                    spacing: 8
+                    spacing: Appearance.px(8)
                     Repeater {
                         model: screenModel
                         ColumnLayout {
@@ -386,11 +386,11 @@ Item {
                             required property string name
                             required property real value
                             Layout.fillWidth: true
-                            spacing: 2
+                            spacing: Appearance.px(2)
                             StyledText {
                                 visible: screenModel.count > 1
                                 text: screenRow.name || qsTr("Écran") + " " + screenRow.screenId
-                                Layout.leftMargin: 4
+                                Layout.leftMargin: Appearance.px(4)
                                 font.pointSize: Appearance.font.size.small
                                 color: Colours.palette.m3onSurfaceVariant
                             }
@@ -410,7 +410,7 @@ Item {
 
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 8
+                spacing: Appearance.px(8)
                 ShortcutTile {
                     objectName: "ccCapture"
                     icon: "screenshot_region"

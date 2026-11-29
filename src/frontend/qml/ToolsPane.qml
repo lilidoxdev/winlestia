@@ -128,7 +128,7 @@ Item {
                 color: Colours.palette.m3primary
             }
             ColumnLayout {
-                spacing: 3
+                spacing: Appearance.px(3)
                 StyledText {
                     text: qsTr("L’atelier")
                     font.pointSize: Appearance.font.size.title
@@ -149,7 +149,7 @@ Item {
             }
         }
         RowLayout {
-            spacing: 6
+            spacing: Appearance.px(6)
             Repeater {
                 model: ["Tout", "Écran", "Audio", "Fichiers", "Confort"]
                 IconTextButton {
@@ -188,7 +188,7 @@ Item {
                         id: card
                         required property var modelData
                         Layout.fillWidth: true
-                        implicitHeight: 112
+                        implicitHeight: Appearance.px(112)
                         radius: Appearance.rounding.large
                         color: Colours.palette.m3surfaceContainer
                         StateLayer {
@@ -212,7 +212,7 @@ Item {
                             }
                             ColumnLayout {
                                 Layout.fillWidth: true
-                                spacing: 6
+                                spacing: Appearance.px(6)
                                 StyledText {
                                     Layout.fillWidth: true
                                     text: qsTr(card.modelData.name)

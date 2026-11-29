@@ -25,7 +25,7 @@ Flow {
         return qsTr(part);
     }
 
-    spacing: 5
+    spacing: Appearance.px(5)
 
     Repeater {
         model: caps.parts
@@ -36,7 +36,7 @@ Flow {
             required property string modelData
 
             implicitWidth: Math.max(28, text.implicitWidth + Appearance.padding.normal * 2)
-            implicitHeight: 28
+            implicitHeight: Appearance.px(28)
             radius: Appearance.rounding.smaller
             color: Qt.alpha(Colours.palette.m3surfaceContainerHighest, 0.95)
             border.width: 1
@@ -46,9 +46,9 @@ Flow {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
-                anchors.leftMargin: 3
-                anchors.rightMargin: 3
-                height: 2
+                anchors.leftMargin: Appearance.px(3)
+                anchors.rightMargin: Appearance.px(3)
+                height: Appearance.px(2)
                 radius: 1
                 color: Qt.alpha(Colours.palette.m3outline, 0.55)
             }

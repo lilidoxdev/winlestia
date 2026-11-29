@@ -43,6 +43,9 @@ internal static partial class FullscreenWatcher
     // Levé (thread du pool, hors de tout verrou) seulement quand l'ensemble change ; les abonnés ne doivent pas lever d'exception (elles
     // sont avalées).
     internal static event Action? Changed;
+    // Levé sur le thread de hook à chaque changement de premier plan pendant qu'un moniteur est en plein écran (aucun coût sinon) ;
+    // les abonnés doivent rester courts et ne pas lever d'exception.
+    internal static event Action<IntPtr>? ForegroundChanged;
     // Ids de processus supplémentaires à ignorer (assistants frontend / backend) ; ce processus est toujours ignoré.
     internal static Func<uint[]>? IgnoredPids;
     // Crochet de test : considère aussi les fenêtres de ce processus.
@@ -199,6 +202,17 @@ internal static partial class FullscreenWatcher
             debounce?.Change(40, Timeout.Infinite);
             settleStep = 0;
             settle?.Change(SettleDelays[0], Timeout.Infinite);
+        }
+        if (evt == EVENT_SYSTEM_FOREGROUND && current.Length > 0)
+        {
+            try
+            {
+                ForegroundChanged?.Invoke(hwnd);
+            }
+            catch (Exception)
+            {
+                // Un abonné défaillant ne doit pas arrêter la veille plein écran.
+            }
         }
     }
 

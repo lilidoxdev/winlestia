@@ -149,7 +149,7 @@ Item {
 
     component Section: StyledText {
         Layout.topMargin: Appearance.spacing.smaller
-        Layout.leftMargin: 4
+        Layout.leftMargin: Appearance.px(4)
         font.pointSize: Appearance.font.size.small
         color: Colours.palette.m3onSurfaceVariant
     }
@@ -187,16 +187,16 @@ Item {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.margins: 12
+            anchors.margins: Appearance.px(12)
             spacing: Appearance.spacing.normal
             RowLayout {
                 id: head
                 Layout.fillWidth: true
                 spacing: Appearance.spacing.normal
                 Rectangle {
-                    Layout.preferredWidth: 36
-                    Layout.preferredHeight: 36
-                    radius: 18
+                    Layout.preferredWidth: Appearance.px(36)
+                    Layout.preferredHeight: Appearance.px(36)
+                    radius: Appearance.px(18)
                     color: row.connected ? Colours.palette.m3primary : Colours.palette.m3secondaryContainer
                     MaterialIcon {
                         anchors.centerIn: parent
@@ -260,7 +260,7 @@ Item {
                         spacing: Appearance.spacing.smaller
                         StyledRect {
                             Layout.fillWidth: true
-                            implicitHeight: 40
+                            implicitHeight: Appearance.px(40)
                             radius: Appearance.rounding.full
                             color: Colours.palette.m3surfaceContainerHigh
                             StyledTextField {
@@ -285,8 +285,8 @@ Item {
                             id: eye
                             objectName: "wifiEye"
                             readonly property bool pressed: eyeArea.pressed
-                            implicitWidth: 40
-                            implicitHeight: 40
+                            implicitWidth: Appearance.px(40)
+                            implicitHeight: Appearance.px(40)
                             radius: Appearance.rounding.full
                             color: eyeArea.pressed ? Colours.palette.m3secondaryContainer : Colours.palette.m3surfaceContainerHigh
                             MaterialIcon {
@@ -404,19 +404,19 @@ Item {
             ColumnLayout {
                 id: body
                 width: scroll.width
-                spacing: 2
+                spacing: Appearance.px(2)
                 StyledRect {
                     visible: root.notice !== ""
                     Layout.fillWidth: true
                     Layout.bottomMargin: Appearance.spacing.small
                     implicitHeight: noticeLabel.implicitHeight + 24
-                    radius: 16
+                    radius: Appearance.px(16)
                     color: Colours.palette.m3surfaceContainer
                     StyledText {
                         id: noticeLabel
                         objectName: "wifiNotice"
                         anchors.fill: parent
-                        anchors.margins: 12
+                        anchors.margins: Appearance.px(12)
                         text: root.notice
                         wrapMode: Text.Wrap
                         color: Colours.palette.m3error
@@ -428,12 +428,12 @@ Item {
                     Layout.fillWidth: true
                     Layout.bottomMargin: Appearance.spacing.small
                     implicitHeight: portalRow.implicitHeight + 24
-                    radius: 16
+                    radius: Appearance.px(16)
                     color: Colours.palette.m3secondaryContainer
                     RowLayout {
                         id: portalRow
                         anchors.fill: parent
-                        anchors.margins: 12
+                        anchors.margins: Appearance.px(12)
                         spacing: Appearance.spacing.normal
                         StyledText {
                             Layout.fillWidth: true
@@ -502,7 +502,7 @@ Item {
                 CcRow {
                     Layout.fillWidth: true
                     Layout.topMargin: Appearance.spacing.normal
-                    implicitHeight: 48
+                    implicitHeight: Appearance.px(48)
                     first: true
                     last: true
                     onClicked: Bridge.action("wifiSettings", {
@@ -510,8 +510,8 @@ Item {
                     })
                     RowLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 16
-                        anchors.rightMargin: 16
+                        anchors.leftMargin: Appearance.px(16)
+                        anchors.rightMargin: Appearance.px(16)
                         spacing: Appearance.spacing.normal
                         MaterialIcon {
                             text: "settings"

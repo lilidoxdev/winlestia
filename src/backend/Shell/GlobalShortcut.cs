@@ -9,12 +9,17 @@ namespace PanneauxGlass;
 public sealed class ShortcutPreferences
 {
     public uint Modifiers { get; set; } = 2; public uint Key { get; set; } = 0x70; public string View { get; set; } = "controls";
+    // Touches supplémentaires d'un accord (« Ctrl+1+2 » : Key = 1, Extra = [2]). Vide pour tout raccourci classique, donc les
+    // réglages enregistrés avant cet ajout restent valides sans migration.
+    public uint[] Extra { get; set; } = Array.Empty<uint>();
     public void Normalize()
     {
-        if (!GlobalShortcut.Valid(Modifiers, Key))
+        Extra ??= Array.Empty<uint>();
+        if (!GlobalShortcut.ValidCombo(Modifiers, Key, Extra))
         {
             Modifiers = 2;
             Key = 0x70;
+            Extra = Array.Empty<uint>();
         }
         if (!new[] { "home", "controls", "pc", "workspace", "last" }.Contains(View))
             View = "controls";
@@ -76,18 +81,19 @@ internal sealed class GlobalShortcut : IDisposable
         window = hwnd;
         legacy = Reg(window, 1, 0x4003, 0x20);
         rescue = Reg(window, 2, 0x4003, 0x08);
-        TrySet(preferences.Modifiers, preferences.Key, out _);
-        if (palette != null)
+        if (!Chord("dashboard", preferences))
+            TrySet(preferences.Modifiers, preferences.Key, out _);
+        if (palette != null && !Chord("palette", palette))
             TrySetPalette(palette.Modifiers, palette.Key, out _);
-        if (pin != null)
+        if (pin != null && !Chord("pin", pin))
             TrySetPin(pin.Modifiers, pin.Key, out _);
-        if (capture != null)
+        if (capture != null && !Chord("capture", capture))
             TrySetCapture(capture.Modifiers, capture.Key, out _);
-        if (settings != null && !TrySetSettings(settings.Modifiers, settings.Key, out var settingsFailure))
+        if (settings != null && !Chord("settings", settings) && !TrySetSettings(settings.Modifiers, settings.Key, out var settingsFailure))
             Store.Log("Raccourci des paramètres · " + Label(settings.Modifiers, settings.Key) + " refusé : " + settingsFailure);
-        if (lockKeys != null && !TrySetLock(lockKeys.Modifiers, lockKeys.Key, out var lockFailure))
+        if (lockKeys != null && !Chord("lock", lockKeys) && !TrySetLock(lockKeys.Modifiers, lockKeys.Key, out var lockFailure))
             Store.Log("Raccourci de verrouillage · " + Label(lockKeys.Modifiers, lockKeys.Key) + " refusé : " + lockFailure);
-        if (wallpaper != null && !TrySetWallpaper(wallpaper.Modifiers, wallpaper.Key, out var failure))
+        if (wallpaper != null && !Chord("wallpaper", wallpaper) && !TrySetWallpaper(wallpaper.Modifiers, wallpaper.Key, out var failure))
         {
             Store.Log("Sélecteur de fonds d’écran · " + Label(wallpaper.Modifiers, wallpaper.Key) + " refusé : " + failure
                 + " · repli sur Ctrl + Alt + W");
@@ -95,6 +101,103 @@ internal sealed class GlobalShortcut : IDisposable
                 Store.Log("Sélecteur de fonds d’écran · repli refusé : " + failure);
         }
         TrySetOverview();
+    }
+    // Accord enregistré au démarrage : confié au hook clavier (voir ChordMatcher), RegisterHotKey n'est pas utilisé pour cette action.
+    static bool Chord(string id, ShortcutPreferences p)
+    {
+        if (p.Extra is not { Length: > 0 } || !ValidCombo(p.Modifiers, p.Key, p.Extra))
+            return false;
+        ChordMatcher.Shared.Set(id, p.Modifiers, p.Extra.Append(p.Key));
+        return true;
+    }
+    // Bascule une action vers un accord : libère sa liaison RegisterHotKey puis confie l'accord au hook. Pas de retour arrière
+    // nécessaire, le hook ne réserve aucun état système.
+    internal void SetChord(string id, uint nextModifiers, uint nextKey, uint[] extra)
+    {
+        Release(id);
+        ChordMatcher.Shared.Set(id, nextModifiers, extra.Append(nextKey));
+    }
+    void Release(string id)
+    {
+        switch (id)
+        {
+            case "dashboard":
+                if (customId != 0)
+                    Unreg(window, customId);
+                customId = 0;
+                break;
+            case "palette":
+                if (paletteId != 0)
+                    Unreg(window, paletteId);
+                paletteId = 0;
+                break;
+            case "wallpaper":
+                if (wallpaperId != 0)
+                    Unreg(window, wallpaperId);
+                wallpaperId = 0;
+                break;
+            case "capture":
+                if (captureId != 0)
+                    Unreg(window, captureId);
+                captureId = 0;
+                break;
+            case "pin":
+                if (pinId != 0)
+                    Unreg(window, pinId);
+                pinId = 0;
+                break;
+            case "settings":
+                if (settingsId != 0)
+                    Unreg(window, settingsId);
+                settingsId = 0;
+                break;
+            case "lock":
+                if (lockId != 0)
+                    Unreg(window, lockId);
+                lockId = 0;
+                break;
+        }
+    }
+    // Enregistrement d'un raccourci en cours : toutes les liaisons RegisterHotKey sont libérées pour que l'interface reçoive les
+    // touches (même celles d'un raccourci existant), puis reposées à la fin. Chaque liaison est libérée avant d'être reposée, donc
+    // une liaison changée pendant la pause n'est jamais enregistrée deux fois.
+    bool suspended;
+    internal void SetSuspended(bool value)
+    {
+        if (suspended == value)
+            return;
+        suspended = value;
+        foreach (var (id, m, k) in Live().ToList())
+        {
+            if (id == 2)
+                continue;   // le secours Ctrl+Alt+Retour arrière reste toujours actif
+            Unreg(window, id);
+            if (!value)
+                Reg(window, id, m, k);
+        }
+    }
+    IEnumerable<(int id, uint m, uint k)> Live()
+    {
+        if (legacy)
+            yield return (1, 0x4003, 0x20);
+        if (rescue)
+            yield return (2, 0x4003, 0x08);
+        if (customId != 0)
+            yield return (customId, modifiers | 0x4000, key);
+        if (paletteId != 0)
+            yield return (paletteId, paletteModifiers | 0x4000, paletteKey);
+        if (pinId != 0)
+            yield return (pinId, pinModifiers | 0x4000, pinKey);
+        if (captureId != 0)
+            yield return (captureId, captureModifiers | 0x4000, captureKey);
+        if (wallpaperId != 0)
+            yield return (wallpaperId, wallpaperModifiers | 0x4000, wallpaperKey);
+        if (settingsId != 0)
+            yield return (settingsId, settingsModifiers | 0x4000, settingsKey);
+        if (lockId != 0)
+            yield return (lockId, lockModifiers | 0x4000, lockKey);
+        if (overviewId != 0 && overviewKeys.Length > 0)
+            yield return (overviewId, overviewKeys[0].m | 0x4000, overviewKeys[0].k);
     }
     // Jamais bloquant : sans raccourci, la Vue d'ensemble reste simplement inaccessible au clavier.
     void TrySetOverview()
@@ -121,7 +224,8 @@ internal sealed class GlobalShortcut : IDisposable
     internal bool MatchesCapture(int id) => id == captureId && captureId != 0;
     internal bool MatchesWallpaper(int id) => id == wallpaperId && wallpaperId != 0;
     internal bool MatchesSettings(int id) => id == settingsId && settingsId != 0;
-    internal bool SettingsActive => settingsId != 0; internal bool IsActive(string id) => id switch
+    internal bool SettingsActive => settingsId != 0; internal bool IsActive(string id) => ChordMatcher.Shared.Has(id)
+        ? ChordMatcher.Shared.HookActive : id switch
     {
         "dashboard" => customId != 0,
         "palette" => paletteId != 0,
@@ -141,7 +245,7 @@ internal sealed class GlobalShortcut : IDisposable
         error = "";
         if (!ValidWallpaper(nextModifiers, nextKey))
         {
-            error = "Choisis Ctrl, Alt ou Windows et une touche. Ctrl + Alt + Retour arrière est réservé au secours.";
+            error = "Cette combinaison n’est pas utilisable. Ctrl + Alt + Retour arrière est réservé au secours.";
             return false;
         }
         if ((nextModifiers == modifiers && nextKey == key && customId != 0) || (nextModifiers == paletteModifiers && nextKey == paletteKey
@@ -182,7 +286,7 @@ internal sealed class GlobalShortcut : IDisposable
         error = "";
         if (!ValidWallpaper(nextModifiers, nextKey))
         {
-            error = "Choisis Ctrl, Alt ou Windows et une touche.";
+            error = "Cette combinaison n’est pas utilisable.";
             return false;
         }
         if (lockId != 0 && nextModifiers == lockModifiers && nextKey == lockKey)
@@ -207,7 +311,7 @@ internal sealed class GlobalShortcut : IDisposable
         error = "";
         if (!ValidWallpaper(nextModifiers, nextKey))
         {
-            error = "Choisis Ctrl, Alt ou Windows et une touche.";
+            error = "Cette combinaison n’est pas utilisable.";
             return false;
         }
         if (settingsId != 0 && nextModifiers == settingsModifiers && nextKey == settingsKey)
@@ -265,7 +369,7 @@ internal sealed class GlobalShortcut : IDisposable
         error = "";
         if (!Valid(nextModifiers, nextKey))
         {
-            error = "Choisis Ctrl ou Alt et une touche de fonction.";
+            error = "Cette combinaison n’est pas utilisable.";
             return false;
         }
         if ((nextModifiers == modifiers && nextKey == key && customId != 0) || (nextModifiers == paletteModifiers && nextKey == paletteKey
@@ -302,7 +406,7 @@ internal sealed class GlobalShortcut : IDisposable
         error = "";
         if (!Valid(nextModifiers, nextKey))
         {
-            error = "Choisis Ctrl ou Alt et une touche de fonction.";
+            error = "Cette combinaison n’est pas utilisable.";
             return false;
         }
         if ((nextModifiers == modifiers && nextKey == key && customId != 0) || (nextModifiers == paletteModifiers && nextKey == paletteKey
@@ -344,7 +448,7 @@ internal sealed class GlobalShortcut : IDisposable
         error = "";
         if (!Valid(nextModifiers, nextKey))
         {
-            error = "Choisis Ctrl ou Alt et une touche. Ctrl + Alt + Retour arrière est réservé au secours.";
+            error = "Cette combinaison n’est pas utilisable. Ctrl + Alt + Retour arrière est réservé au secours.";
             return false;
         }
         if (nextModifiers == paletteModifiers && nextKey == paletteKey && paletteId != 0)
@@ -389,7 +493,7 @@ internal sealed class GlobalShortcut : IDisposable
         error = "";
         if (!Valid(nextModifiers, nextKey))
         {
-            error = "Choisis Ctrl ou Alt et une touche. Ctrl + Alt + Retour arrière est réservé au secours.";
+            error = "Cette combinaison n’est pas utilisable. Ctrl + Alt + Retour arrière est réservé au secours.";
             return false;
         }
         if (nextModifiers == modifiers && nextKey == key && customId != 0)
@@ -419,15 +523,24 @@ internal sealed class GlobalShortcut : IDisposable
         PaletteError = "";
         return true;
     }
-    internal static bool Valid(uint modifiers, uint key) => (modifiers & ~7u) == 0 && (modifiers & 3) != 0 && (key is >= 0x70 and <= 0x87
-        && key != 0x7B || key is >= 0x41 and <= 0x5A || key is >= 0x30 and <= 0x39 || key == 0x20) && !(modifiers == 3 && key == 0x08);
-    internal static bool ValidWallpaper(uint modifiers, uint key) => (modifiers & ~15u) == 0 && (modifiers & 11u) != 0
-        && (key is >= 0x70 and <= 0x87 && key != 0x7B || key is >= 0x41 and <= 0x5A || key is >= 0x30 and <= 0x39 || key == 0x20)
-        && !(modifiers == 3 && key == 0x08);
+    // Plus aucun modificateur exigé : touche seule, modificateur + touche ou accord. Restent exclus : les modificateurs eux-mêmes, les
+    // boutons de souris, F12 (réservé au débogueur, RegisterHotKey le refuse), Échap seul (il annule l'enregistreur) et le secours.
+    internal static bool ValidKey(uint key) => key is >= 0x08 and <= 0xFE && key is not (0x0A or 0x0B or 0x0E or 0x0F or >= 0x10 and <= 0x12
+        or 0x5B or 0x5C or 0x7B or >= 0xA0 and <= 0xA5 or 0xE7);
+    internal static bool Valid(uint modifiers, uint key) => (modifiers & ~15u) == 0 && ValidKey(key)
+        && !(modifiers == 3 && key == 0x08) && !(modifiers == 0 && key == 0x1B);
+    internal static bool ValidWallpaper(uint modifiers, uint key) => Valid(modifiers, key);
+    // Un accord compte au plus quatre touches non modificatrices, toutes valides et distinctes.
+    internal static bool ValidCombo(uint modifiers, uint key, uint[]? extra)
+    {
+        extra ??= Array.Empty<uint>();
+        // Un accord sans modificateur (A+B) se déclencherait en tapant « ab » : au moins un modificateur dès qu'il y a une touche en plus.
+        return Valid(modifiers, key) && (extra.Length == 0 || modifiers != 0) && extra.Length <= 3 && extra.All(ValidKey) && !extra.Contains(key)
+            && extra.Distinct().Count() == extra.Length;
+    }
     internal static IEnumerable<uint> Keys => Enumerable.Range(0x70, 24).Where(k => k != 0x7B).Concat(Enumerable.Range(0x41,
         26)).Concat(Enumerable.Range(0x30, 10)).Append(0x20).Select(k => (uint)k);
-    internal static string KeyName(uint key) => key is >= 0x70 and <= 0x87 ? "F" + (key - 0x6F) : key == 0x20 ? "Espace"
-        : ((char)key).ToString();
+    internal static string KeyName(uint key) => ShortcutCombo.KeyText(key);
     internal static string Label(uint modifiers, uint key) => ((modifiers & 2) != 0 ? "Ctrl + " : "") + ((modifiers & 1) != 0 ? "Alt + "
         : "") + ((modifiers & 4) != 0 ? "Maj + " : "") + ((modifiers & 8) != 0 ? "Win + " : "") + KeyName(key);
     public void Dispose()

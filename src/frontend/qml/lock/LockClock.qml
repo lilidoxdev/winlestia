@@ -7,14 +7,13 @@ import qs.config
 Item {
     id: root
 
-    required property real centerScale
     readonly property bool twelve: Config.services.useTwelveHourClock
     readonly property var parts: Time.format(twelve ? "hh:mm:AP" : "hh:mm").split(":")
-    readonly property real hourSize: Appearance.font.size.extraLarge * 6.5 * centerScale
+    readonly property real hourSize: Appearance.font.size.extraLarge * 6.5
     readonly property real minuteSize: hourSize * (twelve ? 0.54 : 1)
     // Seule Rubik est embarquée : l'aspect condensé vient d'une mise à l'échelle horizontale.
     readonly property real condensed: 0.72
-    readonly property real amPmSize: Appearance.font.size.extraLarge * 1.2 * centerScale
+    readonly property real amPmSize: Appearance.font.size.extraLarge * 1.2
 
     implicitWidth: (hours.implicitWidth + minutes.implicitWidth) * condensed + Appearance.spacing.small
     implicitHeight: hours.implicitHeight * 0.82

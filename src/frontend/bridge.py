@@ -7,11 +7,13 @@ dans les mixins bridge_*.py.
 from __future__ import annotations
 import ctypes
 import json
-from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
+from PySide6.QtCore import Property, QObject, QPointF, QTimer, Signal, Slot
 from PySide6.QtGui import QCursor
 from PySide6.QtWidgets import QApplication
 import app_state
 import panel_profile
+import warm_render
+from ui_scale import ui_scale_for_screen
 from app_state import CONFIG, ROOT
 from bridge_actions import ActionMixin
 from bridge_assets import AssetMixin
@@ -91,6 +93,8 @@ class Bridge(
 
     geometryChanged = Signal()
 
+    uiScaleChanged = Signal()
+
     shellEvent = Signal(str)
 
     tabRequested = Signal(int)
@@ -117,6 +121,7 @@ class Bridge(
     _windows = []
 
     _panel_animating = False
+    _warm_running = False
 
     _file_gen = 0
 
@@ -196,6 +201,10 @@ class Bridge(
         self._bars_refs = 0
         self._media_refs = 0
         self._theme_revision = 0
+        self._ui_scale = self.measure_ui_scale()
+        self.geometryChanged.connect(self.refresh_ui_scale)
+        self.screensChanged.connect(self.refresh_ui_scale)
+        QApplication.instance().primaryScreenChanged.connect(lambda _screen: self.refresh_ui_scale())
         QApplication.instance().screenAdded.connect(self.screen_list_changed)
         QApplication.instance().screenRemoved.connect(self.screen_list_changed)
         for display in QApplication.screens():
@@ -330,6 +339,7 @@ class Bridge(
 
     fileDragChanged = Signal()
     panelProfiling = Property(bool, lambda s: panel_profile.ENABLED, constant=True)
+    warmRenderEnabled = Property(bool, lambda s: warm_render.ENABLED, constant=True)
     panelAnimating = Property(bool, lambda s: s._panel_animating, notify=panelAnimatingChanged)
     fileDragActive = Property(bool, lambda s: getattr(s, '_file_drag_active', False), notify=fileDragChanged)
     fileDragNearTop = Property(bool, lambda s: getattr(s, '_file_drag_near', False), notify=fileDragChanged)
@@ -408,6 +418,7 @@ class Bridge(
     profiles = Property('QVariantList', lambda s: s._state.get('profiles', []), notify=catalogChanged)
 
     runningApps = Property('QVariantList', lambda s: s._state.get('runningApps', []), notify=dockChanged)
+    trayIcons = Property('QVariantList', lambda s: s._state.get('trayIcons', []), notify=dockChanged)
 
     taskbarApps = Property('QVariantList', lambda s: s._state.get('taskbarApps', []), notify=dockChanged)
 
@@ -453,6 +464,14 @@ class Bridge(
 
     # Visibilité des surfaces : un dock ou un rail masqué n'est ni sondé, ni affiché, et ne garde aucun masque de
     # saisie.
+    # Barre fixe pleine largeur (dockAutoHide désactivé) : le dock ne se masque jamais et réserve le bord bas.
+    dockStatic = Property(
+        bool,
+        lambda s: bool(s._state.get('settings', {}).get('dockVisible', True))
+        and bool(s._state.get('taskbarEnabled', s.args.preview))
+        and not bool(s._state.get('settings', {}).get('dockAutoHide', True)),
+        notify=changed,
+    )
     dockVisible = Property(bool, lambda s: bool(s._state.get('settings', {}).get('dockVisible', True)), notify=changed)
 
     bookmarksRailVisible = Property(
@@ -496,6 +515,22 @@ class Bridge(
     screenWidth = Property(int, lambda s: s._screen.geometry().width(), notify=geometryChanged)
 
     screenHeight = Property(int, lambda s: s._screen.geometry().height(), notify=geometryChanged)
+
+    # Échelle proportionnelle à l'écran principal (voir ui_scale.py) ; 1.0 sur l'écran de référence.
+    # Écran principal et non _screen : _screen suit le curseur, ce qui redimensionnerait les panneaux
+    # en direct au passage d'un moniteur à l'autre.
+    uiScale = Property(float, lambda s: s._ui_scale, notify=uiScaleChanged)
+
+    def measure_ui_scale(self):
+        screen = QApplication.primaryScreen() or self._screen
+        size = screen.geometry()
+        return ui_scale_for_screen(size.width(), size.height())
+
+    def refresh_ui_scale(self):
+        value = self.measure_ui_scale()
+        if value != self._ui_scale:
+            self._ui_scale = value
+            self.uiScaleChanged.emit()
 
     glassEnabled = Property(
         bool,
@@ -555,6 +590,40 @@ class Bridge(
         self._menu_down = down
         p = QCursor.pos()
         return down and not was and not (x <= p.x() < x + w and y <= p.y() < y + h)
+
+    @Slot(result=QPointF)
+    def cursorPos(self):
+        # Position globale du curseur : le glissement de la Pilule ne dépend pas des coordonnées locales d'une fenêtre qui bouge.
+        return QPointF(QCursor.pos())
+
+    @Slot(result='QVariantList')
+    def pillObstacles(self):
+        # Rectangles d'écran (x, y, w, h) des autres panneaux visibles, à la demande (pendant le glissement de la Pilule).
+        rects = []
+
+        def add(x, y, w, h):
+            if w > 0 and h > 0:
+                rects.append({'x': float(x), 'y': float(y), 'w': float(w), 'h': float(h)})
+
+        top, dock = self.top, self.dock
+        if top and top.isVisible():
+            w = float(top.property('panelWidth') or top.width())
+            h = float(top.property('panelHeight') or top.height())
+            add(top.x() + (top.width() - w) / 2, top.y(), w, h)
+        if dock and dock.isVisible():
+            add(dock.x(), dock.y() + float(dock.property('offset') or 0), dock.width(), dock.height())
+        for window, side in ((getattr(self, 'social_win', None), 'right'), (getattr(self, 'bookmarks_win', None), 'left')):
+            if window and window.isVisible():
+                bw = float(window.property('bumpWidth') or window.width())
+                bh = float(window.property('bumpHeight') or window.height())
+                off = float(window.property('offset') or 0)
+                x = window.x() + window.width() - bw + off if side == 'right' else window.x() - off
+                add(x, window.y() + (window.height() - bh) / 2, bw, bh)
+        dictation = getattr(self, 'dictation_win', None)
+        if dictation and dictation.isVisible():
+            w = float(dictation.property('pillWidth') or 0)
+            add(dictation.x() + (dictation.width() - w) / 2, dictation.y() + float(dictation.property('offset') or 0), w, dictation.height())
+        return rects
 
     screenMaximized = Property(bool, lambda s: s._screen.name() in s.maximized_names, notify=frameChanged)
 

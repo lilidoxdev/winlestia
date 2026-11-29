@@ -8,18 +8,19 @@ JsonObject {
     property Sizes sizes: Sizes {}
 
     component Sizes: JsonObject {
-        readonly property int tabIndicatorHeight: 3
-        readonly property int tabIndicatorSpacing: 5
-        readonly property int infoWidth: 200
-        readonly property int infoIconSize: 25
-        readonly property int dateTimeWidth: 110
-        readonly property int mediaWidth: 200
+        readonly property real scale: Bridge.uiScale ?? 1
+        readonly property int tabIndicatorHeight: Math.max(1, Math.round(3 * scale))
+        readonly property int tabIndicatorSpacing: Math.max(1, Math.round(5 * scale))
+        readonly property int infoWidth: Math.round(200 * scale)
+        readonly property int infoIconSize: Math.round(25 * scale)
+        readonly property int dateTimeWidth: Math.round(110 * scale)
+        readonly property int mediaWidth: Math.round(200 * scale)
         readonly property int mediaProgressSweep: 180
-        readonly property int mediaProgressThickness: 8
-        readonly property int resourceProgessThickness: 10
-        readonly property int weatherWidth: 250
-        readonly property int mediaCoverArtSize: 150
-        readonly property int mediaVisualiserSize: 80
-        readonly property int resourceSize: 200
+        readonly property int mediaProgressThickness: Math.max(1, Math.round(8 * scale))
+        readonly property int resourceProgessThickness: Math.max(1, Math.round(10 * scale))
+        readonly property int weatherWidth: Math.round(250 * scale)
+        readonly property int mediaCoverArtSize: Math.round(150 * scale)
+        readonly property int mediaVisualiserSize: Math.round(80 * scale)
+        readonly property int resourceSize: Math.round(200 * scale)
     }
 }

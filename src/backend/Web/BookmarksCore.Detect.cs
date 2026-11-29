@@ -40,7 +40,150 @@ internal static partial class BookmarksCore
         return "";
     }
 
-    static string First(params string[] paths) => paths.FirstOrDefault(File.Exists) ?? "";
+    static string First(params string[] paths) => paths.FirstOrDefault(p => p.Length > 0 && File.Exists(p)) ?? "";
+
+    // Extrait l'exécutable d'une commande de registre : "C:\x\chrome.exe" --flag  ou  C:\x\chrome.exe --flag.
+    internal static string ExeFromCommand(string command)
+    {
+        command = (command ?? "").Trim();
+        if (command.Length == 0)
+            return "";
+        if (command[0] == '"')
+        {
+            int end = command.IndexOf('"', 1);
+            return end > 1 ? command[1..end] : command.Trim('"');
+        }
+        int exe = command.IndexOf(".exe", StringComparison.OrdinalIgnoreCase);
+        return exe > 0 ? command[..(exe + 4)] : command;
+    }
+
+    // SOFTWARE\Clients\StartMenuInternet (HKCU puis HKLM) : cherche l'entrée dont la commande pointe vers exeName.
+    static string FromStartMenuInternet(string exeName)
+    {
+        foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
+            foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+            {
+                try
+                {
+                    using var baseKey = RegistryKey.OpenBaseKey(hive, view);
+                    using var clients = baseKey.OpenSubKey(@"SOFTWARE\Clients\StartMenuInternet");
+                    if (clients == null)
+                        continue;
+                    foreach (string name in clients.GetSubKeyNames())
+                    {
+                        using var cmd = clients.OpenSubKey(name + @"\shell\open\command");
+                        string path = ExeFromCommand(cmd?.GetValue(null) as string ?? "");
+                        if (path.Length > 0 && string.Equals(Path.GetFileName(path), exeName, StringComparison.OrdinalIgnoreCase)
+                            && File.Exists(path))
+                            return path;
+                    }
+                }
+                catch (Exception ex) when (ex is System.Security.SecurityException or IOException or UnauthorizedAccessException)
+                {
+                    Store.Log("BookmarksCore.FromStartMenuInternet : " + ex.GetType().Name + ": " + ex.Message);
+                }
+            }
+        return "";
+    }
+
+    // Navigateur par défaut (ProgId choisi par l'utilisateur) : sa commande d'ouverture donne l'exécutable.
+    static string FromDefaultProgId(string exeName)
+    {
+        try
+        {
+            string prog = DefaultProgId();
+            if (prog.Length == 0)
+                return "";
+            using var cmd = Registry.ClassesRoot.OpenSubKey(prog + @"\shell\open\command");
+            string path = ExeFromCommand(cmd?.GetValue(null) as string ?? "");
+            if (string.Equals(Path.GetFileName(path), exeName, StringComparison.OrdinalIgnoreCase) && File.Exists(path))
+                return path;
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or IOException or UnauthorizedAccessException)
+        {
+            Store.Log("BookmarksCore.FromDefaultProgId : " + ex.GetType().Name + ": " + ex.Message);
+        }
+        return "";
+    }
+
+    // Installation par utilisateur (%LOCALAPPDATA%) ou machine (Program Files, Program Files (x86)), puis registre.
+    static string ExeFor(string exeName, string relative)
+    {
+        string w6432 = Environment.GetEnvironmentVariable("ProgramW6432") ?? "";
+        string found = First(Path.Combine(Local, relative), Path.Combine(Programs, relative), Path.Combine(ProgramsX86, relative),
+            w6432.Length > 0 ? Path.Combine(w6432, relative) : "");
+        if (found.Length > 0)
+            return found;
+        found = FromAppPaths(exeName);
+        if (found.Length == 0)
+            found = FromStartMenuInternet(exeName);
+        return found.Length > 0 ? found : FromDefaultProgId(exeName);
+    }
+
+    static readonly HashSet<string> loggedUndetected = new();
+
+    // Une seule ligne par navigateur et par session : Detect() est rappelé à chaque rescan.
+    static void LogUndetected(BrowserInfo b)
+    {
+        lock (loggedUndetected)
+            if (!loggedUndetected.Add(b.Id))
+                return;
+        Store.Log("BookmarksCore.Detect : " + b.Id + " non détecté (exe=" + (b.Exe.Length > 0 ? "oui" : "non") + ", dossier profil="
+            + (b.UserData.Length > 0 ? b.UserData : b.ProfileDir) + ")");
+    }
+
+    static bool SafeName(string? name) => !string.IsNullOrWhiteSpace(name) && name.IndexOfAny(new[] { '\\', '/' }) < 0
+        && !name.Contains("..");
+
+    // Profil Chromium à lire : dernier profil utilisé (Local State), puis profils actifs, info_cache, Default, « Profile N », tout
+    // dossier avec un Bookmarks. Premier qui a un fichier Bookmarks ; sinon le dernier utilisé (ou Default) même sans fichier.
+    internal static string ResolveChromiumProfile(string userData)
+    {
+        var candidates = new List<string>();
+        string? last = null;
+        try
+        {
+            string state = Path.Combine(userData, "Local State");
+            if (File.Exists(state))
+            {
+                using var doc = JsonDocument.Parse(ReadShared(state));
+                if (doc.RootElement.TryGetProperty("profile", out var p))
+                {
+                    if (p.TryGetProperty("last_used", out var lu) && lu.ValueKind == JsonValueKind.String && SafeName(lu.GetString()))
+                        candidates.Add(last = lu.GetString()!);
+                    if (p.TryGetProperty("last_active_profiles", out var act) && act.ValueKind == JsonValueKind.Array)
+                        foreach (var x in act.EnumerateArray())
+                            if (x.ValueKind == JsonValueKind.String && SafeName(x.GetString()))
+                                candidates.Add(x.GetString()!);
+                    if (p.TryGetProperty("info_cache", out var info) && info.ValueKind == JsonValueKind.Object)
+                        candidates.AddRange(info.EnumerateObject().Select(x => x.Name).Where(n => SafeName(n)));
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            Store.Log("BookmarksCore.ResolveChromiumProfile : " + ex.GetType().Name + ": " + ex.Message);
+        }
+        candidates.Add("Default");
+        try
+        {
+            if (Directory.Exists(userData))
+            {
+                candidates.AddRange(Directory.EnumerateDirectories(userData, "Profile *").Select(d => Path.GetFileName(d))
+                    .OrderBy(n => int.TryParse(n[8..], out int i) ? i : int.MaxValue).ThenBy(n => n, StringComparer.OrdinalIgnoreCase));
+                candidates.AddRange(Directory.EnumerateDirectories(userData).Select(d => Path.GetFileName(d))
+                    .OrderBy(n => n, StringComparer.OrdinalIgnoreCase));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Store.Log("BookmarksCore.ResolveChromiumProfile : " + ex.GetType().Name + ": " + ex.Message);
+        }
+        foreach (string name in candidates.Distinct(StringComparer.OrdinalIgnoreCase))
+            if (File.Exists(Path.Combine(userData, name, "Bookmarks")))
+                return Path.Combine(userData, name);
+        return Path.Combine(userData, last ?? "Default");
+    }
 
     public static List<BrowserInfo> Detect()
     {
@@ -54,54 +197,27 @@ internal static partial class BookmarksCore
                     b.InstallDir = Path.GetDirectoryName(exe) ?? "";
                 if (chromium && Directory.Exists(userData))
                 {
-                    string profile = "Default";
-                    if (id is not ("opera" or "operagx"))
-                    {
-                        try
-                        {
-                            string state = Path.Combine(userData, "Local State");
-                            if (File.Exists(state))
-                            {
-                                using var doc = JsonDocument.Parse(ReadShared(state));
-                                if (doc.RootElement.TryGetProperty("profile", out var p) && p.TryGetProperty("last_used", out var last)
-                                    && last.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(last.GetString()))
-                                    profile = last.GetString()!;
-                            }
-                        }
-                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-                        {
-                            Store.Log("BookmarksCore.Add : " + ex.GetType().Name + ": " + ex.Message);
-                        }
-                        if (profile.IndexOfAny(new[] { '\\', '/' }) >= 0 || profile.Contains(".."))
-                            profile = "Default";
-                        b.ProfileDir = Path.Combine(userData, profile);
-                    }
-                    else
-                        b.ProfileDir = userData;
-                    b.Installed = exe.Length > 0 && File.Exists(b.BookmarksFile);
+                    b.ProfileDir = id is not ("opera" or "operagx") ? ResolveChromiumProfile(userData) : userData;
+                    b.Installed = exe.Length > 0 || File.Exists(b.BookmarksFile);
                 }
                 else if (!chromium)
                 {
                     b.ProfileDir = FirefoxProfile();
-                    b.Installed = exe.Length > 0 && b.ProfileDir.Length > 0 && File.Exists(b.BookmarksFile);
+                    b.Installed = b.ProfileDir.Length > 0;
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
             {
                 Store.Log("BookmarksCore.Add : " + ex.GetType().Name + ": " + ex.Message);
             }
+            if (!b.Installed)
+                LogUndetected(b);
             list.Add(b);
         }
-        Add("edge", "Microsoft Edge", First(FromAppPaths("msedge.exe"), Path.Combine(ProgramsX86,
-            @"Microsoft\Edge\Application\msedge.exe"),
-            Path.Combine(Programs, @"Microsoft\Edge\Application\msedge.exe")), true, Path.Combine(Local, @"Microsoft\Edge\User Data"),
+        Add("edge", "Microsoft Edge", ExeFor("msedge.exe", @"Microsoft\Edge\Application\msedge.exe"), true, Path.Combine(Local, @"Microsoft\Edge\User Data"),
             "msedge");
-        Add("chrome", "Google Chrome", First(FromAppPaths("chrome.exe"), Path.Combine(Programs, @"Google\Chrome\Application\chrome.exe"),
-            Path.Combine(ProgramsX86, @"Google\Chrome\Application\chrome.exe"), Path.Combine(Local,
-            @"Google\Chrome\Application\chrome.exe")), true, Path.Combine(Local, @"Google\Chrome\User Data"), "chrome");
-        Add("brave", "Brave", First(FromAppPaths("brave.exe"), Path.Combine(Programs,
-            @"BraveSoftware\Brave-Browser\Application\brave.exe"),
-            Path.Combine(Local, @"BraveSoftware\Brave-Browser\Application\brave.exe")), true, Path.Combine(Local,
+        Add("chrome", "Google Chrome", ExeFor("chrome.exe", @"Google\Chrome\Application\chrome.exe"), true, Path.Combine(Local, @"Google\Chrome\User Data"), "chrome");
+        Add("brave", "Brave", ExeFor("brave.exe", @"BraveSoftware\Brave-Browser\Application\brave.exe"), true, Path.Combine(Local,
             @"BraveSoftware\Brave-Browser\User Data"), "brave");
         Add("opera", "Opera", First(Path.Combine(Local, @"Programs\Opera\opera.exe"), Path.Combine(Programs, @"Opera\opera.exe"),
             Path.Combine(Local, @"Programs\Opera\launcher.exe")), true, Path.Combine(Roaming, @"Opera Software\Opera Stable"), "opera");
@@ -109,10 +225,8 @@ internal static partial class BookmarksCore
             @"Opera GX\opera.exe"),
             Path.Combine(Local, @"Programs\Opera GX\launcher.exe")), true, Path.Combine(Roaming, @"Opera Software\Opera GX Stable"),
             "opera");
-        Add("vivaldi", "Vivaldi", First(FromAppPaths("vivaldi.exe"), Path.Combine(Local, @"Vivaldi\Application\vivaldi.exe"),
-            Path.Combine(Programs, @"Vivaldi\Application\vivaldi.exe")), true, Path.Combine(Local, @"Vivaldi\User Data"), "vivaldi");
-        Add("firefox", "Mozilla Firefox", First(FromAppPaths("firefox.exe"), Path.Combine(Programs, @"Mozilla Firefox\firefox.exe"),
-            Path.Combine(ProgramsX86, @"Mozilla Firefox\firefox.exe")), false, "", "firefox");
+        Add("vivaldi", "Vivaldi", ExeFor("vivaldi.exe", @"Vivaldi\Application\vivaldi.exe"), true, Path.Combine(Local, @"Vivaldi\User Data"), "vivaldi");
+        Add("firefox", "Mozilla Firefox", ExeFor("firefox.exe", @"Mozilla Firefox\firefox.exe"), false, "", "firefox");
         string def = DefaultBrowserId();
         foreach (var b in list)
             b.IsDefault = b.Id == def;
@@ -129,14 +243,23 @@ internal static partial class BookmarksCore
         return "";
     }
 
+    static string DefaultProgId()
+    {
+        foreach (string scheme in new[] { "https", "http" })
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(
+                @"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\" + scheme + @"\UserChoice");
+            if (key?.GetValue("ProgId") is string prog && prog.Length > 0)
+                return prog;
+        }
+        return "";
+    }
+
     static string DefaultBrowserId()
     {
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(
-                @"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice");
-            string prog = (key?.GetValue("ProgId") as string) ?? "";
-            return BrowserIdFromProgId(prog);
+            return BrowserIdFromProgId(DefaultProgId());
         }
         catch (Exception ex) when (ex is System.Security.SecurityException or IOException or UnauthorizedAccessException)
         {
@@ -194,6 +317,12 @@ internal static partial class BookmarksCore
                     if (File.Exists(Path.Combine(dir, "places.sqlite")))
                         return dir;
                 }
+            string profiles = Path.Combine(root, "Profiles");
+            if (Directory.Exists(profiles))
+                foreach (string dir in Directory.EnumerateDirectories(profiles)
+                    .OrderByDescending(d => d.Contains("default-release", StringComparison.OrdinalIgnoreCase)))
+                    if (File.Exists(Path.Combine(dir, "places.sqlite")))
+                        return dir;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

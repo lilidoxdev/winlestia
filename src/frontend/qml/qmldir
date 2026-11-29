@@ -2,6 +2,8 @@ ClipboardPane ClipboardPane.qml
 Dock Dock.qml
 DesktopIndicator DesktopIndicator.qml
 PeripheralBatteryPill PeripheralBatteryPill.qml
+DockTray DockTray.qml
+DockTrayIcon DockTrayIcon.qml
 EdgeRail EdgeRail.qml
 SocialRail SocialRail.qml
 BookmarksRail BookmarksRail.qml

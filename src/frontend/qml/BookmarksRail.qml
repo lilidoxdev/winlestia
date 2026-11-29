@@ -14,7 +14,9 @@ EdgeRail {
     allowed: Bridge.settings.bookmarksRailVisible ?? true
     title: "Panneaux · Favoris"
     objectName: "bookmarksRail"
-    contentW: 54
+    // Taille des pastilles réglable (Réglages > Favoris) ; 48 par défaut, les sous-dossiers gardent le rapport 38/48.
+    readonly property real iconSize: Math.max(32, Math.min(72, Bridge.settings.bookmarksIconSize ?? 48))
+    contentW: Math.max(54, iconSize + 6)
     contentHeight: column.implicitHeight
     readonly property var bm: Bridge.bookmarks
     readonly property var itemsData: bm.items ?? []
@@ -191,7 +193,7 @@ EdgeRail {
                         required property int depth
                         required property bool open
                         objectName: "bookmark-" + index
-                        readonly property real size: depth > 0 ? 38 : 48
+                        readonly property real size: depth > 0 ? Math.round(rail.iconSize * 38 / 48) : rail.iconSize
                         width: list.width
                         height: size
                         StyledClippingRect {
@@ -266,8 +268,8 @@ EdgeRail {
                     objectName: "bookmarksState"
                     visible: flat.count === 0
                     anchors.centerIn: parent
-                    width: 48
-                    height: 48
+                    width: Appearance.px(48)
+                    height: Appearance.px(48)
                     radius: Appearance.rounding.full
                     color: Colours.palette.m3surfaceContainerHigh
                     readonly property string kind: rail.busy ? "busy" : rail.error !== "" && rail.error !== "sync" ? "error" : "empty"
@@ -294,8 +296,8 @@ EdgeRail {
                 objectName: "bookmarksWarn"
                 visible: flat.count > 0 && rail.error !== "" && rail.error !== "sync"
                 Layout.alignment: Qt.AlignHCenter
-                Layout.preferredWidth: 30
-                Layout.preferredHeight: 30
+                Layout.preferredWidth: Appearance.px(30)
+                Layout.preferredHeight: Appearance.px(30)
                 radius: Appearance.rounding.full
                 color: Colours.palette.m3error
                 MaterialIcon {
@@ -315,7 +317,7 @@ EdgeRail {
             }
             Rectangle {
                 Layout.alignment: Qt.AlignHCenter
-                implicitWidth: 34
+                implicitWidth: Appearance.px(34)
                 implicitHeight: 1
                 color: Colours.palette.m3outlineVariant
             }
@@ -342,7 +344,7 @@ EdgeRail {
         transientParent: null
         flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint
         color: "transparent"
-        width: 300
+        width: Appearance.px(300)
         height: body.implicitHeight + 28
         property string entryId: ""
         property string entryTitle: ""
@@ -417,7 +419,7 @@ EdgeRail {
                 x: 14
                 y: 14
                 width: menu.width - 28
-                spacing: 3
+                spacing: Appearance.px(3)
                 StyledText {
                     width: parent.width - 12
                     x: 6
@@ -430,7 +432,7 @@ EdgeRail {
                     objectName: "bookmarksMenuHide"
                     visible: menu.mode === "menu"
                     width: body.width
-                    height: 38
+                    height: Appearance.px(38)
                     radius: Appearance.rounding.small
                     color: "transparent"
                     StateLayer {
@@ -462,7 +464,7 @@ EdgeRail {
                     objectName: "bookmarksMenuDelete"
                     visible: menu.mode === "menu" && rail.deletable(menu.entryId)
                     width: body.width
-                    height: 38
+                    height: Appearance.px(38)
                     radius: Appearance.rounding.small
                     color: "transparent"
                     StateLayer {

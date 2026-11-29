@@ -63,8 +63,8 @@ IconTextButton {
             transientParent: null
             color: "transparent"
             flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint
-            width: 420
-            height: 150
+            width: Appearance.px(420)
+            height: Appearance.px(150)
             x: Bridge.screenX + (Bridge.screenWidth - width) / 2
             y: Bridge.screenY + (Bridge.screenHeight - height) / 2
             onClosing: event => {
@@ -81,7 +81,7 @@ IconTextButton {
                 border.color: Qt.alpha(Colours.palette.m3primary, .5)
                 Column {
                     anchors.centerIn: parent
-                    spacing: 10
+                    spacing: Appearance.px(10)
                     StyledText {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: qsTr("Appuyez sur une touche…")
@@ -97,9 +97,9 @@ IconTextButton {
                 Rectangle {
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.bottom: parent.bottom
-                    anchors.bottomMargin: 12
-                    width: 90
-                    height: 28
+                    anchors.bottomMargin: Appearance.px(12)
+                    width: Appearance.px(90)
+                    height: Appearance.px(28)
                     radius: Appearance.rounding.full
                     color: Qt.alpha(Colours.palette.m3primary, .18)
                     StyledText {

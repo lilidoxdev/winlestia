@@ -13,29 +13,54 @@ namespace PanneauxGlass;
 // Les bits de modificateur sont ceux de RegisterHotKey : Alt 1, Ctrl 2, Maj 4, Win 8.
 internal static class ShortcutCombo
 {
-    internal static string Format(uint modifiers, uint key) => string.Join("+", new[] { (modifiers & 8) != 0 ? "Win" : "",
-        (modifiers & 2) != 0 ? "Ctrl" : "", (modifiers & 1) != 0 ? "Alt" : "", (modifiers & 4) != 0 ? "Maj" : "", KeyText(key) }.Where(t
-        => t.Length > 0));
+    internal static string Format(uint modifiers, uint key) => Format(modifiers, key, null);
+    // Touches supplémentaires : un accord à plusieurs touches (« Ctrl+1+2 ») garde les modificateurs puis les touches par code croissant.
+    internal static string Format(uint modifiers, uint key, IEnumerable<uint>? extra) => string.Join("+", new[] { (modifiers & 8) != 0
+        ? "Win" : "", (modifiers & 2) != 0 ? "Ctrl" : "", (modifiers & 1) != 0 ? "Alt" : "", (modifiers & 4) != 0 ? "Maj" : "",
+        KeyText(key) }.Concat((extra ?? Array.Empty<uint>()).Select(KeyText)).Where(t => t.Length > 0));
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern uint MapVirtualKeyW(uint code, uint type);
     internal static string KeyText(uint key) => key switch
     {
         >= 0x70 and <= 0x87 => "F" + (key - 0x6F),
         0x20 => "Espace",
-        0x08
-        => "Backspace",
+        0x08 => "Backspace",
         0x09 => "Tab",
         0x0D => "Entrée",
+        0x1B => "Échap",
         0x25 => "←",
         0x26 => "↑",
         0x27 => "→",
         0x28 => "↓",
-        0x2C =>
-            "Impr. écran",
-        0xBB
-        => "Plus",
+        0x2C => "Impr. écran",
+        0x2D => "Inser",
+        0x2E => "Suppr",
+        0x24 => "Début",
+        0x23 => "Fin",
+        0x21 => "Page préc.",
+        0x22 => "Page suiv.",
+        >= 0x60 and <= 0x69 => "Num " + (key - 0x60),
+        0x6A => "Num *",
+        0x6B => "Num Plus",
+        0x6D => "Num Moins",
+        0x6E => "Num .",
+        0x6F => "Num /",
+        0xBB => "Plus",
         0xBD => "Moins",
-        _ => key is >= 0x30 and <= 0x39 or >= 0x41 and <= 0x5A ? ((char)key).ToString() : "0x"
-        + key.ToString("X2")
+        >= 0xBA and <= 0xC0 or >= 0xDB and <= 0xDF or 0xE2 => OemText(key),
+        _ => key is >= 0x30 and <= 0x39 or >= 0x41 and <= 0x5A ? ((char)key).ToString() : "0x" + key.ToString("X2")
     };
+    // Caractère de la touche dans la disposition active ; « 0xNN » si Windows n'en connaît pas.
+    static string OemText(uint key)
+    {
+        try
+        {
+            uint c = MapVirtualKeyW(key, 2) & 0x7FFF;
+            if (c > 0x20 && c != '+')
+                return ((char)c).ToString();
+        }
+        catch (Exception) { }
+        return "0x" + key.ToString("X2");
+    }
     static uint KeyFrom(string token)
     {
         string t = token.Trim().ToLowerInvariant();
@@ -45,9 +70,19 @@ internal static class ShortcutCombo
             return t[0];
         if (t.Length >= 2 && t[0] == 'f' && int.TryParse(t[1..], out int f) && f is >= 1 and <= 24)
             return (uint)(0x6F + f);
+        if (t.Length is >= 3 and <= 4 && t.StartsWith("0x") && uint.TryParse(t[2..], System.Globalization.NumberStyles.HexNumber, null,
+            out uint hex) && GlobalShortcut.ValidKey(hex))
+            return hex;
         return t switch
         {
             "space" or "espace" => 0x20u,
+            "esc" or "escape" or "échap" or "echap" => 0x1Bu,
+            "insert" or "inser" => 0x2Du,
+            "delete" or "suppr" => 0x2Eu,
+            "home" or "début" or "debut" => 0x24u,
+            "end" or "fin" => 0x23u,
+            "pageup" or "page préc." => 0x21u,
+            "pagedown" or "page suiv." => 0x22u,
             "backspace" or "retour arrière" or "retour arriere" => 0x08u,
             "tab" => 0x09u,
             "enter" or "entrée" or "entree" or "retour" => 0x0Du,
@@ -62,9 +97,14 @@ internal static class ShortcutCombo
         };
     }
     internal static bool TryParse(string? text, out uint modifiers, out uint key)
+        => TryParse(text, out modifiers, out key, out var extra) && extra.Length == 0;
+    // Aucun modificateur n'est exigé : « P » seul est une combinaison. Plusieurs touches non modificatrices forment un accord
+    // (« Ctrl+1+2 ») : la plus petite est rendue dans `key`, les autres (triées, sans doublon) dans `extra`.
+    internal static bool TryParse(string? text, out uint modifiers, out uint key, out uint[] extra)
     {
         modifiers = 0;
         key = 0;
+        extra = Array.Empty<uint>();
         if (string.IsNullOrWhiteSpace(text))
             return false;
         var parts = text.Trim().Split('+').Select(p => p.Trim()).ToList();
@@ -73,8 +113,7 @@ internal static class ShortcutCombo
             parts.RemoveRange(parts.Count - 2, 2);
             parts.Add("+");
         }
-        uint found = 0;
-        bool haveKey = false;
+        var keys = new SortedSet<uint>();
         foreach (var part in parts)
         {
             switch (part.ToLowerInvariant())
@@ -92,17 +131,18 @@ internal static class ShortcutCombo
                     modifiers |= 8;
                     break;
                 default:
-                    if (haveKey)
-                        return false;
-                    found = KeyFrom(part);
+                    uint found = KeyFrom(part);
                     if (found == 0)
                         return false;
-                    haveKey = true;
+                    keys.Add(found);
                     break;
             }
         }
-        key = found;
-        return haveKey && modifiers != 0;
+        if (keys.Count == 0)
+            return false;
+        key = keys.Min;
+        extra = keys.Skip(1).ToArray();
+        return true;
     }
     // Combinaisons que Windows (ou l'application utilisée) possède d'office. Un refus ici n'atteint jamais RegisterHotKey.
     internal static bool IsWindowsReserved(uint modifiers, uint key)
@@ -221,6 +261,7 @@ internal sealed class ShortcutManager
         var p = Pref(id);
         return p == null ? (0, 0) : (p.Modifiers, p.Key);
     }
+    internal uint[] ExtraOf(string id) => (id == "wallpaper" && hotkeys.WallpaperRegistered ? null : Pref(id))?.Extra ?? Array.Empty<uint>();
     internal string ComboOf(ShortcutDef d)
     {
         if (d.Id == "dictation")
@@ -230,7 +271,7 @@ internal sealed class ShortcutManager
         if (!d.Configurable)
             return d.FixedCombo;
         var c = Current(d.Id);
-        return ShortcutCombo.Format(c.m, c.k);
+        return ShortcutCombo.Format(c.m, c.k, ExtraOf(d.Id));
     }
     internal static string DefaultCombo(ShortcutDef d) => d.Id == "dictation" ? "" : d.Configurable
         ? ShortcutCombo.Format(d.DefaultModifiers, d.DefaultKey) : d.FixedCombo;
@@ -255,8 +296,9 @@ internal sealed class ShortcutManager
         conflictId = last?.ConflictId ?? ""
     };
     // Première autre liaison qui utilise déjà cette combinaison (fixes et tuilage inclus), ou null.
-    internal ShortcutDef? FindConflict(string id, uint m, uint k)
+    internal ShortcutDef? FindConflict(string id, uint m, uint k, uint[]? extra = null)
     {
+        extra ??= Array.Empty<uint>();
         foreach (var d in ShortcutCatalog.All)
         {
             if (d.Id == id)
@@ -264,10 +306,10 @@ internal sealed class ShortcutManager
             if (d.Configurable)
             {
                 var c = Current(d.Id);
-                if (c.m == m && c.k == k)
+                if (c.m == m && c.k == k && ExtraOf(d.Id).SequenceEqual(extra))
                     return d;
             }
-            else if ((d.Id == "overview" ? hotkeys.OverviewKeys : d.Fixed).Any(f => f.m == m && f.k == k))
+            else if (extra.Length == 0 && (d.Id == "overview" ? hotkeys.OverviewKeys : d.Fixed).Any(f => f.m == m && f.k == k))
                 return d;
         }
         return null;
@@ -291,83 +333,65 @@ internal sealed class ShortcutManager
         var def = ShortcutCatalog.Find(id);
         if (def == null || !def.Configurable)
             return Done(id, new(false, def?.Reason is { Length: > 0 } r ? r : "Ce raccourci n’est pas modifiable.", ""));
-        if (!ShortcutCombo.TryParse(combo, out uint m, out uint k))
-            return Done(id, new(false, "Combinaison non reconnue. Maintenez un ou plusieurs modificateurs puis une touche.", ""));
-        if (ShortcutCombo.IsWindowsReserved(m, k))
+        if (!ShortcutCombo.TryParse(combo, out uint m, out uint k, out uint[] extra))
+            return Done(id, new(false, "Combinaison non reconnue.", ""));
+        if (ShortcutCombo.IsWindowsReserved(m, k) || extra.Any(x => ShortcutCombo.IsWindowsReserved(m, x)))
             return Done(id, new(false, "Combinaison réservée par Windows.", ""));
-        bool win = id is "wallpaper" or "settings" or "lock";
-        if (!(win ? GlobalShortcut.ValidWallpaper(m, k) : GlobalShortcut.Valid(m, k)))
-            return Done(id, new(false, win
-                ? "Choisissez Ctrl, Alt ou Windows avec une touche (F1 à F24 sauf F12, lettre, chiffre ou Espace)."
-                : "Choisissez Ctrl ou Alt avec une touche (F1 à F24 sauf F12, lettre, chiffre ou Espace).", ""));
+        if (!GlobalShortcut.ValidCombo(m, k, extra))
+            return Done(id, new(false, "Cette combinaison n’est pas utilisable.", ""));
         var now = Current(id);
-        if (now.m == m && now.k == k && hotkeys.IsActive(id))
+        if (now.m == m && now.k == k && ExtraOf(id).SequenceEqual(extra) && hotkeys.IsActive(id))
             return Done(id, new(true, reset ? "Déjà au réglage d’origine." : "Raccourci inchangé.", ""));
-        var clash = FindConflict(id, m, k);
+        // Conflit : refus (jamais d'échange silencieux), avec l'identifiant de l'autre action pour que l'interface puisse y mener.
+        var clash = FindConflict(id, m, k, extra);
         if (clash != null)
             return Done(id, new(false, "Déjà utilisé par « " + clash.Label
                 + " ». Choisissez une autre combinaison ou modifiez d’abord « "
                 + clash.Label + " ».", clash.Id));
-        if (!hotkeys.TryRebind(id, m, k, out string error))
+        // Accord à plusieurs touches : porté par le hook clavier, pas par RegisterHotKey. Touche seule ou modificateur + touche : RegisterHotKey.
+        if (extra.Length > 0)
+            hotkeys.SetChord(id, m, k, extra);
+        else if (!hotkeys.TryRebind(id, m, k, out string error))
             return Done(id, new(false, GlobalShortcut.LastCode == 1409 ? "Une autre application utilise déjà cette combinaison." : error,
                 ""));
+        else
+            ChordMatcher.Shared.Remove(id);
         var p = prefs();
+        ShortcutPreferences Made() => new()
+        {
+            Modifiers = m,
+            Key = k,
+            Extra = extra
+        };
         switch (id)
         {
             case "dashboard":
-                p.Shortcut = new()
-                {
-                    Modifiers = m,
-                    Key = k,
-                    View = p.Shortcut.View
-                };
+                var view = p.Shortcut.View;
+                p.Shortcut = Made();
+                p.Shortcut.View = view;
                 p.Shortcut.Normalize();
                 break;
             case "palette":
-                p.PaletteShortcut = new()
-                {
-                    Modifiers = m,
-                    Key = k
-                };
+                p.PaletteShortcut = Made();
                 break;
             case "wallpaper":
-                p.WallpaperShortcut = new()
-                {
-                    Modifiers = m,
-                    Key = k
-                };
+                p.WallpaperShortcut = Made();
                 break;
             case "capture":
-                p.CaptureShortcut = new()
-                {
-                    Modifiers = m,
-                    Key = k
-                };
+                p.CaptureShortcut = Made();
                 break;
             case "pin":
-                p.PinShortcut = new()
-                {
-                    Modifiers = m,
-                    Key = k
-                };
+                p.PinShortcut = Made();
                 break;
             case "settings":
-                p.SettingsShortcut = new()
-                {
-                    Modifiers = m,
-                    Key = k
-                };
+                p.SettingsShortcut = Made();
                 break;
             case "lock":
-                p.LockShortcut = new()
-                {
-                    Modifiers = m,
-                    Key = k
-                };
+                p.LockShortcut = Made();
                 break;
         }
         save();
         changed?.Invoke(id);
-        return Done(id, new(true, (reset ? "Raccourci rétabli : " : "Raccourci enregistré : ") + ShortcutCombo.Format(m, k) + ".", ""));
+        return Done(id, new(true, (reset ? "Raccourci rétabli : " : "Raccourci enregistré : ") + ShortcutCombo.Format(m, k, extra) + ".", ""));
     }
 }

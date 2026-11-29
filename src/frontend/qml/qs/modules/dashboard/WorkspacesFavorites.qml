@@ -13,8 +13,8 @@ StyledRect {
     required property var root
     Layout.fillWidth: true
     Layout.fillHeight: true
-    Layout.preferredWidth: 5
-    implicitHeight: 188
+    Layout.preferredWidth: Appearance.px(5)
+    implicitHeight: Appearance.px(188)
     radius: Appearance.rounding.large
     color: Colours.palette.m3surfaceContainer
     opacity: fe.alpha
@@ -71,7 +71,7 @@ StyledRect {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     Layout.preferredWidth: 1
-                    Layout.maximumWidth: 120
+                    Layout.maximumWidth: Appearance.px(120)
                     radius: Appearance.rounding.normal
                     color: Colours.palette.m3surfaceContainerHigh
                     z: hot ? 1 : 0
@@ -116,7 +116,7 @@ StyledRect {
                         spacing: Appearance.spacing.small
                         WorkspacesAppIcon {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            size: 48
+                            size: Appearance.px(48)
                             appId: tile.fav.id ?? ""
                             appName: tile.fav.name ?? ""
                         }
@@ -158,7 +158,7 @@ StyledRect {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.preferredWidth: 1
-                Layout.maximumWidth: 120
+                Layout.maximumWidth: Appearance.px(120)
                 radius: Appearance.rounding.normal
                 color: "transparent"
                 border.width: 2
@@ -193,8 +193,8 @@ StyledRect {
                     spacing: Appearance.spacing.small
                     Item {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        width: 48
-                        height: 48
+                        width: Appearance.px(48)
+                        height: Appearance.px(48)
                         WorkspacesBlob {
                             anchors.fill: parent
                             lobes: 8

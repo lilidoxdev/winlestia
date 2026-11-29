@@ -22,8 +22,15 @@ QtObject {
     readonly property int gap: Bridge.winjets.cellGap
     readonly property int pitch: cell + gap
     readonly property int margin: Bridge.winjets.gridMargin
-    readonly property int cols: Math.max(0, Math.floor(((area.w ?? 0) - 2 * margin + gap) / pitch))
-    readonly property int rows: Math.max(0, Math.floor(((area.h ?? 0) - 2 * margin + gap) / pitch))
+    // Grille issue de la zone de travail réelle (même calcul que l'aimantage) ; revision change à chaque géométrie d'écran.
+    readonly property var layout: {
+        Bridge.winjets.revision;
+        return Bridge.winjets.gridLayout(screenName);
+    }
+    readonly property int cols: layout.cols ?? 0
+    readonly property int rows: layout.rows ?? 0
+    readonly property real originX: layout.x ?? margin
+    readonly property real originY: layout.y ?? margin
 
     // Nombre de cellules couvertes par une longueur en px (4 × 2 = 720 × 352).
     function cells(px: real): int {
@@ -79,8 +86,8 @@ QtObject {
 
                 Rectangle {
                     required property int index
-                    readonly property real cx: overlay.margin + (index % overlay.cols) * overlay.pitch
-                    readonly property real cy: overlay.margin + Math.floor(index / overlay.cols) * overlay.pitch
+                    readonly property real cx: overlay.originX + (index % overlay.cols) * overlay.pitch
+                    readonly property real cy: overlay.originY + Math.floor(index / overlay.cols) * overlay.pitch
                     readonly property bool lit: overlay.covers(cx, cy)
 
                     x: cx

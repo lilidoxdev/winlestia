@@ -30,7 +30,10 @@ internal sealed partial class Coordinator
     {
         bool applied = !enabled || taskbar?.Enable() == true;
         if (!enabled)
+        {
             taskbar?.Disable();
+            QtShell?.ReleaseDockBar();   // barre Windows rétablie : l'espace réservé par la barre fixe du dock est libéré
+        }
         Store.State.ReplaceTaskbar = enabled && applied;
         Store.Save();
         if (!applied)
@@ -38,7 +41,11 @@ internal sealed partial class Coordinator
     }
     // L'arrêt du moteur rétablit la barre Windows sans réécrire la préférence de l'utilisateur :
     // un frontend planté ne doit pas décider que le dock est indésirable pour la suite.
-    internal void SuspendTaskbar() => taskbar?.Disable();
+    internal void SuspendTaskbar()
+    {
+        taskbar?.Disable();
+        QtShell?.ReleaseDockBar();
+    }
     internal void ShowShellPage(string id)
     {
         if (QtShell != null)

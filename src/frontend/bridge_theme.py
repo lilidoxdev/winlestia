@@ -12,6 +12,7 @@ from PySide6.QtCore import QTimer, Slot
 from concurrent.futures import ThreadPoolExecutor
 from win_native import user32
 from custom_palette import valid_color
+import startup_profile
 
 
 class ThemeMixin:
@@ -21,6 +22,7 @@ class ThemeMixin:
         return self.walltheme.for_screen(self._screen.name())
 
     def theme_ready(self):
+        startup_profile.mark('palette')
         self._theme_revision += 1
         self.publish_palette()
         self.changed.emit()

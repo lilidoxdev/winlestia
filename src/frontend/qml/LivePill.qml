@@ -86,10 +86,184 @@ Window {
     // Bord droit réel du contenu du panneau (décalé vers la gauche par dashboardShift quand le rail est lié), comparé à la
     // position CIBLE de la pilule : le résultat ne bascule donc pas pendant l'animation de largeur.
     readonly property real panelRight: Bridge.screenX + Bridge.screenWidth / 2 + (panel?.panelWidth ?? 0) / 2 - (panel?.dashboardShift ?? 0)
-    // Bord gauche cible du bloc, raccord concave compris.
-    readonly property real targetX: Bridge.screenX + Bridge.screenWidth - frameInset - Math.round(targetWidth) - fillet
-    // Sur un écran étroit, la languette se rétracte tant que le panneau du haut (collé au même bord) la gênerait.
-    readonly property bool panelOverlaps: (panel?.visible ?? false) && panelRight + Appearance.spacing.normal > targetX
+    readonly property real panelLeft: Bridge.screenX + Bridge.screenWidth / 2 - (panel?.panelWidth ?? 0) / 2 - (panel?.dashboardShift ?? 0)
+    // Bord gauche cible du bloc (position cible, sans l'animation de largeur) quand la Pilule est sur le bord haut.
+    readonly property real targetX: alongOrigin(edge, edgePos, Math.round(targetWidth))
+    // Sur le bord haut, la languette se rétracte tant que le panneau du haut (collé au même bord) la gênerait.
+    readonly property bool panelOverlaps: edge === "top" && (panel?.visible ?? false)
+        && panelRight + Appearance.spacing.normal > targetX && panelLeft - Appearance.spacing.normal < targetX + Math.round(targetWidth)
+    // Une fenêtre maximisée garde ses boutons de légende dans le coin haut droit : seule une Pilule qui s'y trouverait se rétracte.
+    readonly property real wantedHeight: stateName === "expanded" ? expandedHeight : stateName === "compact" ? compactHeightWanted : slimHeight
+    readonly property real captionZoneWidth: 170
+    readonly property real captionZoneHeight: 56
+    readonly property bool captionBlocked: Bridge.screenMaximized && (edge === "top"
+        ? targetX + Math.round(targetWidth) > innerR - captionZoneWidth
+        : edge === "right" && alongOrigin(edge, edgePos, Math.round(wantedHeight)) < innerT + captionZoneHeight)
+
+    // Position : bord d'écran (top|right|bottom|left) et fraction 0..1 de la course de la Pilule le long de ce bord
+    // (0 = début : haut ou gauche, 1 = fin : bas ou droite). Défaut right/1 = coin bas droit. Persisté par `preference`
+    // (pillEdge, pillPos) ; localEdge/localPos priment pendant et juste après un glissement (effacés quand les réglages changent).
+    readonly property string savedEdge: Bridge.settings.pillEdge ?? "right"
+    readonly property real savedPos: Number(Bridge.settings.pillPos ?? 1)
+    property string localEdge: ""
+    property real localPos: -1
+    onSavedEdgeChanged: localEdge = ""
+    onSavedPosChanged: localPos = -1
+    readonly property string edge: localEdge !== "" ? localEdge : savedEdge
+    readonly property real edgePos: localPos >= 0 ? localPos : savedPos
+    readonly property real edgeGap: frameInset > 0 ? 0 : 8
+    readonly property real innerL: Bridge.screenX + frameInset + edgeGap
+    readonly property real innerR: Bridge.screenX + Bridge.screenWidth - frameInset - edgeGap
+    readonly property real innerT: Bridge.screenY + frameInset + edgeGap
+    readonly property real innerB: Bridge.screenY + Bridge.screenHeight - frameInset - edgeGap
+    readonly property real obstacleGap: 8
+    property bool dragging: false
+    property var obstacles: []
+
+    function alongOrigin(e, p, size) {
+        const horizontal = e === "top" || e === "bottom";
+        const lo = horizontal ? innerL : innerT;
+        const hi = horizontal ? innerR : innerB;
+        return lo + Math.max(0, Math.min(1, p)) * Math.max(0, hi - lo - size);
+    }
+    // Intervalles d'origine interdits le long du bord e (autres panneaux, avec écart), pour la taille cible du bloc.
+    function bannedRanges(e) {
+        const horizontal = e === "top" || e === "bottom";
+        const size = horizontal ? Math.max(width, targetWidth) : Math.max(height, targetHeight);
+        const thick = horizontal ? Math.max(height, targetHeight) : Math.max(width, targetWidth);
+        const b0 = e === "top" ? innerT : e === "bottom" ? innerB - thick : e === "left" ? innerL : innerR - thick;
+        const b1 = b0 + thick;
+        const banned = [];
+        for (const o of obstacles) {
+            const p0 = horizontal ? o.y : o.x;
+            const p1 = p0 + (horizontal ? o.h : o.w);
+            if (p1 + obstacleGap <= b0 || p0 - obstacleGap >= b1)
+                continue;
+            const a0 = horizontal ? o.x : o.y;
+            const a1 = a0 + (horizontal ? o.w : o.h);
+            banned.push([a0 - size - obstacleGap, a1 + obstacleGap]);
+        }
+        return banned;
+    }
+    // Origine le long du bord la plus proche de `desired` qui ne chevauche aucun autre panneau (NaN s'il n'y en a pas).
+    function freeOrigin(e, desired, lo, hi) {
+        const banned = bannedRanges(e);
+        const free = a => banned.every(r => !(a > r[0] && a < r[1]));
+        if (free(desired))
+            return desired;
+        let best = NaN;
+        for (const r of banned) {
+            for (const c of r) {
+                if (c < lo || c > hi || !free(c))
+                    continue;
+                if (isNaN(best) || Math.abs(c - desired) < Math.abs(best - desired))
+                    best = c;
+            }
+        }
+        return best;
+    }
+    // Glissement : le centre du bloc suit le curseur (coordonnées globales + décalage de saisie) projeté sur le périmètre
+    // du rectangle des centres ; l'arête ne change qu'au-delà d'une hystérésis ; un panneau arrête le bloc à sa frontière
+    // (jamais de saut de l'autre côté) ; au relâchement, court réglage OutCubic. Aucune animation x/y pendant le glissement.
+    readonly property real edgeHysteresis: 24
+    property bool settling: false
+    property point grab: Qt.point(0, 0)
+    property real lastAlong: NaN
+    function beginDrag(cursor) {
+        obstacles = Bridge.pillObstacles();
+        grab = Qt.point(x + width / 2 - cursor.x, y + height / 2 - cursor.y);
+        lastAlong = NaN;
+        settling = false;
+        dragging = true;
+    }
+    function dragTo(cursor) {
+        if (!dragging)
+            return;
+        const cx = cursor.x + grab.x, cy = cursor.y + grab.y;
+        const l = innerL + width / 2, r = innerR - width / 2, t = innerT + height / 2, b = innerB - height / 2;
+        if (r < l || b < t)
+            return;
+        const px = Math.max(l, Math.min(r, cx)), py = Math.max(t, Math.min(b, cy));
+        // Distance du centre à chaque arête du rectangle des centres.
+        const dist = {
+            "top": Math.abs(cy - t),
+            "bottom": Math.abs(b - cy),
+            "left": Math.abs(cx - l),
+            "right": Math.abs(r - cx)
+        };
+        let e = "top";
+        for (const k of ["bottom", "left", "right"])
+            if (dist[k] < dist[e])
+                e = k;
+        if (e !== edge && dist[edge] - dist[e] < edgeHysteresis)
+            e = edge;
+        const horizontal = e === "top" || e === "bottom";
+        const lo = horizontal ? innerL : innerT;
+        const hi = horizontal ? innerR : innerB;
+        const size = horizontal ? width : height;
+        const travel = hi - lo - size;
+        if (travel < 0)
+            return;
+        const desired = horizontal ? px - width / 2 : py - height / 2;
+        let a = e === edge ? constrain(e, desired, lastAlong) : freeOrigin(e, desired, lo, hi - size);
+        if (isNaN(a))
+            return;
+        a = Math.max(lo, Math.min(hi - size, a));
+        lastAlong = a;
+        localEdge = e;
+        localPos = travel > 0 ? Math.max(0, Math.min(1, (a - lo) / travel)) : 0;
+    }
+    // Déplacement de `last` vers `desired` le long du bord, arrêté à la première frontière de panneau rencontrée.
+    function constrain(e, desired, last) {
+        if (isNaN(last))
+            return freeOrigin(e, desired, -1e9, 1e9);
+        const bans = bannedRanges(e);
+        let a = desired;
+        for (const r of bans) {
+            if (desired > last && r[0] >= last - 0.5 && r[0] < a)
+                a = r[0];
+            else if (desired < last && r[1] <= last + 0.5 && r[1] > a)
+                a = r[1];
+        }
+        return a;
+    }
+    // Pose finale sur une place libre (relâchement, ou affichage avec la position enregistrée).
+    function settle() {
+        obstacles = Bridge.pillObstacles();
+        const horizontal = edge === "top" || edge === "bottom";
+        const lo = horizontal ? innerL : innerT;
+        const hi = horizontal ? innerR : innerB;
+        const size = horizontal ? Math.max(width, targetWidth) : Math.max(height, targetHeight);
+        const travel = hi - lo - size;
+        if (travel <= 0)
+            return false;
+        const a = freeOrigin(edge, alongOrigin(edge, edgePos, size), lo, hi - size);
+        if (isNaN(a))
+            return false;
+        const p = Math.max(0, Math.min(1, (a - lo) / travel));
+        const moved = Math.abs(p - edgePos) * travel > 0.5;
+        localPos = p;
+        return moved;
+    }
+    function endDrag() {
+        if (!dragging)
+            return;
+        settling = true;
+        dragging = false;
+        // Pas de déplacement à animer : le réglage ne reste pas armé (sinon un changement de taille glisserait ensuite).
+        if (!settle())
+            settling = false;
+        Bridge.action("preference", {
+            "key": "pillEdge",
+            "value": edge
+        });
+        Bridge.action("preference", {
+            "key": "pillPos",
+            "value": edgePos
+        });
+    }
+    onVisibleChanged: if (visible)
+        settle()
     // La page Média du tableau de bord ouverte fait doublon avec la pilule : elle s'efface.
     readonly property bool mediaPageShown: (panel?.visible ?? false) && panel.pageMode === "dashboard" && panel.dashboardTab === 1
         && panel.panelHeight >= mediaPageMinHeight
@@ -130,7 +304,7 @@ Window {
     readonly property real targetWidth: wantedWidth > 0 ? wantedWidth : heldWidth
     // La languette sort du cadre (hauteur depuis 0) quand il y a quelque chose à montrer, et rentre sinon.
     // Une fenêtre maximisée garde ses boutons de légende dans ce coin : la languette se rétracte tant qu'elle y est.
-    readonly property bool tabWanted: !suppressed && !mediaPageShown && !panelOverlaps && !Bridge.screenMaximized && stateName !== "idle"
+    readonly property bool tabWanted: !suppressed && !mediaPageShown && !panelOverlaps && !captionBlocked && stateName !== "idle"
     readonly property real targetHeight: !tabWanted ? 0 : stateName === "expanded" ? expandedHeight : stateName === "compact"
         ? compactHeightWanted : slimHeight
     // Lu par le pointeur (bridge_pointer.py) : la Pilule déployée est celle qu'on est en train de viser.
@@ -142,11 +316,41 @@ Window {
     // La fenêtre épouse la taille animée du bloc : aucune zone morte autour, aucun clic avalé.
     width: Math.max(1, Math.round(pill.width))
     height: Math.max(1, Math.round(pill.height))
-    // Bloc dans le coin haut droit : collé au bord intérieur haut ET au bord intérieur droit du cadre (ou de l'écran sans cadre),
-    // il couvre le coin intérieur arrondi du cadre. Ancré par son coin haut droit : il s'étend vers la gauche et le bas.
-    readonly property real frameInset: (Bridge.settings.screenFrame ?? true) ? Math.max(0, Bridge.frameThickness) : 0
-    x: Math.round(Bridge.screenX + Bridge.screenWidth - frameInset - width)
-    y: Math.round(Bridge.screenY + frameInset)
+    // Bloc flottant collé au bord intérieur du cadre (ou de l'écran sans cadre) choisi par edge/edgePos : il s'étend vers
+    // l'intérieur de l'écran (ancré par le bord où il se trouve) et ne sort jamais de l'écran.
+    readonly property real frameInset: Bridge.frameEnabled && !Bridge.screenFullscreen ? Math.max(0, Bridge.frameThickness) : 0
+    // Lu par surface_geometry.pill_view : bande de cadre contre laquelle le bloc repose ("bord[:s][:e]", s/e = touche aussi la
+    // bande perpendiculaire côté début/fin), "" sans contour. Recalculé à chaque x/y/taille, donc suivi pendant le glissement.
+    readonly property string pillAttach: {
+        if (frameInset <= 0)
+            return "";
+        const horizontal = edge === "top" || edge === "bottom";
+        const o = horizontal ? x : y;
+        const size = horizontal ? width : height;
+        const lo = horizontal ? innerL : innerT;
+        const hi = horizontal ? innerR : innerB;
+        return edge + (o <= lo + 1 ? ":s" : "") + (o + size >= hi - 1 ? ":e" : "");
+    }
+    Behavior on x {
+        enabled: root.settling && !root.dragging
+        NumberAnimation {
+            duration: Appearance.anim.durations.small
+            easing.type: Easing.OutCubic
+            onRunningChanged: if (!running)
+                root.settling = false
+        }
+    }
+    Behavior on y {
+        enabled: root.settling && !root.dragging
+        NumberAnimation {
+            duration: Appearance.anim.durations.small
+            easing.type: Easing.OutCubic
+            onRunningChanged: if (!running)
+                root.settling = false
+        }
+    }
+    x: Math.round(edge === "right" ? innerR - width : edge === "left" ? innerL : alongOrigin(edge, edgePos, width))
+    y: Math.round(edge === "bottom" ? innerB - height : edge === "top" ? innerT : alongOrigin(edge, edgePos, height))
     visible: !suppressed && (tabWanted || pill.height > tabVisibleMin)
 
     function levelIcon() {
@@ -360,23 +564,45 @@ Window {
                 root.nudgeVolume(notches);
             }
         }
+        // Clic : ouvre la carte. Appui puis déplacement au-delà du seuil : déplace la Pilule le long du périmètre de l'écran.
         MouseArea {
+            id: pillMouse
             anchors.fill: parent
             enabled: root.stateName === "compact"
-            cursorShape: Qt.PointingHandCursor
-            onClicked: root.expandedWanted = true
+            cursorShape: root.dragging ? Qt.SizeAllCursor : Qt.PointingHandCursor
+            property point start: Qt.point(0, 0)
+            property bool moved: false
+            onPressed: {
+                start = Bridge.cursorPos();
+                moved = false;
+            }
+            onPositionChanged: mouse => {
+                if (!pressed)
+                    return;
+                const c = Bridge.cursorPos();
+                if (!moved && Math.hypot(c.x - start.x, c.y - start.y) >= Math.max(5, Qt.styleHints.startDragDistance)) {
+                    moved = true;
+                    root.beginDrag(start);
+                }
+                if (moved)
+                    root.dragTo(c);
+            }
+            onReleased: root.endDrag()
+            onCanceled: root.endDrag()
+            onClicked: if (!moved)
+                root.expandedWanted = true
         }
 
-        // Contenu rogné par le seul coin libre du bloc, en bas à gauche (les autres coins sont repoussés hors de la fenêtre).
+        // Contenu rogné par les quatre coins arrondis du bloc flottant (surface_geometry.pill_path, variante détachée).
         StyledClippingRect {
             x: 0
-            y: -root.bodyRadius
-            width: pill.width + root.bodyRadius
-            height: pill.height + root.bodyRadius
+            y: 0
+            width: pill.width
+            height: pill.height
             radius: root.bodyRadius
         Item {
             id: content
-            y: root.bodyRadius
+            y: 0
             width: pill.width
             height: pill.height
 

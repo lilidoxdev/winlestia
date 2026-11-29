@@ -32,6 +32,7 @@ internal interface IBridgeOwner
 
     void SetTheme(string id);
     void SetTaskbar(bool enabled);
+    void SyncTray();
     void SuspendTaskbar();
     void RestoreDesktopIcons();
     void ApplyClipboardSettings();

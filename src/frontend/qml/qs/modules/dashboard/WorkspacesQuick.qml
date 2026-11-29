@@ -11,7 +11,7 @@ import qs.config
 StyledRect {
     required property var root
     Layout.fillWidth: true
-    implicitHeight: 56
+    implicitHeight: Appearance.px(56)
     radius: Appearance.rounding.large
     color: Colours.palette.m3surfaceContainer
     opacity: qe.alpha

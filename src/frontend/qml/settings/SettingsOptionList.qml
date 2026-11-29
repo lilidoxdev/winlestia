@@ -9,7 +9,8 @@ import "."
 ColumnLayout {
     id: list
 
-    // [{label, value, hint?, flag?, icon?}] ; flag = image url, icon = material symbol
+    // [{label, value, hint?, flag?, icon?, iconKey?}] ; flag = image url, icon = material symbol, iconKey = clé d'icône d'application
+    // (Bridge.iconUrl) ; si l'image manque, le symbole `icon` sert de repli.
     property var model: []
     property var current
     property string namePrefix
@@ -82,10 +83,25 @@ ColumnLayout {
                     fillMode: Image.PreserveAspectFit
                 }
 
+                Image {
+                    id: appIcon
+
+                    readonly property string url: (opt.modelData.iconKey ?? "") !== "" ? Bridge.iconUrl(opt.modelData.iconKey, Bridge.iconRevision) : ""
+
+                    visible: status === Image.Ready
+                    Layout.preferredWidth: visible ? 24 : 0
+                    Layout.preferredHeight: 24
+                    sourceSize.width: 48
+                    sourceSize.height: 48
+                    source: url
+                    asynchronous: true
+                    fillMode: Image.PreserveAspectFit
+                }
+
                 MaterialIcon {
-                    visible: (opt.modelData.icon ?? "") !== ""
+                    visible: (opt.modelData.icon ?? "") !== "" && !appIcon.visible
                     text: opt.modelData.icon ?? ""
-                    color: Colours.palette.m3primary
+                    color: (opt.modelData.iconKey ?? "") !== "" ? Colours.palette.m3onSurfaceVariant : Colours.palette.m3primary
                 }
 
                 ColumnLayout {

@@ -2,6 +2,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace PanneauxGlass;
 
@@ -52,4 +54,59 @@ internal static class CatalogueRules
     internal static bool PackagesChanged(int previous, int current) => previous >= 0 && current >= 0 && current != previous;
     internal static bool NeedsInventory(bool packagesChanged, bool missingChanged, int missingCount)
         => packagesChanged || (missingChanged && missingCount > 0);
+
+    // Programmes vus en fenêtre : les installeurs, assistants, processus d'aide et programmes système n'ont pas leur place dans l'espace.
+    static readonly Regex NoiseFile = new(
+        @"^(unins\d*|uninst(all(er)?)?|setup\w*|install(er)?|.*(web|crash|browser|render|gpu)?helper.*|.*crash.*(report|handler|pad).*|" +
+        @".*updater?|update|elevate|msiexec|explorer|cmd|powershell|pwsh|conhost|dllhost|rundll32|regsvr32|werfault|wscript|cscript|" +
+        @"applicationframehost|searchhost|shellhost|startmenuexperiencehost|shellexperiencehost|textinputhost|systemsettings|" +
+        @"taskmgr|mmc|python\w*|dotnet|java\w*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    internal static bool IsNoiseFile(string path) => NoiseFile.IsMatch(Path.GetFileNameWithoutExtension(path) ?? "");
+    // Programme lancé par l'utilisateur, portable ou non : exe absolu hors Windows, hors WindowsApps (couvert par shell:AppsFolder),
+    // hors shell lui-même et hors bruit.
+    internal static bool IsLaunchedCandidate(string? path, string windowsDir, string selfPath)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathRooted(path) || path.StartsWith(@"\\", StringComparison.Ordinal)
+            || !path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (windowsDir.Length > 0 && path.StartsWith(windowsDir.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (path.Contains(@"\WindowsApps\", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(path, selfPath, StringComparison.OrdinalIgnoreCase))
+            return false;
+        return !IsNoiseFile(path) && !CatalogueWatchRules.IsExcludedName(Path.GetFileNameWithoutExtension(path));
+    }
+    // Nouvelles entrées « dock:<chemin> » (même identité que PersistDockEntry) ; le doublon se juge sur la cible résolue, l'id ou le nom
+    // d'application, aussi dans le lot, et les entrées masquées ne reviennent pas.
+    internal static List<Entry> LaunchedEntries(IEnumerable<Entry> existing, IEnumerable<(string Path, string Name)> seen,
+        ISet<string> hidden, string windowsDir, string selfPath)
+    {
+        var known = existing.ToList();
+        var targets = new HashSet<string>(known.Select(x => x.Target), StringComparer.OrdinalIgnoreCase);
+        var added = new List<Entry>();
+        foreach (var item in seen)
+        {
+            if (!IsLaunchedCandidate(item.Path, windowsDir, selfPath) || targets.Contains(item.Path) || hidden.Contains("dock:" + item.Path))
+                continue;
+            string name = CatalogueWatchRules.CleanName(string.IsNullOrWhiteSpace(item.Name) ? Path.GetFileNameWithoutExtension(item.Path)
+                : item.Name);
+            if (name.Length == 0 || CatalogueWatchRules.IsExcludedName(name))
+                continue;
+            var entry = new Entry
+            {
+                Id = "dock:" + item.Path,
+                Name = name,
+                Target = item.Path,
+                IconPath = item.Path,
+                Section = "Applications",
+                Category = "Applications"
+            };
+            if (NewEntries(known, new[] { entry }).Count == 0)
+                continue;
+            known.Add(entry);
+            targets.Add(item.Path);
+            added.Add(entry);
+        }
+        return added;
+    }
 }

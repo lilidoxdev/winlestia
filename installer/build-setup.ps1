@@ -11,7 +11,7 @@ $root = Split-Path $here -Parent
 $proj = Join-Path $here 'WinlestiaSetup\WinlestiaSetup.csproj'
 if (-not $Out) { $Out = Join-Path $root 'build\setup' }
 
-if (-not $SkipPayloadBuild) { & (Join-Path $here 'build.ps1'); if ($LASTEXITCODE) { throw "build.ps1 failed ($LASTEXITCODE)" } }
+if (-not $SkipPayloadBuild) { & (Join-Path $here 'build.ps1') -PayloadOnly; if ($LASTEXITCODE) { throw "build.ps1 failed ($LASTEXITCODE)" } }
 $payload = Join-Path $root 'build\payload'
 if (-not (Test-Path $payload)) { throw "Missing $payload. Run without -SkipPayloadBuild." }
 

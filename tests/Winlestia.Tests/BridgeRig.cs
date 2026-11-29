@@ -51,6 +51,7 @@ internal sealed class StubOwner : IBridgeOwner
     public IClipboardService QtClipboard => ClipboardStub;
     public IIconSource Icons => IconsStub;
     public bool TaskbarEnabled => Taskbar;
+    public void SyncTray() { }
     public void SetTheme(string id) => Calls.Add("SetTheme:" + id);
     public void SetTaskbar(bool enabled) => Calls.Add("SetTaskbar:" + enabled);
     public void SuspendTaskbar() => Calls.Add("SuspendTaskbar");

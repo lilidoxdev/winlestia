@@ -44,7 +44,7 @@ Item {
 
     visible: shown
     implicitWidth: shown ? groups.implicitWidth + Appearance.padding.normal * 2 : 0
-    implicitHeight: 32
+    implicitHeight: Appearance.px(32)
     Accessible.name: qsTr("Batterie des périphériques")
 
     StyledRect {
@@ -74,7 +74,7 @@ Item {
                     visible: group.index > 0
                     anchors.verticalCenter: parent.verticalCenter
                     width: 1
-                    height: 16
+                    height: Appearance.px(16)
                     color: Colours.palette.m3outlineVariant
                 }
 
@@ -89,13 +89,13 @@ Item {
                 Item {
                     objectName: "dockPeripheralGauge"
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 22
-                    height: 11
+                    width: Appearance.px(22)
+                    height: Appearance.px(11)
                     Rectangle {
                         id: body
-                        width: 20
+                        width: Appearance.px(20)
                         height: parent.height
-                        radius: 3
+                        radius: Appearance.px(3)
                         color: "transparent"
                         border.width: 1
                         border.color: Colours.palette.m3onSurfaceVariant
@@ -113,8 +113,8 @@ Item {
                     Rectangle {
                         anchors.left: body.right
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 2
-                        height: 4
+                        width: Appearance.px(2)
+                        height: Appearance.px(4)
                         radius: 1
                         color: Colours.palette.m3onSurfaceVariant
                     }

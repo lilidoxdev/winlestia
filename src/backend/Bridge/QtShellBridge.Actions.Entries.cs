@@ -29,6 +29,12 @@ internal sealed partial class QtShellBridge
             lock (DesktopRecents.Entries)
                 DesktopRecents.Entries.TryGetValue(c.Id, out iconEntry);
         }
+        if (iconEntry == null && c.Id.StartsWith("browser:", StringComparison.Ordinal))
+        {
+            string exe = bookmarks.BrowserExe(c.Id["browser:".Length..]);
+            if (exe.Length > 0)
+                iconEntry = new Entry { Id = c.Id, Name = c.Id, Target = exe, IconPath = exe };
+        }
         if (iconEntry != null)
             LoadIcon(iconEntry);
     }

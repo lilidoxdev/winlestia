@@ -26,7 +26,7 @@ Item {
             }
             ColumnLayout {
                 Layout.fillWidth: true
-                spacing: 3
+                spacing: Appearance.px(3)
                 StyledText {
                     text: qsTr("Mixeur d’applications")
                     font.pointSize: Appearance.font.size.title
@@ -45,7 +45,7 @@ Item {
         }
         StyledRect {
             Layout.fillWidth: true
-            implicitHeight: 78
+            implicitHeight: Appearance.px(78)
             radius: Appearance.rounding.large
             color: Colours.palette.m3secondaryContainer
             RowLayout {
@@ -61,7 +61,7 @@ Item {
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: 2
+                    spacing: Appearance.px(2)
                     StyledText {
                         text: qsTr("Volume général")
                         font.pointSize: Appearance.font.size.normal
@@ -69,7 +69,7 @@ Item {
                     StyledSlider {
                         id: master
                         Layout.fillWidth: true
-                        implicitHeight: 28
+                        implicitHeight: Appearance.px(28)
                         from: 0
                         to: 100
                         stepSize: 1
@@ -103,7 +103,7 @@ Item {
                 id: row
                 required property var modelData
                 width: list.width
-                implicitHeight: 100
+                implicitHeight: Appearance.px(100)
                 radius: Appearance.rounding.large
                 color: Colours.palette.m3surfaceContainer
                 ColumnLayout {
@@ -114,8 +114,8 @@ Item {
                         Layout.fillWidth: true
                         spacing: Appearance.spacing.smaller
                         Image {
-                            Layout.preferredWidth: 28
-                            Layout.preferredHeight: 28
+                            Layout.preferredWidth: Appearance.px(28)
+                            Layout.preferredHeight: Appearance.px(28)
                             sourceSize.width: Math.ceil(28 * Screen.devicePixelRatio)
                             sourceSize.height: Math.ceil(28 * Screen.devicePixelRatio)
                             source: Bridge.iconUrl(row.modelData.id, Bridge.iconRevision)
@@ -149,7 +149,7 @@ Item {
                         StyledSlider {
                             id: gain
                             Layout.fillWidth: true
-                            implicitHeight: 28
+                            implicitHeight: Appearance.px(28)
                             from: 0
                             to: 100
                             stepSize: 1
@@ -166,7 +166,7 @@ Item {
                         }
                         StyledText {
                             text: Math.round(gain.value) + " %"
-                            Layout.preferredWidth: 42
+                            Layout.preferredWidth: Appearance.px(42)
                             horizontalAlignment: Text.AlignRight
                             font.pointSize: Appearance.font.size.small
                         }

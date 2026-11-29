@@ -128,11 +128,23 @@ public class SettingsMigrationAndShortcutsTests
         p4.SettingsShortcut = new()
         {
             Modifiers = 0,
-            Key = 0x41
+            Key = 0x10   // une touche modificatrice ne peut pas être la touche principale
         };
         p4.Normalize();
         Check(p4.SettingsShortcut.Modifiers == 9 && p4.SettingsShortcut.Key == 0x53,
             "(m) invalid SettingsShortcut repaired to the default");
+        var bare = new Preferences();
+        bare.SettingsShortcut = new() { Modifiers = 0, Key = 0x41 };
+        bare.Normalize();
+        Check(bare.SettingsShortcut.Modifiers == 0 && bare.SettingsShortcut.Key == 0x41 && bare.SettingsShortcut.Extra.Length == 0,
+            "(m) a bare key is a valid shortcut (no forced modifier)");
+        var legacyJson = JsonSerializer.Deserialize<ShortcutPreferences>("{\"Modifiers\":2,\"Key\":113,\"View\":\"home\"}")!;
+        legacyJson.Normalize();
+        Check(legacyJson.Modifiers == 2 && legacyJson.Key == 0x71 && legacyJson.Extra.Length == 0,
+            "(m) saved shortcut without Extra still loads unchanged");
+        var chordPref = new ShortcutPreferences { Modifiers = 2, Key = 0x31, Extra = new uint[] { 0x32 } };
+        chordPref.Normalize();
+        Check(chordPref.Extra.SequenceEqual(new uint[] { 0x32 }) && chordPref.Key == 0x31, "(m) chord preference survives Normalize");
     }
     // ---- raccourcis, avec un RegisterHotKey en mémoire
     static readonly Dictionary<int, (uint m, uint k)> reg = new();
@@ -190,9 +202,23 @@ public class SettingsMigrationAndShortcutsTests
             && ShortcutCombo.Format(pm, pk) == "Ctrl+Maj+F5",
               "(s) parse/format Ctrl+Maj+F5");
         Check(ShortcutCombo.TryParse("Ctrl+Alt+Space", out pm, out pk) && pm == 3 && pk == 0x20, "(s) Space accepted");
-        Check(!ShortcutCombo.TryParse("Ctrl+", out _, out _) && !ShortcutCombo.TryParse("K", out _, out _)
-            && !ShortcutCombo.TryParse("Ctrl+A+B", out _, out _),
+        Check(!ShortcutCombo.TryParse("Ctrl+", out _, out _) && !ShortcutCombo.TryParse("", out _, out _)
+            && !ShortcutCombo.TryParse("Ctrl+Alt", out _, out _) && !ShortcutCombo.TryParse("Ctrl+Bogus", out _, out _),
               "(s) malformed combos refused");
+        Check(ShortcutCombo.TryParse("K", out pm, out pk) && pm == 0 && pk == 0x4B && ShortcutCombo.Format(pm, pk) == "K",
+              "(s) a bare key parses and formats");
+        Check(ShortcutCombo.TryParse("Ctrl+2+1", out pm, out pk, out var px) && pm == 2 && pk == 0x31 && px.SequenceEqual(new uint[] { 0x32 })
+            && ShortcutCombo.Format(pm, pk, px) == "Ctrl+1+2" && !ShortcutCombo.TryParse("Ctrl+1+2", out _, out _),
+              "(s) a chord keeps sorted keys; the 3-argument parse refuses chords");
+        Check(ShortcutCombo.TryParse("Ctrl+0x2D", out pm, out pk) && pk == 0x2D && ShortcutCombo.Format(pm, pk) == "Ctrl+Inser",
+              "(s) hex token for keys without a name");
+        Check(GlobalShortcut.Valid(0, 0x50) && GlobalShortcut.Valid(0, 0x20) && GlobalShortcut.Valid(7, 0x70) && !GlobalShortcut.Valid(0, 0x10)
+            && !GlobalShortcut.Valid(0, 0x5B) && !GlobalShortcut.Valid(0, 0x7B) && !GlobalShortcut.Valid(0, 0x1B) && GlobalShortcut.Valid(2, 0x1B)
+            && !GlobalShortcut.Valid(3, 0x08) && !GlobalShortcut.Valid(16, 0x41) && GlobalShortcut.Valid(0, 0x2D),
+              "(s) Valid: no modifier required; modifier keys, F12, bare Esc and the rescue combo refused");
+        Check(GlobalShortcut.ValidCombo(2, 0x31, new uint[] { 0x32 }) && !GlobalShortcut.ValidCombo(2, 0x31, new uint[] { 0x31 })
+            && !GlobalShortcut.ValidCombo(2, 0x31, new uint[] { 0x10 }) && !GlobalShortcut.ValidCombo(2, 0x31, new uint[] { 0x32, 0x33, 0x34, 0x35 }),
+              "(s) ValidCombo: chords of distinct valid keys, at most four");
         foreach (var (id, c) in new[]
         {
             ("settings", "Win+L"),
@@ -212,9 +238,11 @@ public class SettingsMigrationAndShortcutsTests
         Check(m.Apply("settings", "Win+Alt+Q").Ok && reg.Values.Contains((9u, 0x51u)) && !reg.Values.Contains((9u, 0x53u)),
               "(s) Win+Alt+Q is not reserved; settings rebound (old released, new registered)");
         Check(m.Apply("settings", "Win+Alt+S").Ok, "(s) settings back to Win+Alt+S");
+        Check(m.Apply("dashboard", "Win+Alt+Q").Ok && m.Apply("dashboard", "Ctrl+F1").Ok,
+            "(s) Win accepted for the dashboard shortcut (same rules as the other actions)");
         int baseSaves = saves[0];
-        var bad = m.Apply("dashboard", "Win+Alt+Q");
-        Check(!bad.Ok, "(s) Win refused for the dashboard shortcut (" + bad.Message + ")");
+        var bad = m.Apply("dashboard", "Ctrl+Alt+Backspace");
+        Check(!bad.Ok, "(s) rescue combo refused for the dashboard shortcut (" + bad.Message + ")");
         Check(!m.Apply("pin", "Ctrl+F12").Ok, "(s) F12 refused");
         var c1 = m.Apply("palette", "Ctrl+F1");
         Check(!c1.Ok
@@ -277,11 +305,117 @@ public class SettingsMigrationAndShortcutsTests
         var denied = m.Apply("capture", "Ctrl+Alt+N");
         Check(!denied.Ok && denied.Message.Contains("(5)") && Combo(m, "capture") == "Ctrl+F3",
             "(s) other Win32 error reported, previous binding kept");
+        Bare();
+        Chords();
         Inactive();
         Collision();
         Dock();
         GlobalShortcut.TestRegister = null;
         GlobalShortcut.TestUnregister = null;
+    }
+    // Touche seule : RegisterHotKey sans modificateur, jamais d'exigence de Ctrl/Alt.
+    static void Bare()
+    {
+        var (g, m, p, saves) = Rig();
+        var r = m.Apply("pin", "P");
+        Check(r.Ok && Combo(m, "pin") == "P" && reg.Values.Contains((0u, 0x50u)) && p.PinShortcut.Modifiers == 0 && p.PinShortcut.Key == 0x50
+            && g.MatchesPin(KeyOf(0, 0x50)), "(b) bare key P registered without modifier and dispatched");
+        var c = m.Apply("capture", "P");
+        Check(!c.Ok && c.ConflictId == "pin", "(b) bare key conflict reported");
+        Check(m.Apply("pin", "Ctrl+F8").Ok && !reg.Values.Contains((0u, 0x50u)), "(b) back to a modifier combo releases the bare key");
+        Check(m.Apply("lock", "0x60").Ok && reg.Values.Contains((0u, 0x60u)), "(b) any valid virtual key, by hex token");
+        Check(!m.Apply("lock", "Escape").Ok && !m.Apply("lock", "Shift").Ok, "(b) bare Esc and modifier-only combos refused");
+    }
+    // Accords à plusieurs touches : ni RegisterHotKey ni retour arrière, le hook clavier les porte (ChordMatcher).
+    static void Chords()
+    {
+        ChordMatcher.Shared.Clear();
+        ChordMatcher.Shared.HookActive = false;
+        var (g, m, p, saves) = Rig();
+        var r = m.Apply("palette", "Ctrl+1+2");
+        Check(r.Ok && Combo(m, "palette") == "Ctrl+1+2" && p.PaletteShortcut.Modifiers == 2 && p.PaletteShortcut.Key == 0x31
+            && p.PaletteShortcut.Extra.SequenceEqual(new uint[] { 0x32 }), "(c) chord saved with sorted extra keys");
+        Check(!reg.Values.Contains((2u, 0x71u)) && !reg.Values.Contains((2u, 0x31u)) && !g.IsActive("palette")
+            && ChordMatcher.Shared.Has("palette"), "(c) chord leaves RegisterHotKey and stays inactive while no hook runs");
+        ChordMatcher.Shared.HookActive = true;
+        Check(g.IsActive("palette"), "(c) chord active once the hook runs");
+        ChordMatcher.Shared.HookActive = false;
+        var clash = m.Apply("pin", "Ctrl+2+1");
+        Check(!clash.Ok && clash.ConflictId == "palette", "(c) chord conflict reported whatever the key order");
+        Check(m.Apply("pin", "Ctrl+1").Ok && m.Apply("pin", "Ctrl+F8").Ok, "(c) a prefix of a chord is a different combination");
+        Check(m.Apply("palette", "Ctrl+F2").Ok && reg.Values.Contains((2u, 0x71u)) && !ChordMatcher.Shared.Has("palette")
+            && p.PaletteShortcut.Extra.Length == 0, "(c) chord replaced by a classic shortcut releases the matcher");
+        Check(!m.Apply("palette", "Ctrl+1+2+3+4+5").Ok && !m.Apply("palette", "Ctrl+1+Bogus").Ok, "(c) invalid chords refused");
+        Check(!m.Apply("settings", "A+B").Ok && !m.Apply("settings", "1+2").Ok && m.Apply("settings", "P").Ok,
+            "(c) a chord needs a modifier, a single bare key does not");
+        Check(!GlobalShortcut.ValidCombo(0, 0x41, new uint[] { 0x42 }) && GlobalShortcut.ValidCombo(2, 0x41, new uint[] { 0x42 })
+            && GlobalShortcut.ValidCombo(0, 0x41, null), "(c) ValidCombo requires a modifier only when extra keys exist");
+        p.Shortcut.View = "pc";
+        Check(m.Apply("dashboard", "Ctrl+Alt+F9").Ok && p.Shortcut.View == "pc" && p.Shortcut.Key == 0x78,
+            "(c) rebinding the dashboard keeps its target view");
+        Check(!m.Apply("settings", "Win+L+1").Ok, "(c) reserved Windows combos refused inside a chord");
+        // Au démarrage, une préférence en accord ne passe pas par RegisterHotKey.
+        reg.Clear();
+        ChordMatcher.Shared.Clear();
+        var q = new Preferences();
+        q.PinShortcut = new() { Modifiers = 2, Key = 0x31, Extra = new uint[] { 0x32 } };
+        var g2 = new GlobalShortcut(IntPtr.Zero, q.Shortcut, q.PaletteShortcut, q.PinShortcut, q.CaptureShortcut, q.WallpaperShortcut,
+            q.SettingsShortcut);
+        Check(ChordMatcher.Shared.Has("pin") && !reg.Values.Contains((2u, 0x31u)) && !reg.Values.Contains((2u, 0x77u)),
+            "(c) startup routes a saved chord to the matcher");
+        ChordMatcher.Shared.Clear();
+        // Pause pendant l'enregistrement : tout est libéré puis reposé sans doublon.
+        int before = reg.Count;
+        g2.SetSuspended(true);
+        Check(reg.Count == 1 && reg.ContainsKey(2), "(c) suspend releases every RegisterHotKey binding except the rescue");
+        g2.SetSuspended(false);
+        Check(reg.Count == before && reg.Values.Contains((2u, 0x71u)), "(c) resume registers them again, once each");
+    }
+    // ChordMatcher : déclenche une fois à l'instant où l'ensemble des touches tenues égale l'accord, avale la touche qui le complète.
+    [Fact]
+    public void ChordMatcherFiresOnceAndSwallowsLastKey()
+    {
+        var c = new ChordMatcher { IsPhysicallyDown = null };
+        c.Set("palette", 2, new uint[] { 0x31, 0x32 });
+        Check(c.Feed(0xA2, false) == (null, false), "(k) Ctrl alone: nothing");
+        Check(c.Feed(0x31, false) == (null, false), "(k) Ctrl+1 is only a prefix, passes through");
+        Check(c.Feed(0x32, false) == ("palette", true), "(k) Ctrl+1+2 fires and swallows the completing key");
+        Check(c.Feed(0x32, false) == (null, true), "(k) auto-repeat of the swallowed key stays swallowed, no second fire");
+        Check(c.Feed(0x32, true) == (null, true), "(k) its release is swallowed too");
+        Check(c.Feed(0x32, false) == ("palette", true), "(k) pressing 2 again while 1 and Ctrl are held fires again");
+        Check(c.Feed(0x32, true) == (null, true) && c.Feed(0x31, true) == (null, false) && c.Feed(0xA2, true) == (null, false),
+            "(k) releases");
+        Check(c.Feed(0x32, false) == (null, false) && c.Feed(0x31, false) == (null, false) && c.Feed(0xA3, false) == ("palette", false),
+            "(k) modifier pressed last fires and is never swallowed; right Ctrl counts as Ctrl");
+        c.Feed(0xA3, true);
+        c.Feed(0x31, true);
+        c.Feed(0x32, true);
+        Check(c.Feed(0xA2, false) == (null, false) && c.Feed(0xA0, false) == (null, false) && c.Feed(0x31, false) == (null, false)
+            && c.Feed(0x32, false) == (null, false), "(k) an extra modifier (Ctrl+Shift+1+2) does not match Ctrl+1+2");
+        c.Feed(0x32, true);
+        c.Feed(0x31, true);
+        c.Feed(0xA0, true);
+        c.Feed(0xA2, true);
+        c.Suspended = true;
+        Check(c.Feed(0xA2, false) == (null, false) && c.Feed(0x31, false) == (null, false) && c.Feed(0x32, false) == (null, false),
+            "(k) suspended: never fires and never swallows");
+        c.Suspended = false;
+        c.Remove("palette");
+        Check(!c.Has("palette") && c.Feed(0x31, false) == (null, false), "(k) removed chord no longer matches");
+    }
+    [Fact]
+    public void ChordMatcherForgetsKeysThatAreNoLongerDown()
+    {
+        var down = new HashSet<uint>();
+        var c = new ChordMatcher { IsPhysicallyDown = k => down.Contains(k) };
+        c.Set("lock", 0, new uint[] { 0x31, 0x32 });
+        down.Add(0x31);
+        c.Feed(0x31, false);
+        down.Clear();   // relâchement perdu (par exemple pendant Win+L)
+        down.Add(0x32);
+        Check(c.Feed(0x32, false) == (null, false), "(k) a stale key does not complete a chord");
+        down.Add(0x31);
+        Check(c.Feed(0x31, false) == ("lock", true), "(k) the chord fires once both keys are really down");
     }
     // (a) un raccourci dont l'enregistrement au démarrage a échoué est signalé inactif, et réappliquer la même combinaison réessaie au lieu
     // de

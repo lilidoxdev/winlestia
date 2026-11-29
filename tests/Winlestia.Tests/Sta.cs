@@ -13,6 +13,13 @@ internal static class Sta
         {
             try { body(); }
             catch (Exception ex) { error = ExceptionDispatchInfo.Capture(ex); }
+            finally
+            {
+                // Les tests WPF créent un Dispatcher implicite pour ce thread : on l'arrête, sans en créer un s'il n'y en a pas.
+                var dispatcher = System.Windows.Threading.Dispatcher.FromThread(Thread.CurrentThread);
+                if (dispatcher != null && !dispatcher.HasShutdownStarted)
+                    dispatcher.InvokeShutdown();
+            }
         });
         t.SetApartmentState(ApartmentState.STA);
         t.Start();

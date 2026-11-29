@@ -12,7 +12,7 @@ Window {
     color: "transparent"
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus | Qt.NoDropShadowWindowHint
     width: Math.min(760, Bridge.screenWidth - 32)
-    height: 128
+    height: Appearance.px(128)
     x: Bridge.screenX + (Bridge.screenWidth - width) / 2
     y: Bridge.screenY + Math.max(0, Bridge.frameThickness - 4)
     visible: Bridge.fileDragNearTop || sensor.containsDrag
@@ -52,7 +52,7 @@ Window {
     }
     Rectangle {
         anchors.fill: parent
-        anchors.bottomMargin: 6
+        anchors.bottomMargin: Appearance.px(6)
         radius: Appearance.rounding.large
         color: Qt.alpha(Colours.palette.m3surfaceContainer, Bridge.glassEnabled ? .94 : 1)
         border.width: 1
@@ -65,7 +65,7 @@ Window {
         }
         Row {
             anchors.centerIn: parent
-            spacing: 12
+            spacing: Appearance.px(12)
             Repeater {
                 model: [
                     {
@@ -89,8 +89,8 @@ Window {
                     required property var modelData
                     required property int index
                     objectName: "fileAction-" + index
-                    width: 212
-                    height: 92
+                    width: Appearance.px(212)
+                    height: Appearance.px(92)
                     radius: shelf.hovered === index ? Appearance.rounding.large : Appearance.rounding.normal
                     color: shelf.hovered === index ? Colours.palette.m3primaryContainer : Colours.palette.m3surfaceContainerHigh
                     border.width: shelf.hovered === index ? 1 : 0
@@ -123,10 +123,10 @@ Window {
                     }
                     Row {
                         anchors.centerIn: parent
-                        spacing: 12
+                        spacing: Appearance.px(12)
                         Rectangle {
-                            width: 44
-                            height: 48
+                            width: Appearance.px(44)
+                            height: Appearance.px(48)
                             radius: Appearance.rounding.small
                             color: shelf.hovered === tile.index ? Colours.palette.m3primary : Colours.palette.m3secondaryContainer
                             MaterialIcon {
@@ -146,7 +146,7 @@ Window {
                         }
                         Column {
                             anchors.verticalCenter: parent.verticalCenter
-                            spacing: 5
+                            spacing: Appearance.px(5)
                             StyledText {
                                 text: qsTr(tile.modelData.label)
                                 font.pointSize: Appearance.font.size.normal

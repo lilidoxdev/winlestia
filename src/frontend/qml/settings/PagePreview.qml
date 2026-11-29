@@ -7,7 +7,7 @@ import ".."
 
 // Aperçu décoratif (≈ 120×72) des pages Applications, Fichiers, Général, Winjets et Verrouillage.
 // Même vocabulaire que OptionPreview : mini-écran arrondi, mini-fenêtres, tout en palette, rien ne tourne au repos.
-// kind : bookmarksBrowser | bookmarksUnhide | socialBackground | socialNetworks | socialMute | socialSound | socialVolume
+// kind : bookmarksBrowser | bookmarksIconSize | bookmarksUnhide | socialBackground | socialNetworks | socialMute | socialSound | socialVolume
 //        | clipboardHistory | clipboardImages | clipboardLimit
 //        | explorerTheme | explorerFolders | filesDefaultHandler | filesPreload
 //        | language | autostart | weatherCity | refreshCatalogue | sensors | sensorsConsent | restoreTaskbar | about | tutorial | discord
@@ -292,6 +292,34 @@ Item {
                                 width: 16
                                 height: 7
                                 radius: 3.5
+                                color: root.tone(root.pal.m3primary, 0.55)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---- bookmarksIconSize : value = 32..72 px, pastilles du rail gauche à l'échelle ----
+            Item {
+                visible: root.kind === "bookmarksIconSize"
+                anchors.fill: parent
+
+                MiniWin {
+                    anchors.fill: parent
+                    anchors.margins: 6
+
+                    Column {
+                        x: 5
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 3
+
+                        Repeater {
+                            model: 3
+
+                            Rectangle {
+                                width: 5 + (root.clamp(root.num, 32, 72) - 32) / 40 * 10
+                                height: width
+                                radius: width / 2
                                 color: root.tone(root.pal.m3primary, 0.55)
                             }
                         }

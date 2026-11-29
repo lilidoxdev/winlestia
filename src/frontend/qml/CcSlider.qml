@@ -14,8 +14,8 @@ T.Slider {
     readonly property real fillWidth: visualPosition * width
     signal iconClicked
 
-    implicitHeight: 44
-    implicitWidth: 200
+    implicitHeight: Appearance.px(44)
+    implicitWidth: Appearance.px(200)
     from: 0
     to: 100
     stepSize: 1
@@ -26,13 +26,13 @@ T.Slider {
         when: !root.pressed
     }
     background: Rectangle {
-        radius: 14
+        radius: Appearance.px(14)
         color: Colours.palette.m3secondaryContainer
         clip: true
         Rectangle {
             width: Math.max(root.fillWidth, root.pressed || root.value > 0 ? 28 : 0)
             height: parent.height
-            radius: 14
+            radius: Appearance.px(14)
             color: Colours.palette.m3primary
         }
     }
@@ -51,7 +51,7 @@ T.Slider {
     StyledText {
         visible: root.showValue
         anchors.right: parent.right
-        anchors.rightMargin: 14
+        anchors.rightMargin: Appearance.px(14)
         anchors.verticalCenter: parent.verticalCenter
         text: Math.round(root.value) + " %"
         font.pointSize: Appearance.font.size.small
@@ -61,7 +61,7 @@ T.Slider {
     MouseArea {
         visible: root.icon !== ""
         x: 0
-        width: 44
+        width: Appearance.px(44)
         height: parent.height
         cursorShape: Qt.PointingHandCursor
         onClicked: root.iconClicked()

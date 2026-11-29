@@ -18,14 +18,14 @@ Item {
     signal menuRequested(Item anchor, var data)
     visible: (Bridge.settings.desktopIndicator ?? true) && count > 0
     implicitWidth: visible ? pills.width + 8 + addButton.implicitWidth + 4 : 0
-    implicitHeight: 32
+    implicitHeight: Appearance.px(32)
     Accessible.name: qsTr("Bureaux virtuels")
     // « + » = Win+Ctrl+D sur geste utilisateur (VirtualDesktops.CreateNew) ; Windows crée le bureau et y bascule.
     IconButton {
         id: addButton
         objectName: "dockDesktopAdd"
         anchors.right: parent.right
-        anchors.rightMargin: 2
+        anchors.rightMargin: Appearance.px(2)
         anchors.verticalCenter: parent.verticalCenter
         icon: "add"
         type: IconButton.Text
@@ -56,8 +56,8 @@ Item {
                 Rectangle {
                     id: pill
                     anchors.centerIn: parent
-                    height: 8
-                    radius: 4
+                    height: Appearance.px(8)
+                    radius: Appearance.px(4)
                     width: cell.active ? 18 : 8
                     color: cell.active ? Colours.palette.m3primary : Colours.palette.m3outline
                     Behavior on width {

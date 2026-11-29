@@ -16,6 +16,7 @@ class TutorialMixin:
         self.tutorial_wait = tutorial.is_pending(CONFIG, ROOT)
         self.tutorial_on = False
         self.tutorial_hold = set()
+        self.preview_hold = set()  # surfaces gardées affichées par un curseur de taille des réglages (aperçu en direct)
 
     def tutorial_check(self, *args):
         """Lance la visite dès que tout est calme : instantané reçu, pas verrouillé, pas de plein écran. Appelé sur
@@ -88,6 +89,24 @@ class TutorialMixin:
             self.tutorial_hold.discard(name)
             if not self.args.preview or name != 'dock':
                 self.shellEvent.emit(events[1])
+
+    @Slot(str, bool)
+    def previewSurface(self, name, on):
+        """Aperçu en direct d'un réglage de taille : garde le dock ou un rail affiché tant que le curseur est manipulé
+        (le QML relâche après un court délai unique). Passe par tutorial_hold, donc le pointeur ne le referme pas ;
+        une visite guidée en cours garde la surface à la fin de l'aperçu. Ne prend jamais le focus."""
+        if name not in EDGE_EVENTS:
+            return
+        if on:
+            if name in self.preview_hold:
+                return
+            self.preview_hold.add(name)
+            if name not in self.tutorial_hold:
+                self.holdEdge(name, True)
+        elif name in self.preview_hold:
+            self.preview_hold.discard(name)
+            if not self.tutorial_on:
+                self.holdEdge(name, False)
 
     @Slot(bool)
     def holdDock(self, on):

@@ -11,7 +11,7 @@ import qs.config
 
 Item {
     id: root
-    implicitWidth: 900
+    implicitWidth: Appearance.px(900)
     implicitHeight: col.implicitHeight
 
     // Défini par le tableau de bord (onglet courant == Workspaces). Vaut true par défaut en usage autonome.

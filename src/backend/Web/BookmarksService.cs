@@ -61,6 +61,9 @@ internal sealed class BookmarksService : IDisposable
             => dispatcher.BeginInvoke(() => { if (!disposed) _ = Rescan(); }));
     }
 
+    // Exécutable d'un navigateur détecté (icône des réglages) ; vide si introuvable.
+    internal string BrowserExe(string id) => browsers.FirstOrDefault(b => b.Id == id)?.Exe ?? "";
+
     BrowserInfo? Loaded => browsers.FirstOrDefault(b => b.Id == loaded);
 
     // ---- État --------------------------------------------------------------------------------------------------

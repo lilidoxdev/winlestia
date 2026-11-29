@@ -158,7 +158,7 @@ CustomMouseArea {
 
                 anchors.fill: parent
 
-                spacing: 3
+                spacing: Appearance.px(3)
                 locale: Qt.locale(Bridge.language || "en")
 
                 delegate: Item {

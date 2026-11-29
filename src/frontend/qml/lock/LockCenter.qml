@@ -18,7 +18,6 @@ ColumnLayout {
     LockClock {
         Layout.alignment: Qt.AlignHCenter
         Layout.topMargin: Appearance.padding.large
-        centerScale: root.centerScale
     }
 
     StyledText {
@@ -31,8 +30,8 @@ ColumnLayout {
 
     LockAvatar {
         Layout.alignment: Qt.AlignHCenter
-        Layout.topMargin: Appearance.spacing.large * 2 * root.centerScale
-        Layout.bottomMargin: Appearance.spacing.large * root.centerScale
+        Layout.topMargin: Appearance.spacing.large * 2
+        Layout.bottomMargin: Appearance.spacing.large
         side: 300 * root.centerScale
     }
 
@@ -41,7 +40,7 @@ ColumnLayout {
 
         Layout.alignment: Qt.AlignHCenter
         Layout.preferredWidth: root.width * 0.85
-        centerScale: Math.max(0.8, root.centerScale)
+        centerScale: root.centerScale
         blocked: message.waiting
     }
 

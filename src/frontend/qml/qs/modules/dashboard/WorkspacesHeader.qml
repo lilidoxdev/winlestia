@@ -23,8 +23,8 @@ RowLayout {
         order: 0
     }
     Item {
-        implicitWidth: 52
-        implicitHeight: 52
+        implicitWidth: Appearance.px(52)
+        implicitHeight: Appearance.px(52)
         WorkspacesBlob {
             anchors.fill: parent
             lobes: 9

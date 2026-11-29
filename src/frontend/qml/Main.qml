@@ -17,11 +17,18 @@ Window {
     title: "Panneaux · Caelestia"
     color: "transparent"
     flags: (Bridge.preview ? Qt.Window : Qt.Tool) | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint
+        // Passe de rendu à blanc : fenêtre ni activable ni cible de la souris tant qu'elle est garée hors écran.
+        | (warmParked ? (Qt.WindowDoesNotAcceptFocus | Qt.WindowTransparentForInput) : 0)
     property bool peek: Bridge.preview
+    readonly property bool winjetsEditing: !!Bridge.winjets && Bridge.winjets.editMode === true  // édition des Winjets : le panneau ne s'ouvre pas
+    property bool edgePeek: false  // peek né d'un maintien sur le bord haut (événement shell), seul autorisé en plein écran
     property string pageMode: "dashboard"
     property bool extraOpen: false
     // Panneau réellement ouvert (tableau de bord ou onglet), distinct de l'aperçu au survol qui montre aussi la fenêtre.
     readonly property bool panelOpen: pageMode === "dashboard" ? vis.dashboard : extraOpen
+    // Retient le panneau ouvert malgré la sortie du pointeur (lue par le sondeur de pointeur) : dialogue, réglages, saisie de texte.
+    readonly property bool holdOpen: sessionDialog.open || pageMode === "settings" || !!(browser.item && (browser.item.dialogOpen || browser.item.menuOpen)) ||
+        (!!activeFocusItem && activeFocusItem.cursorPosition !== undefined && String(activeFocusItem.text ?? "").length > 0)
     // Page affichée dans le Centre de contrôle : "main", "wifi", "bluetooth" ou "sound".
     property string controlsPage: "main"
     property bool wifiSampling: extraOpen && pageMode === "controls" && controlsPage === "wifi"
@@ -41,16 +48,21 @@ Window {
         const paletteBody = paletteOpenTarget > 0 && pageMode === "palette";
         return (paletteBody ? paletteOpenTarget : extraBody.implicitHeight) + 36;
     }
-    property real contentWidth: pageMode === "workspace" ? Math.min(1220, Bridge.screenWidth - 80) :
+    // Échelle proportionnelle à l'écran (1.0 sur l'écran de référence) ; les marges de silhouette (40/20 px, voir panel_path) restent fixes.
+    readonly property real ui: Bridge.uiScale ?? 1
+    function px(value) {
+        return Math.round(value * ui);
+    }
+    property real contentWidth: pageMode === "workspace" ? Math.min(px(1220), Bridge.screenWidth - 80) :
         pageMode === "palette" ?
-            (palette.item && palette.item.wide ? Math.min(1320, Bridge.screenWidth - 80) : 660) :
-        pageMode === "settings" ? Math.min(900, Bridge.screenWidth - 80) :
-        pageMode === "clipboard" ? 730 :
-        pageMode === "tools" ? 760 :
-        pageMode === "audio" || pageMode === "microphone" ? 650 :
-        pageMode === "mixer" ? 490 :
-        pageMode === "capture" ? 620 :
-        450
+            (palette.item && palette.item.wide ? Math.min(px(1320), Bridge.screenWidth - 80) : px(660)) :
+        pageMode === "settings" ? Math.min(px(900), Bridge.screenWidth - 80) :
+        pageMode === "clipboard" ? px(730) :
+        pageMode === "tools" ? px(760) :
+        pageMode === "audio" || pageMode === "microphone" ? px(650) :
+        pageMode === "mixer" ? px(490) :
+        pageMode === "capture" ? px(620) :
+        px(450)
 
     // Réserve du rail social. Le rail est sa propre fenêtre collée au bord droit du même écran (Bridge.screenX/Width).
     // Seul le recouvrement réel entre le tableau de bord centré et le rail est réservé : rien ne bouge tant qu'ils ne se touchent pas ;
@@ -62,10 +74,10 @@ Window {
     readonly property real dashboardShift: Math.min(dashboardOverlap, Math.max(0, (Bridge.screenWidth - panelWidth) / 2 - 8))
     // L'ouverture du rail anime la réserve : panelWidth doit alors suivre le contenu mis à l'échelle image par image.
     readonly property bool railMoving: socialRail.reservedWidth > 0 && socialRail.reveal < 1
-    property real panelWidth: Math.ceil((pageMode === "dashboard" ? Math.max(600, drawer.implicitWidth || 854) : contentWidth) + 40)
+    property real panelWidth: Math.ceil((pageMode === "dashboard" ? Math.max(px(600), drawer.implicitWidth || px(854)) : contentWidth) + 40)
     property real panelHeight: Bridge.fileDragNearTop ? 0 :
         Math.ceil(Math.max(1, pageMode === "dashboard" ?
-            (vis.dashboard ? drawer.implicitHeight : peek ? 82 : 0) : extraHeight))
+            (vis.dashboard ? drawer.implicitHeight : peek ? px(82) : 0) : extraHeight))
     // Vrai tant qu'une des deux animations (largeur, hauteur) tourne ; le passage à faux est regroupé (relance du Behavior).
     property bool widthAnimRunning: false
     property bool heightAnimRunning: false
@@ -108,8 +120,8 @@ Window {
         repeat: false
         onTriggered: window.setAnimating(false)
     }
-    width: dashboardShift > 0 ? Math.ceil(panelWidth) + 16 : Math.max(Math.min(1600, Bridge.screenWidth - 16), Math.ceil(panelWidth))
-    height: Math.max(Math.min(900, Bridge.screenHeight - Config.border.thickness), Math.ceil(panelHeight))
+    width: dashboardShift > 0 ? Math.ceil(panelWidth) + 16 : Math.max(Math.min(px(1600), Bridge.screenWidth - 16), Math.ceil(panelWidth))
+    height: Math.max(Math.min(px(900), Bridge.screenHeight - Config.border.thickness), Math.ceil(panelHeight))
     Behavior on panelWidth {
         enabled: !Appearance.reducedEffects && !window.railMoving
         Anim {
@@ -183,10 +195,148 @@ Window {
     onPanelHeightChanged: Bridge.updateSurfaces()
     property int dashboardTab: drawer.dashState.currentTab
     // Centré sur l'écran, décalé vers la gauche du recouvrement réel avec le rail social.
-    x: Bridge.screenX + (Bridge.screenWidth - width) / 2 - dashboardShift
+    x: warmParked ? warmParkX : Bridge.screenX + (Bridge.screenWidth - width) / 2 - dashboardShift
     y: Bridge.screenY + Math.max(0, Config.border.thickness)
-    // En plein écran, seul l'aperçu au survol reste masqué : une ouverture voulue (raccourci, clic) s'affiche par-dessus le jeu.
-    visible: panelHeight > 1 && (!Bridge.screenFullscreen || pageMode !== "dashboard" || vis.dashboard)
+    // En plein écran, l'aperçu ne s'affiche qu'après un temps d'arrêt sur le bord haut (bridge_pointer) ; une ouverture voulue s'affiche par-dessus le jeu.
+    visible: (panelHeight > 1 && (!Bridge.screenFullscreen || pageMode !== "dashboard" || vis.dashboard || window.edgePeek)) || warmExpose
+    // Passe de rendu à blanc, unique (WINLESTIA_NO_WARMRENDER=1 la coupe) : la fenêtre est exposée une fois, garée hors écran, non
+    // activable et transparente aux entrées ; chaque surface lourde y rend une vraie image (attente de frameSwapped, jamais de
+    // sondage) pour que swapchain, pipelines, atlas de glyphes et textures existent avant la première ouverture visible.
+    // Toute ouverture réelle (ou plein écran) l'interrompt aussitôt et rend la fenêtre à ses valeurs normales.
+    readonly property bool warmRenderEnabled: Bridge.warmRenderEnabled === true && !Bridge.preview
+    property bool warmRunning: false
+    property bool warmParked: false
+    property bool warmDone: false
+    property int warmStep: 0
+    property int warmSavedTab: 0
+    property int warmWrote: -1  // dernier onglet écrit par la passe : seule une valeur encore égale est restaurée (sinon l'utilisateur l'a changée)
+    property int warmAttempts: 0
+    property int warmParkX: 0
+    property real warmParkDpr: 1
+    property string warmParkScreen: ""
+    readonly property bool warmExpose: warmRunning && warmParked
+    // panelAnimating ignoré pendant la passe (elle peut elle-même animer la largeur) ; les vraies ouvertures sont couvertes par les autres signaux.
+    readonly property bool warmBusy: (!warmRunning && Bridge.panelAnimating === true) || Bridge.screenFullscreen === true || peek || extraOpen ||
+        vis.dashboard || pageMode !== "dashboard" || panelHeight > 1 || sessionDialog.open
+    readonly property bool warmChainDone: warmStepTimer.begun && warmStepTimer.next >= warmStepTimer.loaders.length
+    function warmBegin() {
+        if (!warmRenderEnabled || warmDone || warmRunning || warmBusy || visible || !warmChainDone)
+            return;
+        warmAttempts++;
+        warmSavedTab = drawer.dashState.currentTab;
+        warmWrote = -1;
+        warmStep = 0;
+        // Hors de l'union de tous les écrans (à gauche), taille inchangée.
+        const screens = Qt.application.screens;
+        let minX = 0;
+        for (let i = 0; i < screens.length; i++)
+            minX = Math.min(minX, screens[i].virtualX);
+        warmParkX = minX - width - 200;
+        warmParkDpr = window.screen ? window.screen.devicePixelRatio : 1;
+        warmParkScreen = window.screen ? window.screen.name : "";
+        warmLog("begin");
+        drawer.warm = true;
+        warmRunning = true;
+        warmParked = true;
+        warmGuard.restart();
+    }
+    function warmLog(label) {
+        if (profiling)
+            pmark("warm-" + label + " x=" + x + " y=" + y + " w=" + width + " h=" + height + " dpr=" + (window.screen ? window.screen.devicePixelRatio : 0) +
+                " screen=" + (window.screen ? window.screen.name : ""));
+    }
+    // Écran ou échelle changés depuis le début de la passe : le garage a déclenché un changement de DPI, on abandonne pour de bon.
+    function warmDpiChanged() {
+        return window.screen && (window.screen.name !== warmParkScreen || window.screen.devicePixelRatio !== warmParkDpr);
+    }
+    function warmFinish(completed) {
+        if (!warmRunning)
+            return;
+        warmGuard.stop();
+        const loaders = [tools, audio, fullMixer, capturePane, preferences, clipboard];
+        for (let i = 0; i < loaders.length; i++)
+            loaders[i].warmShow = false;
+        drawer.warm = false;
+        // Abandon par ouverture voulue (vis.dashboard) : l'onglet demandé prime ; sinon on ne restaure que si la passe en est l'auteur.
+        if (warmWrote >= 0 && drawer.dashState.currentTab === warmWrote && (completed || !vis.dashboard))
+            drawer.dashState.currentTab = warmSavedTab;
+        warmWrote = -1;
+        // D'abord masquer (exposition retirée), puis seulement rendre position et drapeaux : pas d'éclair à l'écran.
+        warmRunning = false;
+        warmParked = false;
+        if (completed || warmAttempts >= 2)
+            warmDone = true;
+        warmLog("end");
+    }
+    // Une étape par image rendue : onglets 0..3 du tableau de bord, puis un volet à la fois (toujours à pleine opacité côté item).
+    function warmAdvance() {
+        if (!warmRunning)
+            return;
+        const loaders = [tools, audio, fullMixer, capturePane, preferences, clipboard];
+        if (warmDpiChanged()) {
+            warmFinish(false);
+            warmDone = true;
+            return;
+        }
+        const s = warmStep++;
+        if (s < 4) {
+            warmWrote = s;
+            drawer.dashState.currentTab = s;
+        } else {
+            if (s === 4) {
+                warmWrote = warmSavedTab;
+                drawer.dashState.currentTab = warmSavedTab;
+            }
+            const prev = s - 5;
+            const cur = s - 4;
+            if (prev >= 0)
+                loaders[prev].warmShow = false;
+            if (cur >= loaders.length) {
+                warmFinish(true);
+                return;
+            }
+            loaders[cur].warmShow = true;
+        }
+        warmGuard.restart();
+    }
+    onWarmRunningChanged: Bridge.setWarmRunning(warmRunning)
+    onScreenChanged: {
+        warmLog("screen-changed");
+        if (warmRunning && warmDpiChanged()) {
+            warmFinish(false);
+            warmDone = true;
+        }
+    }
+    onWarmBusyChanged: {
+        if (warmBusy) {
+            warmStartTimer.stop();
+            if (warmRunning)
+                warmFinish(false);
+        } else if (warmChainDone && !warmDone) {
+            warmStartTimer.restart();
+        }
+    }
+    Connections {
+        target: window
+        enabled: window.warmRunning
+        function onFrameSwapped() {
+            window.warmAdvance();
+        }
+    }
+    // Filet à un coup, armé seulement pendant la passe : si aucune image n'arrive (fenêtre occultée), l'étape avance quand même.
+    Timer {
+        id: warmGuard
+        interval: 400
+        repeat: false
+        onTriggered: window.warmAdvance()
+    }
+    // Laisse finir les chargements asynchrones du préchargement avant la passe ; un seul coup, relancé par un événement.
+    Timer {
+        id: warmStartTimer
+        interval: 600
+        repeat: false
+        onTriggered: window.warmBegin()
+    }
     property int servicePage: pageMode === "dashboard" ? drawer.dashState.currentTab :
         pageMode === "controls" ? 4 :
         pageMode === "clipboard" ? 6 :
@@ -196,11 +346,11 @@ Window {
     }
     // Centre de la palette une fois ouverte, en pixels logiques depuis le coin haut-gauche de l'écran du shell : la fenêtre est centrée
     // sur l'écran (largeur stable, ou celle de la palette si elle est plus large), le panneau en occupe le haut sur extraHeight.
-    readonly property int paletteWidth: 660
+    readonly property int paletteWidth: px(660)
     readonly property real paletteMargin: 80
     readonly property real paletteBodyPadding: 36
     // Hauteur estimée de la palette tant que son chargement asynchrone n'a pas fourni l'élément (titre + liste + pied).
-    readonly property real paletteHeightEstimate: 520
+    readonly property real paletteHeightEstimate: px(520)
     function lockWindowsExist() {
         if (Bridge.lock.locked ?? false)
             return true;
@@ -218,10 +368,10 @@ Window {
             return;
         }
         const wide = palette.item && palette.item.wide;
-        const panelW = Math.ceil((wide ? Math.min(1320, Bridge.screenWidth - paletteMargin) : paletteWidth) + 40);
+        const panelW = Math.ceil((wide ? Math.min(px(1320), Bridge.screenWidth - paletteMargin) : paletteWidth) + 40);
         const paletteH = palette.item ? palette.item.implicitHeight : paletteHeightEstimate;
         const panelH = Math.ceil(paletteH + paletteBodyPadding);
-        const winW = Math.max(Math.min(1600, Bridge.screenWidth - 16), panelW);
+        const winW = Math.max(Math.min(px(1600), Bridge.screenWidth - 16), panelW);
         const cx = (Bridge.screenWidth - winW) / 2 + winW / 2;
         const cy = Math.max(0, Config.border.thickness) + panelH / 2;
         shockwave.fire(window.screen, cx, cy);
@@ -252,6 +402,7 @@ Window {
         if (mode === "close") {
             vis.dashboard = false;
             peek = false;
+            edgePeek = false;
             extraOpen = false;
             controlsPage = "main";
             subscribe();
@@ -280,6 +431,7 @@ Window {
             controlsPage = "main";
             vis.dashboard = false;
             peek = false;
+            edgePeek = false;
             // Onde de choc : capture AVANT que le panneau n'apparaisse (jamais pendant la fermeture), puis la palette s'ouvre.
             if (mode.split(":")[0] === "palette" && !(extraOpen && pageMode === "palette") && !visible)
                 fireShockwave();
@@ -402,10 +554,10 @@ Window {
     Dashboard.Wrapper {
         id: drawer
         maxWidth: window.railBound ? Math.max(drawer.minWidth, railLeft - 16 - 40) : 0
-        y: Math.min(0, window.panelHeight - implicitHeight)
+        y: window.warmExpose ? 0 : Math.min(0, window.panelHeight - implicitHeight)
         anchors.horizontalCenter: parent.horizontalCenter
         visibilities: vis
-        visible: window.pageMode === "dashboard" && (vis.dashboard || (!window.peek && window.panelHeight > 1))
+        visible: window.pageMode === "dashboard" && (vis.dashboard || (!window.peek && window.panelHeight > 1) || window.warmExpose)
     }
     Dashboard.Tabs {
         anchors.top: parent.top
@@ -413,6 +565,7 @@ Window {
         anchors.horizontalCenter: parent.horizontalCenter
         width: window.panelWidth - 70
         nonAnimWidth: width
+        strip: true
         state: drawer.dashState
         visible: window.pageMode === "dashboard" && window.peek && !vis.dashboard
     }
@@ -422,7 +575,7 @@ Window {
         anchors.topMargin: 18
         anchors.horizontalCenter: parent.horizontalCenter
         width: window.panelWidth - 80
-        implicitHeight: Math.max(sessionDialog.open ? 260 : 0,
+        implicitHeight: Math.max(sessionDialog.open ? px(260) : 0, window.warmExpose ? px(400) : 0,
             window.pageMode === "workspace" ? browser.implicitHeight :
             window.pageMode === "palette" ? palette.implicitHeight :
             window.pageMode === "settings" ? preferences.implicitHeight :
@@ -432,18 +585,18 @@ Window {
             window.pageMode === "mixer" ? fullMixer.implicitHeight :
             window.pageMode === "capture" ? capturePane.implicitHeight :
             controls.implicitHeight)
-        visible: window.pageMode !== "dashboard"
+        visible: window.pageMode !== "dashboard" || window.warmExpose
         clip: true
-        opacity: window.extraOpen ? 1 : 0
+        opacity: window.extraOpen || window.warmExpose ? 1 : 0
         Behavior on opacity {
-            enabled: !Appearance.reducedEffects
+            enabled: !Appearance.reducedEffects && !window.warmRunning
             Anim {
                 duration: Appearance.anim.durations.small
             }
         }
         WindowsControls {
             id: controls
-            width: 410
+            width: window.px(410)
             visible: window.pageMode === "controls"
             page: window.controlsPage
             onRequestPage: name => window.controlsPage = name
@@ -457,16 +610,55 @@ Window {
                 browser.warm = true;
                 palette.warm = true;
                 shockwave.warm();
+                warmStepTimer.begun = true;
+                warmStepTimer.start();
+            }
+        }
+        // Préchargement échelonné et unique (un panneau par passage, jamais répété) des panneaux lourds restants ; différé pendant
+        // une animation de panneau ou un plein écran, et arrêté une fois la liste épuisée.
+        Timer {
+            id: warmStepTimer
+            property int next: 0
+            readonly property var loaders: [tools, audio, capturePane, preferences, clipboard, fullMixer]
+            interval: 120
+            repeat: false
+            readonly property bool blocked: Bridge.panelAnimating === true || Bridge.screenFullscreen === true
+            property bool begun: false
+            function resume() {
+                if (begun && !blocked && next < loaders.length)
+                    restart();
+            }
+            onTriggered: {
+                // Bloqué : on s'arrête (aucune boucle d'attente) ; la reprise vient des signaux de Connections ci-dessous.
+                if (blocked)
+                    return;
+                loaders[next].warm = true;
+                next++;
+                if (next < loaders.length)
+                    start();
+                else
+                    warmStartTimer.restart();
+            }
+        }
+        Connections {
+            target: Bridge
+            function onScreenFullscreenChanged() {
+                warmStepTimer.resume();
+            }
+            function onPanelAnimatingChanged() {
+                warmStepTimer.resume();
             }
         }
         PaneLoader {
             id: tools
             want: window.pageMode === "tools"
+            asynchronous: !want
             sourceComponent: ToolsPane {}
         }
         PaneLoader {
             id: audio
             want: window.pageMode === "audio" || window.pageMode === "microphone"
+            asynchronous: !want
             sourceComponent: AudioPane {
                 microphone: window.pageMode === "microphone"
             }
@@ -474,6 +666,7 @@ Window {
         PaneLoader {
             id: fullMixer
             want: window.pageMode === "mixer"
+            asynchronous: !want
             sourceComponent: MixerPane {
                 standalone: true
                 onDismiss: Bridge.closePanel()
@@ -482,6 +675,7 @@ Window {
         PaneLoader {
             id: capturePane
             want: window.pageMode === "capture"
+            asynchronous: !want
             sourceComponent: CapturePane {}
         }
         PaneLoader {
@@ -509,6 +703,7 @@ Window {
         PaneLoader {
             id: preferences
             want: window.pageMode === "settings"
+            asynchronous: !want
             property string pendingSection: ""
             sourceComponent: ShellPreferences {}
             onLoaded: if (pendingSection !== "") {
@@ -519,11 +714,12 @@ Window {
         PaneLoader {
             id: clipboard
             want: window.pageMode === "clipboard"
+            asynchronous: !want
             sourceComponent: ClipboardPane {}
         }
         ConfirmDialog {
             id: sessionDialog
-            cardWidth: 340
+            cardWidth: window.px(340)
             destructive: true
             property string choice: ""
             function label(id) {
@@ -560,8 +756,9 @@ Window {
         property bool want: false
         property bool once: false
         property bool warm: false
+        property bool warmShow: false  // passe de rendu à blanc : visible sans être voulu
         width: parent.width
-        visible: want && item !== null
+        visible: (want || warmShow) && item !== null
         active: want || once || warm
         onWantChanged: if (want)
             once = true
@@ -577,9 +774,13 @@ Window {
     Connections {
         target: Bridge
         function onNavigationRequested(mode) {
+            if (mode !== "close" && window.winjetsEditing)
+                return;
             window.openMode(mode);
         }
         function onTabRequested(index) {
+            if (window.winjetsEditing)
+                return;
             window.pageMode = "dashboard";
             window.extraOpen = false;
             drawer.dashState.currentTab = index;
@@ -589,9 +790,10 @@ Window {
             Bridge.activate();
         }
         function onShellEvent(event) {
-            if (event === "peek" && !vis.dashboard && !window.extraOpen) {
+            if (event === "peek" && !vis.dashboard && !window.extraOpen && !window.winjetsEditing) {
                 window.pageMode = "dashboard";
                 window.peek = true;
+                window.edgePeek = true;
             }
         }
         function onNoticeChanged() {
@@ -606,7 +808,7 @@ Window {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: window.height - window.panelHeight + 14
         anchors.horizontalCenter: parent.horizontalCenter
-        width: Math.min(window.panelWidth - 80, 640)
+        width: Math.min(window.panelWidth - 80, window.px(640))
         height: noticeLabel.implicitHeight + 22
         radius: Appearance.rounding.normal
         color: Colours.palette.m3surfaceContainerHighest
