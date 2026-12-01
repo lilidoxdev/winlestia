@@ -65,6 +65,8 @@ public sealed class Preferences
     }
     public int TopActivationMargin { get; set; } = 2;
     public double DockWidth { get; set; } = 0;
+    // Physical screen edge used by the shell dock: left, top, right, or bottom.
+    public string DockEdge { get; set; } = "left";
     public int ShellRevision
     {
         get; set;
@@ -191,6 +193,7 @@ public sealed class Preferences
         FrameThickness = Math.Clamp(FrameThickness, 4, 40);
         BookmarksIconSize = Math.Clamp(BookmarksIconSize, 32, 72);
         DockScale = Math.Clamp(DockScale, 75, 150);
+        DockEdge = DockEdge is "left" or "top" or "right" or "bottom" ? DockEdge : "left";
         PillEdge = PillEdge is "top" or "right" or "bottom" or "left" ? PillEdge : "right";
         PillPos = double.IsFinite(PillPos) ? Math.Clamp(PillPos, 0, 1) : 1;
         GlassOpacity = double.IsFinite(GlassOpacity) ? Math.Clamp(GlassOpacity, .02, .95) : .95;
