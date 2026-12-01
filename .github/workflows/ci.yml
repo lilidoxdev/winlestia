@@ -102,13 +102,215 @@ jobs:
       - name: Verify C# formatting
         shell: pwsh
         env:
-          GITHUB_EVENT_BEFORE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
         run: |
           # Existing legacy files are not fully formatted; enforce the policy on changed C# files.
-          $base = $env:GITHUB_EVENT_BEFORE
-          if (-not $base -or $base -match '^0+$') {
-            Write-Host 'No push comparison base; skipping changed-file formatting check.'
+          $base = $env:PR_BASE
+          if (-not $base) { $base = $env:PUSH_BEFORE }
+          if (-not $base -or $base -match '^0+
+          $changed = @(git diff --name-only $base $env:GITHUB_SHA -- '*.cs')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not $changed) {
+            Write-Host 'No C# files changed; formatting check skipped.'
             exit 0
+          }
+          dotnet format whitespace src/backend/Panneaux.Glass.csproj --include $changed --verify-no-changes --no-restore
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: .NET unit tests and coverage
+        shell: pwsh
+        run: |
+          dotnet restore tests/Winlestia.Tests --locked-mode
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet test tests/Winlestia.Tests -c Release --no-restore --filter "Category!=Desktop" `
+            --collect:"XPlat Code Coverage" --settings tests/coverage.runsettings --results-directory TestResults
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Coverage summary
+        if: always()
+        shell: pwsh
+        run: |
+          $file = Get-ChildItem TestResults -Recurse -Filter coverage.cobertura.xml -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+          if (-not $file) {
+            Add-Content $env:GITHUB_STEP_SUMMARY "### Coverage`nCoverage report was not generated because restore or tests failed."
+            Write-Warning 'Coverage report missing; the preceding build/test step determines job status.'
+            exit 0
+          }
+          $root = ([xml](Get-Content $file.FullName -Raw)).coverage
+          $pct = [math]::Round([double]$root.'line-rate' * 100, 2)
+          $line = "Line coverage: $pct% ($($root.'lines-covered')/$($root.'lines-valid')); minimum 17%."
+          Add-Content $env:GITHUB_STEP_SUMMARY "### Coverage`n$line"
+          if ($pct -lt 17) { throw "Coverage below minimum ($pct < 17)." }
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: dotnet-coverage
+          path: TestResults/**/coverage.cobertura.xml
+          if-no-files-found: warn
+
+  python-tests:
+    name: Python tests and compile checks
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14.10'
+          cache: pip
+          cache-dependency-path: src/frontend/requirements.txt
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install Python build and runtime dependencies
+        shell: pwsh
+        env:
+          TEMP: 'C:\t'
+          TMP: 'C:\t'
+        run: |
+          New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
+          $env:CMAKE_BUILD_PARALLEL_LEVEL = '2'
+          $env:CL = '/MP2'
+          $env:MSBUILDDISABLENODEREUSE = '1'
+          python -m pip install --upgrade pip
+          python -m pip install --no-deps --require-hashes -r src/frontend/requirements-build.lock.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install --no-build-isolation --no-deps --no-cache-dir --require-hashes -r src/frontend/requirements.lock.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install pytest jsonschema
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # All runtime packages are hash-locked. pip check validates the installed graph;
+          # test-only tools are installed without pulling unpinned runtime dependencies.
+          python -m pip check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Python unit tests
+        shell: pwsh
+        run: |
+          pytest -q
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Python bytecode compilation
+        shell: pwsh
+        run: |
+          python -m compileall -q src/frontend src/terminal tools tests conftest.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  powershell-static:
+    name: PowerShell syntax checks
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Parse installer and test scripts
+        shell: pwsh
+        run: |
+          $bad = 0
+          foreach ($folder in @('installer', 'tests/FilesHarness', 'tools')) {
+            if (-not (Test-Path $folder)) { continue }
+            foreach ($file in Get-ChildItem $folder -Recurse -Filter *.ps1 -File) {
+              $tokens = $null
+              $errors = $null
+              [void][System.Management.Automation.Language.Parser]::ParseFile(
+                $file.FullName,
+                [ref]$tokens,
+                [ref]$errors
+              )
+              foreach ($parseError in $errors) {
+                Write-Host "$($file.FullName): $($parseError.Message)"
+                $bad++
+              }
+            }
+          }
+          if ($bad -gt 0) { exit 1 }
+
+  installer-smoke:
+    name: Installer smoke test
+    needs:
+      - dotnet-build-test
+      - python-tests
+      - powershell-static
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.404
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14.10'
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Native helpers
+        shell: pwsh
+        run: ./tools/build-native.ps1
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --no-progress -y
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          if (-not (Test-Path $iscc)) { throw 'ISCC.exe not found after installation.' }
+
+      - name: Build installer
+        shell: pwsh
+        run: ./installer/build.ps1 -CI
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: winlestia-setup-smoke
+          path: build/out/Winlestia-Setup-*.exe
+          if-no-files-found: error
+
+  quality-gate:
+    name: Quality gate
+    if: always()
+    needs:
+      - lint
+      - dotnet-build-test
+      - python-tests
+      - powershell-static
+      - installer-smoke
+    runs-on: windows-latest
+    steps:
+      - name: Require every CI job to pass
+        shell: pwsh
+        env:
+          LINT: ${{ needs.lint.result }}
+          DOTNET: ${{ needs.dotnet-build-test.result }}
+          PYTHON: ${{ needs.python-tests.result }}
+          POWERSHELL: ${{ needs.powershell-static.result }}
+          INSTALLER: ${{ needs.installer-smoke.result }}
+        run: |
+          $results = @{
+            lint = $env:LINT
+            dotnet = $env:DOTNET
+            python = $env:PYTHON
+            powershell = $env:POWERSHELL
+            installer = $env:INSTALLER
+          }
+          $results.GetEnumerator() | ForEach-Object {
+            Write-Host "$($_.Key): $($_.Value)"
+          }
+          $failed = $results.GetEnumerator() | Where-Object { $_.Value -ne 'success' }
+          if ($failed) { throw 'One or more required CI jobs did not pass.' }
+) {
+            git fetch --no-tags origin main
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $base = 'origin/main'
           }
           $changed = @(git diff --name-only $base $env:GITHUB_SHA -- '*.cs')
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
