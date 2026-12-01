@@ -35,9 +35,47 @@ internal sealed class ShellTaskbar : IDisposable
         owner = coordinator;
         callback = (_, kind, h, obj, child, _, _) =>
         {
-            if (!enabled || obj != 0 || child != 0 || kind != 3 && Native.Owns(h))
+            if (!enabled || obj != 0 || child != 0)
                 return;
-            dispatcher.BeginInvoke(DispatcherPriority.Background, (Action)(() => { if (!disposed) { refresh.Stop(); refresh.Start(); } }));
+            bool explorerTaskbarShown = TaskbarLeasePolicy.ShouldRehideExplorerTaskbar(
+                kind,
+                obj,
+                child,
+                TaskbarNative.ClassName(h),
+                Native.Owns(h)
+            );
+            if (explorerTaskbarShown)
+            {
+                // Explorer may recreate or show its taskbar after a restart or shell refresh.
+                // Reapply the auto-hide appbar state as well as hiding the HWND; EnsureHidden()
+                // alone only hides the current window and does not restore the appbar policy.
+                dispatcher.BeginInvoke(DispatcherPriority.Background, (Action)(() =>
+                {
+                    if (disposed || !enabled)
+                        return;
+                    try
+                    {
+                        TaskbarNative.HideExplorer();
+                    }
+                    catch (Exception ex)
+                    {
+                        Store.Log("Réapplication de la barre Windows : " + ex.Message);
+                    }
+                    refresh.Stop();
+                    refresh.Start();
+                }));
+                return;
+            }
+            if (kind != 3 && Native.Owns(h))
+                return;
+            dispatcher.BeginInvoke(DispatcherPriority.Background, (Action)(() =>
+            {
+                if (!disposed)
+                {
+                    refresh.Stop();
+                    refresh.Start();
+                }
+            }));
         };
         refresh.Tick += (_, _) => { refresh.Stop(); Update(); };
     }

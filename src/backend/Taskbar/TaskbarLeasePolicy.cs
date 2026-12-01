@@ -22,6 +22,21 @@ internal static class TaskbarLeasePolicy
         RestoreAfterError
     }
 
+    // Explorer can show its tray again after TaskbarCreated, a shell restart, or a work-area refresh.
+    // Only EVENT_OBJECT_SHOW for a real Explorer taskbar is actionable; never hide our own dock/tray windows.
+    internal static bool ShouldRehideExplorerTaskbar(
+        uint eventId,
+        int objectId,
+        int childId,
+        string className,
+        bool ownedByShellProcess
+    ) =>
+        eventId == 0x8002
+        && objectId == 0
+        && childId == 0
+        && !ownedByShellProcess
+        && className is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd";
+
     internal static TaskbarNative.Lease? Parse(string json)
     {
         try
