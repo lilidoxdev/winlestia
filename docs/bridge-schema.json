@@ -932,6 +932,9 @@
     "dockDrawerOpen": {
       "enabled": "boolean"
     },
+    "dockEdge": {
+      "value": "string"
+    },
     "dockAutoHide": {
       "enabled": "boolean"
     },
