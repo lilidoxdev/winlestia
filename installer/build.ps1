@@ -1,6 +1,6 @@
 ﻿# Winlestia — fabrique du setup
 # PowerShell 7 / Windows 11. Reproduit exactement l'archive de release :
-#   backend .NET auto-suffisant  +  frontend QML  +  Python 3.12 embarqué  +  Qt 6.10
+#   backend .NET auto-suffisant  +  frontend QML  +  Python 3.14 embarqué  +  Qt 6.12
 # Sortie : build\out\Winlestia-Setup-<version>.exe
 #
 # Build neutre (obligatoire pour une release publique) : les chemins de construction finissent
@@ -23,8 +23,8 @@ $root    = Split-Path $PSScriptRoot -Parent
 $payload = Join-Path $root 'build\payload'
 $filesStage = Join-Path $root 'build\files-staging'
 $pythonVersion = '3.12.10'
-# SHA256 de python-3.12.10-embed-amd64.zip (MD5 fe8ef205f2e9c3ba44d0cf9954e1abd3 confirmé sur la page de release python.org)
-$pythonSha256 = '4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3'
+# SHA256 de python-3.14.10-embed-amd64.zip (MD5 fe8ef205f2e9c3ba44d0cf9954e1abd3 confirmé sur la page de release python.org)
+$pythonSha256 = '90905e64a840557d8c1bc4f5b74db3d7ee85e3ffb217611cac1c7813acea4159'
 # Version unique lue dans Directory.Build.props
 $version = ([xml](Get-Content (Join-Path $root 'Directory.Build.props') -Raw)).Project.PropertyGroup.Version
 if (-not $version) { throw 'Version introuvable dans Directory.Build.props.' }
@@ -62,15 +62,20 @@ New-Item -ItemType Directory -Force -Path $payload | Out-Null
 $nativeDir = Join-Path $root 'src\backend\native'
 $missingNative = @('RETABLIR_BARRE_WINDOWS.exe','SECOURS_BUREAU.exe','GlassBackdrop.dll','ProcessAudio.dll') |
     Where-Object { -not (Test-Path (Join-Path $nativeDir $_)) }
-if ($missingNative -and -not $CI) { & (Join-Path $root 'tools\build-native.ps1') }
+# MSVC is also required to compile material-color-utilities for the embedded Python 3.14 runtime.
+$msvcMissing = -not (Get-Command cl.exe -ErrorAction SilentlyContinue)
+if (($missingNative -or $msvcMissing) -and -not $CI) {
+    & (Join-Path $root 'tools\build-native.ps1')
+    if ($LASTEXITCODE -ne 0) { throw 'Native/MSVC initialization failed.' }
+}
 
-Write-Host '→ Backend .NET 8 (auto-suffisant)' -ForegroundColor Cyan
+Write-Host '→ Backend .NET 10 (auto-suffisant)' -ForegroundColor Cyan
 dotnet publish (Join-Path $root 'src\backend\Panneaux.Glass.csproj') `
     -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false `
     -o (Join-Path $payload 'Glass-v5') --nologo
 if ($LASTEXITCODE -ne 0) { throw 'Compilation du backend échouée.' }
 
-Write-Host '→ Winlestia Fichiers (.NET 8, auto-suffisant)' -ForegroundColor Cyan
+Write-Host '→ Winlestia Fichiers (.NET 10, auto-suffisant)' -ForegroundColor Cyan
 dotnet publish (Join-Path $root 'src\files\Winlestia.Files.csproj') `
     -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false `
     -o $filesStage --nologo
@@ -78,7 +83,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Compilation de Winlestia Fichiers échouée.' 
 Merge-Publish $filesStage (Join-Path $payload 'Glass-v5')
 Remove-Item -Recurse -Force $filesStage -ErrorAction SilentlyContinue
 
-Write-Host '→ Commande winlestia.exe (.NET 8, auto-suffisant)' -ForegroundColor Cyan
+Write-Host '→ Commande winlestia.exe (.NET 10, auto-suffisant)' -ForegroundColor Cyan
 dotnet publish (Join-Path $root 'src\cli\winlestia.csproj') `
     -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:PublishTrimmed=true `
     -p:EnableCompressionInSingleFile=true -p:DebugType=none `
@@ -150,13 +155,23 @@ Expand-Archive -Path $zip -DestinationPath $pyDir -Force
 # Le backend lance `.venv\Scripts\pythonw.exe` : la distribution embarquée vit donc dans Scripts.
 # `..\..` est indispensable : sans lui, un `._pth` retire le dossier du script de sys.path
 # et frontend.py ne trouve plus ses propres modules (`interaction`, `search`, …).
-@('python312.zip', '.', '..\..', 'Lib\site-packages', 'import site') -join "`r`n" |
-    Set-Content -Path (Join-Path $pyDir 'python312._pth') -Encoding ASCII
+@('python314.zip', '.', '..\..', 'Lib\site-packages', 'import site') -join "`r`n" |
+    Set-Content -Path (Join-Path $pyDir 'python314._pth') -Encoding ASCII
 
-Write-Host '→ Dépendances Python' -ForegroundColor Cyan
-python -m pip install --target (Join-Path $pyDir 'Lib\site-packages') `
-    --no-warn-script-location --disable-pip-version-check --only-binary=:all: --no-deps --require-hashes `
-    -r (Join-Path $root 'src\frontend\requirements.lock.txt')
+Write-Host '→ Build environment Python' -ForegroundColor Cyan
+$pythonBuildEnv = Join-Path $root 'build\python-build-venv'
+if (-not (Test-Path (Join-Path $pythonBuildEnv 'Scripts\python.exe'))) {
+    python -m venv $pythonBuildEnv
+    if ($LASTEXITCODE -ne 0) { throw 'Création de l’environnement de build Python échouée.' }
+}
+$buildPython = Join-Path $pythonBuildEnv 'Scripts\python.exe'
+& $buildPython -m pip install --disable-pip-version-check --no-deps --require-hashes -r (Join-Path $root 'src\frontend\requirements-build.lock.txt')
+if ($LASTEXITCODE -ne 0) { throw 'Installation des dépendances de build Python échouée.' }
+if (-not (Get-Command cmake.exe -ErrorAction SilentlyContinue)) {
+    throw 'CMake is required to build material-color-utilities. Install the C++ CMake tools component in Visual Studio Build Tools.'
+}
+Write-Host '→ Dépendances Python (hash-locked)' -ForegroundColor Cyan
+& $buildPython -m pip install --target (Join-Path $pyDir 'Lib\site-packages') --no-build-isolation --no-warn-script-location --disable-pip-version-check --no-deps --require-hashes -r (Join-Path $root 'src\frontend\requirements.lock.txt')
 if ($LASTEXITCODE -ne 0) { throw 'Installation des dépendances Python échouée.' }
 
 # Allègement : modules Qt que le frontend n’importe jamais
@@ -199,7 +214,7 @@ print('frontend ok')
 & (Join-Path $pyDir 'python.exe') $probe
 $probeCode = $LASTEXITCODE
 Remove-Item -LiteralPath $probe -Force -ErrorAction SilentlyContinue
-if ($probeCode -ne 0) { throw "Le frontend ne s'importe pas depuis le payload : vérifie python312._pth." }
+if ($probeCode -ne 0) { throw "Le frontend ne s'importe pas depuis le payload : vérifie python314._pth." }
 
 Write-Host 'Terminal Winlestia' -ForegroundColor Cyan
 $terminalDest = Join-Path $payload 'Winlestia-Terminal'
