@@ -172,7 +172,7 @@ if (-not (Test-Path (Join-Path $pythonBuildEnv 'Scripts\python.exe'))) {
 }
 $buildPython = Join-Path $pythonBuildEnv 'Scripts\python.exe'
 & $buildPython -m pip install --disable-pip-version-check --no-deps --require-hashes -r (Join-Path $root 'src\frontend\requirements-build.lock.txt')
-if ($LASTEXITCODE -ne 0) { throw 'Installation des dépendances de build Python échouée.' }
+if ($LASTEXITCODE -ne 0) { throw "Installation des dépendances de build Python échouée." }
 if (-not (Get-Command cmake.exe -ErrorAction SilentlyContinue)) {
     throw 'CMake is required to build material-color-utilities. Install the C++ CMake tools component in Visual Studio Build Tools.'
 }
