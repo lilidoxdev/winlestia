@@ -74,7 +74,7 @@ public sealed class Preferences
     public int SettingsSchema
     {
         get; set;
-    }   // 0 si absent du fichier (déclenche Store.MigrateSettings) ; les fichiers écrits par cette version portent 2
+    }   // 0 si absent ; schéma 3, migré par Store.MigrateSettings.
     public bool DockVisible { get; set; } = true;
     public bool BookmarksRailVisible { get; set; } = true;
     public int BookmarksIconSize { get; set; } = 48;

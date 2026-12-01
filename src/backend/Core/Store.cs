@@ -272,15 +272,28 @@ public static class Store
         }
         LoadCatalogue();
     }
-    // Schéma 2 (refonte des réglages) : le dock était affiché exactement quand ReplaceTaskbar était actif ; les deux sont
-    // désormais indépendants, l'ancien état est donc copié une fois. Toute autre clé reste intacte.
-    public const int SettingsSchemaCurrent = 2;
+    // Schéma 2 : le dock et le masquage de la barre Windows deviennent indépendants.
+    // Schéma 3 : les raccourcis système quittent la barre d'applications et rejoignent le tiroir.
+    public const int SettingsSchemaCurrent = 3;
     public static void MigrateSettings(Preferences p)
     {
-        if (p.SettingsSchema < SettingsSchemaCurrent)
+        if (p.SettingsSchema < 2)
         {
             p.DockVisible = p.ReplaceTaskbar;
-            p.SettingsSchema = SettingsSchemaCurrent;
+            p.SettingsSchema = 2;
+        }
+        if (p.SettingsSchema < 3)
+        {
+            string[] previousBar = { "start", "recycle", "files", "search", "volume", "network", "settings", "power" };
+            string[] previousDrawer = { "autoTile", "running", "wifi", "bluetooth", "micMute", "keepAwake" };
+            // Migrate only the untouched legacy default; preserve any user-customised ordering and visibility.
+            if (p.DockBar != null && p.DockDrawer != null
+                && p.DockBar.SequenceEqual(previousBar) && p.DockDrawer.SequenceEqual(previousDrawer))
+            {
+                p.DockBar = DockItems.DefaultBar.ToList();
+                p.DockDrawer = DockItems.DefaultDrawer.ToList();
+            }
+            p.SettingsSchema = 3;
         }
     }
     public static void LoadCatalogue()

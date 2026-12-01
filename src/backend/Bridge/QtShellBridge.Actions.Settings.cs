@@ -292,6 +292,13 @@ internal sealed partial class QtShellBridge
             case "dockScale":
                 Store.State.DockScale = (int)Math.Round(Math.Clamp(Number(c.Args, "value"), 75, 150));
                 break;
+            case "dockEdge":
+                {
+                    string edge = Text(c.Args, "value");
+                    if (edge is "left" or "top" or "right" or "bottom")
+                        Store.State.DockEdge = edge;
+                    break;
+                }
             case "socialRailVisible":
                 Store.State.SocialRailVisible = Flag(c.Args, "enabled");
                 break;

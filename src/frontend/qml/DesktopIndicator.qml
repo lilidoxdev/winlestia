@@ -13,20 +13,25 @@ Item {
     readonly property int count: info.count || 0
     readonly property int current: info.current || 0
     property bool menuOpen: false
+    property bool vertical: false
     property real wheelAcc: 0
     // Clic droit sur un point : Dock.qml ouvre le menu partagé du dock (kind « desktop ») ancré sur ce point. Absent avec un seul bureau.
     signal menuRequested(Item anchor, var data)
     visible: (Bridge.settings.desktopIndicator ?? true) && count > 0
-    implicitWidth: visible ? pills.width + 8 + addButton.implicitWidth + 4 : 0
-    implicitHeight: Appearance.px(32)
+    implicitWidth: visible ? (vertical ? addButton.implicitWidth : pills.width + 8 + addButton.implicitWidth + 4) : 0
+    implicitHeight: vertical ? (visible ? pills.height + 8 + addButton.implicitHeight + 4 : 0) : Appearance.px(32)
     Accessible.name: qsTr("Bureaux virtuels")
     // « + » = Win+Ctrl+D sur geste utilisateur (VirtualDesktops.CreateNew) ; Windows crée le bureau et y bascule.
     IconButton {
         id: addButton
         objectName: "dockDesktopAdd"
-        anchors.right: parent.right
+        anchors.right: root.vertical ? undefined : parent.right
+        anchors.bottom: root.vertical ? parent.bottom : undefined
+        anchors.top: undefined
+        anchors.horizontalCenter: root.vertical ? parent.horizontalCenter : undefined
         anchors.rightMargin: Appearance.px(2)
-        anchors.verticalCenter: parent.verticalCenter
+        anchors.bottomMargin: Appearance.px(2)
+        anchors.verticalCenter: root.vertical ? undefined : parent.verticalCenter
         icon: "add"
         type: IconButton.Text
         Accessible.name: qsTr("Nouveau bureau")
@@ -40,10 +45,14 @@ Item {
             text: qsTr("Nouveau bureau")
         }
     }
-    Row {
+    Grid {
         id: pills
-        anchors.verticalCenter: parent.verticalCenter
-        anchors.left: parent.left
+        columns: root.vertical ? 1 : 0
+        rows: root.vertical ? 0 : 1
+        anchors.verticalCenter: root.vertical ? undefined : parent.verticalCenter
+        anchors.left: root.vertical ? undefined : parent.left
+        anchors.horizontalCenter: root.vertical ? parent.horizontalCenter : undefined
+        anchors.top: root.vertical ? parent.top : undefined
         spacing: 0
         Repeater {
             model: root.count
@@ -51,14 +60,14 @@ Item {
                 id: cell
                 required property int index
                 readonly property bool active: index === root.current
-                width: pill.width + 8
-                height: root.implicitHeight
+                width: root.vertical ? Appearance.px(32) : pill.width + 8
+                height: root.vertical ? pill.height + 8 : root.implicitHeight
                 Rectangle {
                     id: pill
                     anchors.centerIn: parent
-                    height: Appearance.px(8)
+                    height: root.vertical ? (cell.active ? 18 : 8) : Appearance.px(8)
                     radius: Appearance.px(4)
-                    width: cell.active ? 18 : 8
+                    width: root.vertical ? Appearance.px(8) : (cell.active ? 18 : 8)
                     color: cell.active ? Colours.palette.m3primary : Colours.palette.m3outline
                     Behavior on width {
                         enabled: !Appearance.reducedEffects

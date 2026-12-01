@@ -11,7 +11,9 @@ import qs.services
 EdgeRail {
     id: rail
     side: "left"
-    allowed: Bridge.settings.bookmarksRailVisible ?? true
+    // The left dock owns the same edge activation zone; avoid opening two windows on one pointer gesture.
+    allowed: (Bridge.settings.bookmarksRailVisible ?? true) && (Bridge.settings.dockEdge ?? "left") !== "left"
+    onAllowedChanged: if (!allowed) shown = false
     title: "Panneaux · Favoris"
     objectName: "bookmarksRail"
     // Taille des pastilles réglable (Réglages > Favoris) ; 48 par défaut, les sous-dossiers gardent le rapport 38/48.

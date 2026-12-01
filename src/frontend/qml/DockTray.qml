@@ -12,6 +12,7 @@ Item {
     id: root
     objectName: "dockTray"
 
+    readonly property bool vertical: ["left", "right"].includes(Bridge.settings?.dockEdge ?? "left")
     readonly property int maxVisible: 6
     readonly property int cell: Appearance.px(38)
     readonly property int chevronWidth: Appearance.px(26)
@@ -27,8 +28,10 @@ Item {
             easing.bezierCurve: Appearance.anim.curves.emphasizedDecel
         }
     }
-    Layout.preferredWidth: w
-    implicitHeight: Appearance.px(40)
+    Layout.preferredWidth: vertical ? cell : w
+    Layout.preferredHeight: vertical ? w : Appearance.px(40)
+    implicitWidth: vertical ? cell : w
+    implicitHeight: vertical ? w : Appearance.px(40)
     visible: w > 0.5
     clip: true
 
@@ -72,11 +75,13 @@ Item {
 
     ListView {
         id: list
-        anchors.left: parent.left
-        anchors.verticalCenter: parent.verticalCenter
-        width: root.primary.length * root.cell
-        height: Appearance.px(36)
-        orientation: ListView.Horizontal
+        anchors.left: root.vertical ? undefined : parent.left
+        anchors.top: root.vertical ? parent.top : undefined
+        anchors.horizontalCenter: root.vertical ? parent.horizontalCenter : undefined
+        anchors.verticalCenter: root.vertical ? undefined : parent.verticalCenter
+        width: root.vertical ? Appearance.px(36) : root.primary.length * root.cell
+        height: root.vertical ? root.primary.length * root.cell : Appearance.px(36)
+        orientation: root.vertical ? ListView.Vertical : ListView.Horizontal
         spacing: root.cell - Appearance.px(36)
         interactive: false
         model: trayModel
@@ -115,7 +120,7 @@ Item {
         displaced: Transition {
             enabled: !Appearance.reducedEffects
             Anim {
-                property: "x"
+                property: root.vertical ? "y" : "x"
                 duration: Appearance.anim.durations.expressiveFastEffects
                 easing.bezierCurve: Appearance.anim.curves.standardDecel
             }
@@ -132,10 +137,13 @@ Item {
         id: chevron
         objectName: "dockTrayOverflow"
         visible: root.overflow.length > 0
-        anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
-        implicitWidth: root.chevronWidth
-        icon: "expand_less"
+        anchors.right: root.vertical ? undefined : parent.right
+        anchors.bottom: root.vertical ? parent.bottom : undefined
+        anchors.horizontalCenter: root.vertical ? parent.horizontalCenter : undefined
+        anchors.verticalCenter: root.vertical ? undefined : parent.verticalCenter
+        implicitWidth: root.vertical ? Appearance.px(36) : root.chevronWidth
+        implicitHeight: root.vertical ? root.chevronWidth : Appearance.px(36)
+        icon: root.vertical ? "expand_more" : "expand_less"
         type: IconButton.Text
         rotation: overflowPopup.visible ? 180 : 0
         Accessible.name: qsTr("Icônes masquées")
@@ -160,8 +168,8 @@ Item {
         id: overflowPopup
         parent: chevron
         popupType: C.Popup.Window
-        x: chevron.width - width
-        y: -height - Appearance.spacing.small
+        x: root.vertical ? chevron.width + Appearance.spacing.small : chevron.width - width
+        y: root.vertical ? chevron.height - height : -height - Appearance.spacing.small
         padding: Appearance.padding.small
         closePolicy: C.Popup.CloseOnEscape | C.Popup.CloseOnPressOutside
         enter: Transition {

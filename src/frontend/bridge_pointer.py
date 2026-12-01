@@ -384,7 +384,8 @@ class PointerMixin:
             self.edge_rail(self.social_win, 'right', point, geometry, full, now)
         else:
             self.away_social = 0
-        if self.bookmarks_win and self.bookmarksRailVisible:
+        dock_edge = self._state.get('settings', {}).get('dockEdge', 'left')
+        if self.bookmarks_win and self.bookmarksRailVisible and dock_edge != 'left':
             self.edge_rail(self.bookmarks_win, 'left', point, geometry, full, now)
         else:
             self.away_bookmarks = 0
@@ -407,9 +408,15 @@ class PointerMixin:
             menu_open = bool(self.dock.property('menuOpen'))
             if menu_open:
                 dock_inside = True
-            bottom = point.y() >= geometry.bottom() - 7
+            dock_edge = self._state.get('settings', {}).get('dockEdge', 'left')
+            at_dock_edge = {
+                'left': point.x() <= geometry.left() + 7,
+                'right': point.x() >= geometry.right() - 7,
+                'top': point.y() <= geometry.top() + 7,
+                'bottom': point.y() >= geometry.bottom() - 7,
+            }.get(dock_edge, point.x() <= geometry.left() + 7)
             decision = self.edge_policy.update(
-                now, bottom, dock_inside, dock_full, now < self.force_dock or 'dock' in self.tutorial_hold
+                now, at_dock_edge, dock_inside, dock_full, now < self.force_dock or 'dock' in self.tutorial_hold
             )
             if decision is True:
                 self.shellEvent.emit('dock')
@@ -453,8 +460,15 @@ class PointerMixin:
         # du bas et les rails latéraux seulement s'ils sont activés.
         edges = [point.y() - geometry.top()]
         if self.dockVisible:
-            edges.append(geometry.bottom() - point.y())
-        if self.bookmarksRailVisible:
+            dock_edge = self._state.get('settings', {}).get('dockEdge', 'left')
+            edges.append({
+                'left': point.x() - geometry.left(),
+                'right': geometry.right() - point.x(),
+                'top': point.y() - geometry.top(),
+                'bottom': geometry.bottom() - point.y(),
+            }.get(dock_edge, point.x() - geometry.left()))
+        dock_edge = self._state.get('settings', {}).get('dockEdge', 'left')
+        if self.bookmarksRailVisible and dock_edge != 'left':
             edges.append(point.x() - geometry.left())
         if self.socialRailVisible:
             edges.append(geometry.right() - point.x())

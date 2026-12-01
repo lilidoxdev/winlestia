@@ -71,6 +71,8 @@ ColumnLayout {
 
         SettingsRow {
             rowId: "bookmarksRail"
+            hint: (Bridge.settings.dockEdge ?? "left") === "left"
+                ? qsTr("Le rail des favoris est masqué pour éviter le chevauchement avec le dock gauche.") : ""
             preview: Component {
                 SystemPreview {
                     kind: "rail"
@@ -119,6 +121,38 @@ ColumnLayout {
     SettingsSection {
         sectionId: "taskbar"
         label: qsTr("Barre des tâches")
+
+        SettingsRow {
+            rowId: "dockEdge"
+            preview: Component {
+                SystemPreview {
+                    kind: "dockEdge"
+                    value: Bridge.settings.dockEdge ?? "left"
+                }
+            }
+            below: true
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: Appearance.spacing.small
+                StyledText {
+                    text: qsTr("Position du dock")
+                    font.pointSize: Appearance.font.size.small
+                    color: Colours.palette.m3onSurfaceVariant
+                }
+                SettingsChips {
+                    objectName: "dockEdgeSelector"
+                    namePrefix: "dockEdge-"
+                    model: [
+                        { label: qsTr("Gauche"), value: "left" },
+                        { label: qsTr("Haut"), value: "top" },
+                        { label: qsTr("Droite"), value: "right" },
+                        { label: qsTr("Bas"), value: "bottom" }
+                    ]
+                    current: Bridge.settings.dockEdge ?? "left"
+                    onChosen: value => Bridge.action("preference", { key: "dockEdge", value: value })
+                }
+            }
+        }
 
         SettingsRow {
             rowId: "dockAutoHide"

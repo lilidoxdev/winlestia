@@ -111,6 +111,7 @@ internal sealed partial class QtShellBridge
                 bookmarksRailVisible = Store.State.BookmarksRailVisible,
                 bookmarksIconSize = Store.State.BookmarksIconSize,
                 dockScale = Store.State.DockScale,
+                dockEdge = Store.State.DockEdge,
                 dockAutoHide = Store.State.DockAutoHide,
                 socialRailVisible = Store.State.SocialRailVisible,
                 clipboardImages = Store.State.ClipboardImages,

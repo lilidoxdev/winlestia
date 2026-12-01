@@ -17,7 +17,7 @@ namespace PanneauxGlass;
 
 internal static class VirtualDesktops
 {
-    internal sealed record Snapshot(int Count, int Current, string[] Names);
+    internal sealed record Snapshot(int Count, int Current, string[] Names, Guid DesktopId = default);
     const string Explorer = @"Software\Microsoft\Windows\CurrentVersion\Explorer";
     const string General = Explorer + @"\VirtualDesktops";
     static readonly object gate = new();
@@ -182,7 +182,7 @@ internal static class VirtualDesktops
             }
             catch { next = new Snapshot(0, 0, Array.Empty<string>()); }
             var old = snapshot;
-            if (old.Count == next.Count && old.Current == next.Current && old.Names.SequenceEqual(next.Names))
+            if (old.Count == next.Count && old.Current == next.Current && old.DesktopId == next.DesktopId && old.Names.SequenceEqual(next.Names))
                 return;
             snapshot = next;
         }
@@ -206,7 +206,8 @@ internal static class VirtualDesktops
         using (var session = Registry.CurrentUser.OpenSubKey(SessionKey, false))
             cur = session?.GetValue("CurrentVirtualDesktop") as byte[];
         cur ??= general.GetValue("CurrentVirtualDesktop") as byte[];
-        int index = ids.Count == 0 || cur is not { Length: 16 } ? 0 : Math.Max(0, ids.FindIndex(i => i.AsSpan().SequenceEqual(cur)));
+        int index = ResolveCurrentIndex(ids, cur, snapshot.Count, snapshot.Current);
+        Guid desktopId = ResolveCurrentDesktopId(ids, cur, snapshot.Count, snapshot.DesktopId);
         var names = new string[ids.Count];
         for (int i = 0; i < ids.Count; i++)
         {
@@ -217,7 +218,35 @@ internal static class VirtualDesktops
             }
             catch { names[i] = ""; }
         }
-        return new Snapshot(ids.Count, index, names);
+        return new Snapshot(ids.Count, index, names, desktopId);
+    }
+
+    internal static int ResolveCurrentIndex(
+        IReadOnlyList<byte[]> ids, byte[]? currentId, int previousCount, int previousIndex)
+    {
+        if (ids.Count == 0)
+            return 0;
+        if (currentId is { Length: 16 })
+        {
+            for (int i = 0; i < ids.Count; i++)
+                if (ids[i].AsSpan().SequenceEqual(currentId))
+                    return i;
+        }
+        return previousCount == ids.Count && previousIndex >= 0 && previousIndex < ids.Count ? previousIndex : 0;
+    }
+
+    internal static Guid ResolveCurrentDesktopId(
+        IReadOnlyList<byte[]> ids, byte[]? currentId, int previousCount, Guid previousDesktopId)
+    {
+        if (ids.Count == 0)
+            return Guid.Empty;
+        if (currentId is { Length: 16 })
+            for (int i = 0; i < ids.Count; i++)
+                if (ids[i].AsSpan().SequenceEqual(currentId))
+                    return new Guid(currentId);
+        return previousCount == ids.Count && previousDesktopId != Guid.Empty
+            ? previousDesktopId
+            : new Guid(ids[ResolveCurrentIndex(ids, currentId, previousCount, 0)]);
     }
 
     internal static List<byte[]> ParseIds(byte[]? data)
