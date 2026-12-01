@@ -83,7 +83,7 @@ public class SettingsMigrationAndShortcutsTests
         Store.Load();
         var s = Store.State;
         bool replace = before.RootElement.GetProperty("ReplaceTaskbar").GetBoolean();
-        Check(s.SettingsSchema == 2, "(m) schema becomes 2");
+        Check(s.SettingsSchema == 3, "(m) schema becomes 3");
         Check(s.DockVisible == replace, "(m) DockVisible = legacy ReplaceTaskbar (" + replace + ")");
         Check(s.ReplaceTaskbar == replace, "(m) ReplaceTaskbar unchanged");
         Check(s.BookmarksRailVisible && s.SocialRailVisible, "(m) rails visible by default");
@@ -104,7 +104,7 @@ public class SettingsMigrationAndShortcutsTests
         }
         Check(changed.Count == 0, "(m) every pre-existing key keeps its value after load+save");
         Check(dropped.Count == 0, "(m) no pre-existing key dropped from the JSON");
-        Check(after.RootElement.GetProperty("SettingsSchema").GetInt32() == 2
+        Check(after.RootElement.GetProperty("SettingsSchema").GetInt32() == 3
             && after.RootElement.GetProperty("DockVisible").GetBoolean() == replace,
               "(m) new keys written");
         string text1 = File.ReadAllText(file);
@@ -112,7 +112,7 @@ public class SettingsMigrationAndShortcutsTests
         Store.Save();
         string text2 = File.ReadAllText(file);
         Check(text1 == text2, "(m) save/reload round-trip is byte-stable");
-        Check(Store.State.DockVisible == replace && Store.State.SettingsSchema == 2, "(m) reload keeps migrated values");
+        Check(Store.State.DockVisible == replace && Store.State.SettingsSchema == 3, "(m) reload keeps migrated values");
         Store.State.DockVisible = !replace;
         Store.Save();
         Store.Load();
@@ -120,10 +120,10 @@ public class SettingsMigrationAndShortcutsTests
             "(m) DockVisible and ReplaceTaskbar are independent and persisted");
         var p2 = new Preferences { ReplaceTaskbar = false };
         Store.MigrateSettings(p2);
-        Check(p2.SettingsSchema == 2 && !p2.DockVisible, "(m) legacy ReplaceTaskbar=false -> DockVisible=false");
+        Check(p2.SettingsSchema == 3 && !p2.DockVisible, "(m) legacy ReplaceTaskbar=false -> DockVisible=false and current schema");
         var p3 = new Preferences { SettingsSchema = 2, ReplaceTaskbar = true, DockVisible = false };
         Store.MigrateSettings(p3);
-        Check(!p3.DockVisible, "(m) schema 2 is never migrated again");
+        Check(p3.SettingsSchema == 3 && !p3.DockVisible, "(m) schema 2 advances to 3 without overwriting DockVisible");
         var p4 = new Preferences();
         p4.SettingsShortcut = new()
         {
