@@ -340,7 +340,7 @@ class PointerMixin:
         if edge_gate is None:
             edge_gate = self._top_edge_gate = EdgeHoverGate()
         top_edge_entered = edge_gate.update(top_edge)
-        top_edge_trigger = top_edge_entered or (top_edge and self.peek_screen == screen.name())
+        top_edge_trigger = top_edge_entered
         # Plein écran : seul un maintien sur la bande de 1-2 px ouvre le panneau (révélation Win active : ouverture immédiate).
         self.top_dwell_track(
             full and top_edge and point.y() <= geometry.top() + 1 and self.peek_screen != screen.name()
