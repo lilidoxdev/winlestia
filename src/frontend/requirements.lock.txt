@@ -1,13 +1,11 @@
 # Locked for CPython 3.14 / Windows x64. All distributions are verified by SHA-256.
-# PySide6 uses the stable CPython abi3 wheel; material-color-utilities is installed from its hash-locked source distribution.
+# Use Qt Essentials and Addons directly; PySide6 meta-package pulls unused WebEngine and Pdf modules.
 material-color-utilities==0.2.6 \
     --hash=sha256:40840387817eea3ac3a5f5fb9928583ff5bcfd070c83097efe5e77b62e098102
 numpy==2.5.4 \
     --hash=sha256:2ca144f15135b6212a5c47b1e2aeca6e412f102f95a2d5d88d8aec77eb255de3
 pillow==13.0.0 \
     --hash=sha256:f7cbb7a64e7ec664775195e4f81923bc8a93d9451b963f844e59118f63147a7a
-pyside6==6.12.1 \
-    --hash=sha256:16e83d63c1d859e028c0073459119afeed041fd37d6d3bd04915460e1bdfedc6
 pyside6-addons==6.12.1 \
     --hash=sha256:14c5264550e47d0a0647cee989bb1568021c37c8cec976c39a492a14e9ca2bb7
 pyside6-essentials==6.12.1 \
