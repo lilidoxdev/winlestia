@@ -1,4 +1,4 @@
-﻿# language: PowerShell, file: build.ps1, target: Windows 11 / .NET 8 WPF
+﻿# language: PowerShell, file: build.ps1, target: Windows 10/11 / .NET 10 WPF
 $ErrorActionPreference='Stop'
 if(-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'glass.ico'))) {
     Add-Type -AssemblyName System.Drawing

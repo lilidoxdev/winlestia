@@ -76,6 +76,12 @@ class ActionMixin:
         if name == 'preference' and args.get('key') == 'dockScale':
             self._state.setdefault('settings', {})['dockScale'] = max(75, min(150, round(float(args.get('value', 100)))))
             self.changed.emit()
+        if name == 'preference' and args.get('key') == 'dockEdge':
+            edge = args.get('value')
+            if edge in ('left', 'top', 'right', 'bottom'):
+                self._state.setdefault('settings', {})['dockEdge'] = edge
+                self.changed.emit()
+                self.frameChanged.emit()
         if name == 'preference' and args.get('key') in ('glassOpacity', 'frameThickness'):
             key = args['key']
             value = (
@@ -201,16 +207,16 @@ class ActionMixin:
             self.client.subscription = updated
             kernel32.SetEvent(self.client.wakeup)
 
-    @Slot(float)
-    def reportDockBar(self, logical):
-        # Barre fixe du dock : hauteur logique (bande du cadre incluse) et écran, pour que le backend réserve le bord bas
-        # (appbar). 0 = pas de barre fixe (dock flottant masquable, masqué, ou plein écran).
+    @Slot(str, float)
+    def reportDockBar(self, edge, logical):
+        # Dock edge reservation: width on left/right, height on top/bottom.
+        edge = edge if edge in ('left', 'top', 'right', 'bottom') else 'left'
         logical = max(0.0, float(logical))
         name = self._screen.name()
         current = self.client.subscription
-        if current.get('dockBar') == logical and current.get('dockScreen') == name:
+        if current.get('dockBar') == logical and current.get('dockScreen') == name and current.get('dockEdge') == edge:
             return
-        self.client.subscription = {**current, 'dockBar': logical, 'dockScreen': name}
+        self.client.subscription = {**current, 'dockBar': logical, 'dockScreen': name, 'dockEdge': edge}
         kernel32.SetEvent(self.client.wakeup)
 
     @Slot(int)

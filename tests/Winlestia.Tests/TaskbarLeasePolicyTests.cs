@@ -141,4 +141,33 @@ public class TaskbarLeasePolicyTests
     {
         Assert.Equal(TaskbarLeasePolicy.GuardAction.RestoreAfterError, TaskbarLeasePolicy.Decide(Sample(), null));
     }
+    [Theory]
+    [InlineData(0x8002u, 0, 0, "Shell_TrayWnd", false, true)]
+    [InlineData(0x8002u, 0, 0, "Shell_SecondaryTrayWnd", false, true)]
+    [InlineData(0x8003u, 0, 0, "Shell_TrayWnd", false, false)]
+    [InlineData(0x8002u, 1, 0, "Shell_TrayWnd", false, false)]
+    [InlineData(0x8002u, 0, 1, "Shell_TrayWnd", false, false)]
+    [InlineData(0x8002u, 0, 0, "Shell_TrayWnd", true, false)]
+    [InlineData(0x8002u, 0, 0, "WinlestiaDock", false, false)]
+    public void ExplorerTaskbarIsRehiddenOnlyForItsWindowShowEvent(
+        uint eventId,
+        int objectId,
+        int childId,
+        string className,
+        bool ownedByShellProcess,
+        bool expected
+    )
+    {
+        Assert.Equal(
+            expected,
+            TaskbarLeasePolicy.ShouldRehideExplorerTaskbar(
+                eventId,
+                objectId,
+                childId,
+                className,
+                ownedByShellProcess
+            )
+        );
+    }
+
 }

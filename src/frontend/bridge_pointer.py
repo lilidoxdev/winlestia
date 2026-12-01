@@ -8,7 +8,7 @@ from win_native import MonitorInfo, user32
 from PySide6.QtWidgets import QApplication
 from PySide6.QtGui import QCursor, QRegion
 from PySide6.QtCore import QRect, Qt, QTimer
-from interaction import is_fullscreen
+from interaction import EdgeHoverGate, is_fullscreen, should_expand_top_peek
 
 
 def pill_blocks_edge(pill, x, expanded, reaching):
@@ -320,6 +320,13 @@ class PointerMixin:
         pill_win = self.pill_window() if point.y() < geometry.top() + 400 else None
         # Seulement si la Pilule est sur l'écran du pointeur.
         pill = pill_win.geometry() if pill_win is not None else None
+        dock_edge = self._state.get('settings', {}).get('dockEdge', 'left')
+        dock_top_overlap = (
+            dock_edge == 'top'
+            and self.dock is not None
+            and self.dockVisible
+            and self.dock.geometry().adjusted(-4, -4, 4, 4).contains(point)
+        )
         # La Pilule se déplace sur le périmètre : seule sa position réelle compte, et seulement si elle touche le bord haut.
         if pill is not None and (not geometry.contains(pill.center()) or pill.top() > geometry.top() + 80):
             pill = None
@@ -332,8 +339,16 @@ class PointerMixin:
             <= point.y()
             <= geometry.top() + int(self._state.get("settings", {}).get("topActivationMargin", 2))
             and abs(point.x() - geometry.center().x()) < 460
+            and not dock_top_overlap
             and not pill_blocks_edge(pill, point.x(), bool(pill_win and pill_win.property('expanded')), reaching)
         )
+        # A hover already present during startup must not reveal the shell. Arm only after the
+        # pointer has first left the activation zone; then reveal once per real edge entry.
+        edge_gate = getattr(self, '_top_edge_gate', None)
+        if edge_gate is None:
+            edge_gate = self._top_edge_gate = EdgeHoverGate()
+        top_edge_entered = edge_gate.update(top_edge)
+        top_edge_trigger = top_edge_entered
         # Plein écran : seul un maintien sur la bande de 1-2 px ouvre le panneau (révélation Win active : ouverture immédiate).
         self.top_dwell_track(
             full and top_edge and point.y() <= geometry.top() + 1 and self.peek_screen != screen.name()
@@ -343,12 +358,22 @@ class PointerMixin:
             if self.top_shown():
                 self.navigate('close')
             self.away_top = 0
-        elif top_edge and (not full or self.peek_screen == screen.name()):
+        elif top_edge_trigger and (not full or self.peek_screen == screen.name()):
             if not self.winjets_editing():
                 self.shellEvent.emit('peek')
             self.away_top = 0
         elif top_inside:
             self.away_top = 0
+            # Match Caelestia's dashboard.showOnHover behaviour: the edge preview is only a
+            # trigger surface; entering it expands the complete dashboard, not just its tab strip.
+            if should_expand_top_peek(
+                peek_only=bool(self.top.property('peekOnly')),
+                pointer_inside=True,
+                mouse_pressed=QApplication.mouseButtons() != Qt.NoButton,
+                file_dragging=bool(getattr(self, '_file_drag_down', False)),
+                winjets_editing=self.winjets_editing(),
+            ):
+                self.navigate('dashboard')
             self.top_seen = True
         elif (
             self.top_shown()
@@ -363,11 +388,11 @@ class PointerMixin:
                 self.navigate('close')
         else:
             self.away_top = 0  # panneau retenu (saisie, bouton enfoncé...) : le délai de grâce repart à zéro
-        if self.social_win and self.socialRailVisible:
+        if self.social_win and self.socialRailVisible and dock_edge != 'right':
             self.edge_rail(self.social_win, 'right', point, geometry, full, now)
         else:
             self.away_social = 0
-        if self.bookmarks_win and self.bookmarksRailVisible:
+        if self.bookmarks_win and self.bookmarksRailVisible and dock_edge != 'left':
             self.edge_rail(self.bookmarks_win, 'left', point, geometry, full, now)
         else:
             self.away_bookmarks = 0
@@ -390,9 +415,15 @@ class PointerMixin:
             menu_open = bool(self.dock.property('menuOpen'))
             if menu_open:
                 dock_inside = True
-            bottom = point.y() >= geometry.bottom() - 7
+            dock_edge = self._state.get('settings', {}).get('dockEdge', 'left')
+            at_dock_edge = {
+                'left': point.x() <= geometry.left() + 7,
+                'right': point.x() >= geometry.right() - 7,
+                'top': point.y() <= geometry.top() + 7,
+                'bottom': point.y() >= geometry.bottom() - 7,
+            }.get(dock_edge, point.x() <= geometry.left() + 7)
             decision = self.edge_policy.update(
-                now, bottom, dock_inside, dock_full, now < self.force_dock or 'dock' in self.tutorial_hold
+                now, at_dock_edge, dock_inside, dock_full, now < self.force_dock or 'dock' in self.tutorial_hold
             )
             if decision is True:
                 self.shellEvent.emit('dock')
@@ -436,10 +467,18 @@ class PointerMixin:
         # du bas et les rails latéraux seulement s'ils sont activés.
         edges = [point.y() - geometry.top()]
         if self.dockVisible:
-            edges.append(geometry.bottom() - point.y())
-        if self.bookmarksRailVisible:
+            dock_edge = self._state.get('settings', {}).get('dockEdge', 'left')
+            edges.append({
+                'left': point.x() - geometry.left(),
+                'right': geometry.right() - point.x(),
+                'top': point.y() - geometry.top(),
+                'bottom': geometry.bottom() - point.y(),
+            }.get(dock_edge, point.x() - geometry.left()))
+        dock_edge = self._state.get('settings', {}).get('dockEdge', 'left')
+        if self.bookmarksRailVisible and dock_edge != 'left':
             edges.append(point.x() - geometry.left())
-        if self.socialRailVisible:
+        dock_edge = self._state.get('settings', {}).get('dockEdge', 'left')
+        if self.socialRailVisible and dock_edge != 'right':
             edges.append(geometry.right() - point.x())
         near = min(edges) <= 48
         active = (

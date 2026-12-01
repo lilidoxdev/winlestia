@@ -31,6 +31,7 @@ internal sealed class ScreenFrameReservations : IDisposable
         // Relances de ABM_SETPOS quand Windows a effacé la zone de travail ; remis à 0 dès qu'elle reflète la réservation.
         int repairs, lastInset = -1;
         internal Forms.Screen Screen => screen;
+        internal uint Side => edge;
         internal Edge(Forms.Screen screen, uint edge, Func<int> insetOf)
         {
             this.screen = screen;
@@ -77,21 +78,7 @@ internal sealed class ScreenFrameReservations : IDisposable
                     Bottom = b.Bottom
                 };
                 TaskbarNative.SHAppBarMessage(2, ref data);
-                switch (edge)
-                {
-                    case 0:
-                        data.Rect.Right = data.Rect.Left + inset;
-                        break;
-                    case 1:
-                        data.Rect.Bottom = data.Rect.Top + inset;
-                        break;
-                    case 2:
-                        data.Rect.Left = data.Rect.Right - inset;
-                        break;
-                    case 3:
-                        data.Rect = DockBarGeometry.BottomRect(data.Rect, inset);
-                        break;
-                }
+                data.Rect = DockBarGeometry.EdgeRect(data.Rect, edge, inset);
                 // Explorer peut réinitialiser la zone de travail (barre Windows masquée) sans toucher à la liste des appbars :
                 // si elle ne reflète plus notre réservation, ABM_SETPOS est renvoyé (3 essais au plus, sans minuterie).
                 bool stale = !Same(data.Rect, last) || (last.Right > last.Left && !DockBarGeometry.Honoured(edge, last, WorkOf())
@@ -102,9 +89,10 @@ internal sealed class ScreenFrameReservations : IDisposable
                     last = data.Rect;
                     TaskbarNative.SetWindowPos(source.Handle, IntPtr.Zero, last.Left, last.Top, Math.Max(1, last.Right - last.Left),
                         Math.Max(1, last.Bottom - last.Top), 0x14);
-                    if (edge == 3)
-                        Store.Log($"Réservation du bord bas {screen.DeviceName} : {last.Left},{last.Top},{last.Right},{last.Bottom} "
-                            + $"(px physiques, épaisseur {inset}, zone de travail {WorkOf().Top}..{WorkOf().Bottom})");
+                    string side = edge switch { 0 => "gauche", 1 => "haut", 2 => "droite", _ => "bas" };
+                    Store.Log($"Réservation du bord {side} {screen.DeviceName} : "
+                        + $"{last.Left},{last.Top},{last.Right},{last.Bottom} "
+                        + $"(px physiques, épaisseur {inset})");
                 }
                 else if (last.Right > last.Left && DockBarGeometry.Honoured(edge, last, WorkOf()))
                     repairs = 0;
@@ -150,7 +138,7 @@ internal sealed class ScreenFrameReservations : IDisposable
     }
     // Barre fixe du dock (mode non masqué) : réservation du bord bas de l'écran du dock, pleine largeur. Sans cadre, un appbar
     // propre ; avec le cadre, c'est l'appbar bas du cadre de cet écran qui prend la plus grande des deux épaisseurs.
-    Edge? barEdge; string barScreen = ""; double barLogical;
+    Edge? barEdge; string barScreen = ""; double barLogical; uint barSide = 0;
     static string ScreenKey(Forms.Screen screen) => screen.DeviceName;
     Forms.Screen? BarTarget() => barLogical > 0
         ? Forms.Screen.AllScreens.FirstOrDefault(s => ScreenKey(s) == barScreen) ?? Forms.Screen.PrimaryScreen
@@ -158,9 +146,10 @@ internal sealed class ScreenFrameReservations : IDisposable
     int InsetFor(Forms.Screen screen, uint edge)
     {
         double scale = TaskbarNative.Scale(screen);
-        bool bar = edge == 3 && barLogical > 0 && BarTarget() is { } target && ScreenKey(target) == ScreenKey(screen);
-        return edge == 3 ? DockBarGeometry.BottomInset(enabled, Store.State.FrameThickness, bar ? barLogical : 0, scale)
-            : DockBarGeometry.FrameInset(Store.State.FrameThickness, scale);
+        bool bar = edge == barSide && barLogical > 0
+            && BarTarget() is { } target && ScreenKey(target) == ScreenKey(screen);
+        return bar ? DockBarGeometry.EdgeInset(enabled, Store.State.FrameThickness, barLogical, scale)
+            : enabled ? DockBarGeometry.FrameInset(Store.State.FrameThickness, scale) : 0;
     }
     void DisposeBar()
     {
@@ -180,27 +169,32 @@ internal sealed class ScreenFrameReservations : IDisposable
             DisposeBar();
             return;
         }
-        if (barEdge != null && ScreenKey(barEdge.Screen) != ScreenKey(target))
+        if (barEdge != null && (ScreenKey(barEdge.Screen) != ScreenKey(target) || barEdge.Side != barSide))
             DisposeBar();
         try
         {
             if (barEdge == null)
-                barEdge = new Edge(target, 3, () => InsetFor(target, 3));
+                barEdge = new Edge(target, barSide, () => InsetFor(target, barSide));
             else
                 barEdge.Refresh();
         }
         catch (InvalidOperationException) { barEdge = null; }
     }
-    // `logicalHeight` : hauteur logique de la barre (bande du cadre incluse), 0 = pas de barre fixe. Appelé par le pipe.
-    internal void SetDockBar(string screenName, double logicalHeight)
+    // Logical dock size is width on vertical edges and height on horizontal edges.
+    internal void SetDockBar(string screenName, string edgeName, double logicalSize)
     {
-        logicalHeight = logicalHeight > 0 && logicalHeight < 4000 ? logicalHeight : 0;
-        if (screenName == barScreen && logicalHeight == barLogical)
+        uint edge = edgeName switch { "left" => 0u, "top" => 1u, "right" => 2u, "bottom" => 3u, _ => 0u };
+        logicalSize = logicalSize > 0 && logicalSize < 4000 ? logicalSize : 0;
+        if (screenName == barScreen && logicalSize == barLogical && edge == barSide)
             return;
-        Store.Log(logicalHeight > 0 ? $"Barre fixe du dock : réservation demandée sur « {screenName} » ({logicalHeight} px logiques, cadre "
-            + (enabled ? "actif" : "coupé") + ")" : "Barre fixe du dock : réservation libérée");
+        string edgeLabel = edgeName is "left" or "top" or "right" or "bottom" ? edgeName : "left";
+        Store.Log(logicalSize > 0
+            ? $"Dock fixe : réservation du bord {edgeLabel} sur « {screenName} » ({logicalSize} px logiques, cadre "
+                + (enabled ? "actif" : "coupé") + ")"
+            : "Dock fixe : réservation libérée");
         barScreen = screenName;
-        barLogical = logicalHeight;
+        barLogical = logicalSize;
+        barSide = edge;
         SyncBar();
         if (enabled)
             foreach (var window in TaskbarNative.Applications())

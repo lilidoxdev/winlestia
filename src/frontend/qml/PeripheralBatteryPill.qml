@@ -14,6 +14,7 @@ Item {
     objectName: "dockPeripherals"
 
     // Seuil de batterie faible (couleur d'erreur), hors charge.
+    property bool vertical: false
     readonly property int lowLevel: 20
     readonly property bool enabledSetting: Bridge.settings?.peripheralBattery ?? Bridge.peripherals?.enabled ?? false
     readonly property var devices: {
@@ -42,8 +43,8 @@ Item {
             (d.approximate ? "\n" + qsTr("niveau approximatif") : "");
     }
 
-    visible: shown
-    implicitWidth: shown ? groups.implicitWidth + Appearance.padding.normal * 2 : 0
+    visible: shown && !vertical
+    implicitWidth: shown && !vertical ? groups.implicitWidth + Appearance.padding.normal * 2 : 0
     implicitHeight: Appearance.px(32)
     Accessible.name: qsTr("Batterie des périphériques")
 

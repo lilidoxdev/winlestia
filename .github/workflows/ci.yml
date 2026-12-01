@@ -3,148 +3,240 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: winlestia-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  # Style : longueur de ligne (.editorconfig, 140) et espaces blancs. Les fins de ligne sont verifiees telles que
-  # commitees : autocrlf est donc desactive avant le checkout.
   lint:
+    name: Changed-line lint
     runs-on: windows-latest
     steps:
-      - name: Checkout sans conversion de fins de ligne
-        shell: pwsh
-        run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
         with:
-          dotnet-version: 8.0.x
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
+          fetch-depth: 0
 
-      - name: Longueur de ligne (140)
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14.10'
+
+      - name: Resolve comparison base
+        id: base
+        shell: pwsh
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          $base = $env:PR_BASE
+          if (-not $base) { $base = $env:PUSH_BEFORE }
+          if (-not $base -or $base -match '^0+$') {
+            git fetch --no-tags origin main
+            $base = 'origin/main'
+          }
+          git cat-file -e "$base^{commit}"
+          "sha=$base" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Line length (new and changed lines, 140)
         shell: pwsh
         run: |
-          python tools/check_line_length.py
+          python tools/check_line_length.py --changed --base "${{ steps.base.outputs.sha }}"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: dotnet format whitespace
-        shell: pwsh
-        run: |
-          foreach ($p in 'src/backend/Panneaux.Glass.csproj', 'src/files/Winlestia.Files.csproj', 'src/cli/winlestia.csproj') {
-            dotnet format whitespace $p --verify-no-changes
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
-
-  build-and-test:
+  dotnet-build-test:
+    name: .NET build and unit tests
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: 10.0.404
 
       - uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
 
-      # Composants natifs MSVC (ProcessAudio.dll...) compilés AVANT .NET : le csproj copie ProcessAudio.dll dans la sortie.
-      - name: Composants natifs
+      - name: Native helpers
         shell: pwsh
         run: ./tools/build-native.ps1
 
-      - name: Build
+      - name: Verify NuGet lock files are current
         shell: pwsh
         run: |
-          foreach ($p in 'src/backend/Panneaux.Glass.csproj', 'src/files/Winlestia.Files.csproj', 'src/cli/winlestia.csproj') {
-            dotnet restore $p --locked-mode
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            dotnet build $p -c Release --no-restore
+          ./tools/refresh-nuget-locks.ps1 -CheckOnly
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: NuGet vulnerability audit
+        shell: pwsh
+        run: |
+          foreach ($project in @(
+            'src/backend/Panneaux.Glass.csproj',
+            'src/files/Winlestia.Files.csproj',
+            'src/sensors/Winlestia.Sensors.csproj'
+          )) {
+            dotnet list $project package --vulnerable --include-transitive
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
-      # Tests xUnit (tests/Winlestia.Tests). La categorie Desktop (Audio, Explorateur, icones de dossiers, tiling,
-      # bureaux virtuels, interop native, plein ecran) touche au bureau : elle reste locale.
-      - name: Tests .NET (avec couverture)
+      - name: Restore and build
+        shell: pwsh
+        run: |
+          $projects = @(
+            'src/backend/Panneaux.Glass.csproj',
+            'src/files/Winlestia.Files.csproj',
+            'src/cli/winlestia.csproj',
+            'src/sensors/Winlestia.Sensors.csproj'
+          )
+          foreach ($project in $projects) {
+            dotnet restore $project --locked-mode
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            dotnet build $project -c Release --no-restore
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Verify C# formatting
+        shell: pwsh
+        run: |
+          foreach ($project in @(
+            'src/backend/Panneaux.Glass.csproj',
+            'src/files/Winlestia.Files.csproj',
+            'src/cli/winlestia.csproj',
+            'src/sensors/Winlestia.Sensors.csproj'
+          )) {
+            dotnet format whitespace $project --verify-no-changes --no-restore
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: .NET unit tests and coverage
         shell: pwsh
         run: |
           dotnet restore tests/Winlestia.Tests --locked-mode
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet test tests/Winlestia.Tests -c Release --no-restore --filter "Category!=Desktop" `
             --collect:"XPlat Code Coverage" --settings tests/coverage.runsettings --results-directory TestResults
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      # Resume de couverture + plancher. Valeur mesuree le 2026-11-09 : 17,61 % des lignes (backend compile dans les tests,
-      # beaucoup de code WPF/shell non testable sans bureau). Plancher = valeur arrondie a l'entier inferieur ; a relever
-      # quand la couverture monte.
-      - name: Resume de couverture
+      - name: Coverage summary
+        if: always()
         shell: pwsh
         run: |
-          $floor = 17
-          $file = Get-ChildItem TestResults -Recurse -Filter coverage.cobertura.xml | Select-Object -First 1
-          if (-not $file) { throw 'coverage.cobertura.xml introuvable.' }
+          $file = Get-ChildItem TestResults -Recurse -Filter coverage.cobertura.xml -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+          if (-not $file) { throw 'coverage.cobertura.xml was not produced.' }
           $root = ([xml](Get-Content $file.FullName -Raw)).coverage
           $pct = [math]::Round([double]$root.'line-rate' * 100, 2)
-          $line = "Couverture des lignes : $pct % ($($root.'lines-covered')/$($root.'lines-valid')), plancher $floor %"
-          Write-Host $line
-          Add-Content $env:GITHUB_STEP_SUMMARY "### Couverture`n$line"
-          if ($pct -lt $floor) { throw "Couverture sous le plancher ($pct < $floor)." }
+          $line = "Line coverage: $pct% ($($root.'lines-covered')/$($root.'lines-valid')); minimum 17%."
+          Add-Content $env:GITHUB_STEP_SUMMARY "### Coverage`n$line"
+          if ($pct -lt 17) { throw "Coverage below minimum ($pct < 17)." }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
+        if: always()
         with:
-          name: coverage
+          name: dotnet-coverage
           path: TestResults/**/coverage.cobertura.xml
+          if-no-files-found: warn
 
-      # Verifications statiques sans execution : syntaxe des scripts PowerShell (installateur, outils) et compilation Python.
-      - name: Syntaxe PowerShell (installer, tests)
-        shell: pwsh
-        run: |
-          $bad = 0
-          foreach ($f in Get-ChildItem installer, tests/FilesHarness -Recurse -Filter *.ps1) {
-            $errors = $null
-            [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$errors)
-            foreach ($e in $errors) { Write-Host "$($f.FullName): $($e.Message)"; $bad++ }
-          }
-          if ($bad -gt 0) { exit 1 }
+  python-tests:
+    name: Python tests and compile checks
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
-          python-version: '3.12'
+          python-version: '3.14.10'
+          cache: pip
+          cache-dependency-path: src/frontend/requirements.txt
 
-      - name: Tests Python
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install Python build and runtime dependencies
         shell: pwsh
         run: |
-          python -m pip install -r src/frontend/requirements.txt pytest jsonschema
-          pytest -q
+          python -m pip install --upgrade pip
+          python -m pip install --no-deps --require-hashes -r src/frontend/requirements-build.lock.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install --no-build-isolation --no-deps --require-hashes -r src/frontend/requirements.lock.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install pytest jsonschema
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Compilation Python (compileall)
+      - name: Python unit tests
+        shell: pwsh
+        run: |
+          pytest -q
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Python bytecode compilation
         shell: pwsh
         run: |
           python -m compileall -q src/frontend src/terminal tools tests conftest.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-  # Test de fumee de l'installateur : fabrique le setup avec installer/build.ps1 -CI (composants natifs MSVC compiles
-  # par tools/build-native.ps1). L'artefact prouve que la chaine payload + Inno Setup passe ;
-  # il n'est jamais une release.
-  installer-smoke:
-    needs: build-and-test
+  powershell-static:
+    name: PowerShell syntax checks
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+
+      - name: Parse installer and test scripts
+        shell: pwsh
+        run: |
+          $bad = 0
+          foreach ($folder in @('installer', 'tests/FilesHarness', 'tools')) {
+            if (-not (Test-Path $folder)) { continue }
+            foreach ($file in Get-ChildItem $folder -Recurse -Filter *.ps1 -File) {
+              $tokens = $null
+              $errors = $null
+              [void][System.Management.Automation.Language.Parser]::ParseFile(
+                $file.FullName,
+                [ref]$tokens,
+                [ref]$errors
+              )
+              foreach ($error in $errors) {
+                Write-Host "$($file.FullName): $($error.Message)"
+                $bad++
+              }
+            }
+          }
+          if ($bad -gt 0) { exit 1 }
+
+  installer-smoke:
+    name: Installer smoke test
+    needs:
+      - dotnet-build-test
+      - python-tests
+      - powershell-static
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 8.0.x
-      - uses: actions/setup-python@v5
+          dotnet-version: 10.0.404
+
+      - uses: actions/setup-python@v7
         with:
-          python-version: '3.12'
+          python-version: '3.14.10'
 
       - uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
 
-      - name: Composants natifs
+      - name: Native helpers
         shell: pwsh
         run: ./tools/build-native.ps1
 
-      - name: Inno Setup 6
+      - name: Install Inno Setup
         shell: pwsh
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
@@ -152,14 +244,47 @@ jobs:
             choco install innosetup --no-progress -y
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          if (-not (Test-Path $iscc)) { throw 'ISCC.exe introuvable apres installation.' }
+          if (-not (Test-Path $iscc)) { throw 'ISCC.exe not found after installation.' }
 
-      - name: Fabrication du setup
+      - name: Build installer
         shell: pwsh
         run: ./installer/build.ps1 -CI
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: winlestia-setup-smoke
           path: build/out/Winlestia-Setup-*.exe
           if-no-files-found: error
+
+  quality-gate:
+    name: Quality gate
+    if: always()
+    needs:
+      - lint
+      - dotnet-build-test
+      - python-tests
+      - powershell-static
+      - installer-smoke
+    runs-on: windows-latest
+    steps:
+      - name: Require every CI job to pass
+        shell: pwsh
+        env:
+          LINT: ${{ needs.lint.result }}
+          DOTNET: ${{ needs.dotnet-build-test.result }}
+          PYTHON: ${{ needs.python-tests.result }}
+          POWERSHELL: ${{ needs.powershell-static.result }}
+          INSTALLER: ${{ needs.installer-smoke.result }}
+        run: |
+          $results = @{
+            lint = $env:LINT
+            dotnet = $env:DOTNET
+            python = $env:PYTHON
+            powershell = $env:POWERSHELL
+            installer = $env:INSTALLER
+          }
+          $results.GetEnumerator() | ForEach-Object {
+            Write-Host "$($_.Key): $($_.Value)"
+          }
+          $failed = $results.GetEnumerator() | Where-Object { $_.Value -ne 'success' }
+          if ($failed) { throw 'One or more required CI jobs did not pass.' }

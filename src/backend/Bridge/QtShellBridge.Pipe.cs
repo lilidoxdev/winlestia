@@ -136,6 +136,7 @@ internal sealed partial class QtShellBridge
                         + " ms");
                 frontendEpoch = epoch;
                 frontendWindowPid = (uint)Number(args, "pid");
+                SyncFrontendDesktopWindows();
                 bool shown = Flag(args, "visible");
                 tiler.ExcludedProcess = frontendWindowPid;
                 explorer.ExcludedProcess = frontendWindowPid;
@@ -147,7 +148,7 @@ internal sealed partial class QtShellBridge
                 // Barre fixe du dock : espace réservé seulement si le dock remplace la barre Windows, est visible et non masqué
                 // automatiquement ; sinon (ou si la barre Windows est rétablie) tout est libéré.
                 bool staticBar = !Store.State.DockAutoHide && Store.State.DockVisible && owner.TaskbarEnabled;
-                frame.SetDockBar(Text(args, "dockScreen"), staticBar ? Number(args, "dockBar") : 0);
+                frame.SetDockBar(Text(args, "dockScreen"), Text(args, "dockEdge"), staticBar ? Number(args, "dockBar") : 0);
                 if (!shown)
                     CapturingShortcut = false;
                 page = (int)Number(args, "page");

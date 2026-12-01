@@ -1,33 +1,51 @@
-// C# 12 / DockBarGeometry.cs / calculs purs de la réservation du bord bas (dock en barre fixe) : aucun appel système.
+// Edge-aware Windows appbar geometry shared by the dock and the screen frame.
 using System;
 namespace PanneauxGlass;
 
 internal static class DockBarGeometry
 {
-    // Marge historique ajoutée à l'épaisseur du cadre pour la bande réservée (px logiques).
     const int FrameMargin = 4;
 
-    // Réservation du cadre sur un bord (px physiques) : épaisseur + marge, mise à l'échelle de l'écran.
-    internal static int FrameInset(int thickness, double scale) => (int)Math.Round((thickness + FrameMargin) * scale);
+    internal static int FrameInset(int thickness, double scale)
+        => scale > 0 ? Math.Max(0, (int)Math.Round((thickness + FrameMargin) * scale)) : 0;
 
-    // Réservation de la barre fixe (px physiques). `logicalHeight` = hauteur logique de la barre, bande du cadre incluse ;
-    // 0 ou négatif : pas de barre fixe.
-    internal static int BarInset(double logicalHeight, double scale)
-        => logicalHeight > 0 && scale > 0 ? Math.Max(1, (int)Math.Round(logicalHeight * scale)) : 0;
+    internal static int BarInset(double logicalSize, double scale)
+        => logicalSize > 0 && scale > 0 ? Math.Max(1, (int)Math.Round(logicalSize * scale)) : 0;
 
-    // Réservation finale du bord bas de l'écran du dock : la barre englobe la bande du cadre, donc le maximum et non la somme.
+    // Dock size is width on left/right edges and height on top/bottom edges.
+    internal static int EdgeInset(bool frameOn, int thickness, double logicalSize, double scale)
+        => Math.Max(frameOn ? FrameInset(thickness, scale) : 0, BarInset(logicalSize, scale));
+
     internal static int BottomInset(bool frameOn, int thickness, double logicalBarHeight, double scale)
-        => Math.Max(frameOn ? FrameInset(thickness, scale) : 0, BarInset(logicalBarHeight, scale));
+        => EdgeInset(frameOn, thickness, logicalBarHeight, scale);
 
-    // Rectangle réservé en bas de `bounds` (limites physiques de l'écran) : pleine largeur, `inset` px de haut, borné à l'écran.
-    internal static Native.Rect BottomRect(Native.Rect bounds, int inset)
+    internal static Native.Rect EdgeRect(Native.Rect bounds, uint edge, int inset) => edge switch
     {
-        int height = Math.Clamp(inset, 0, Math.Max(0, bounds.Bottom - bounds.Top));
-        return new Native.Rect { Left = bounds.Left, Top = bounds.Bottom - height, Right = bounds.Right, Bottom = bounds.Bottom };
-    }
+        0 => new Native.Rect
+        {
+            Left = bounds.Left, Top = bounds.Top,
+            Right = bounds.Left + Math.Clamp(inset, 0, Math.Max(0, bounds.Right - bounds.Left)), Bottom = bounds.Bottom
+        },
+        1 => new Native.Rect
+        {
+            Left = bounds.Left, Top = bounds.Top, Right = bounds.Right,
+            Bottom = bounds.Top + Math.Clamp(inset, 0, Math.Max(0, bounds.Bottom - bounds.Top))
+        },
+        2 => new Native.Rect
+        {
+            Left = bounds.Right - Math.Clamp(inset, 0, Math.Max(0, bounds.Right - bounds.Left)),
+            Top = bounds.Top, Right = bounds.Right, Bottom = bounds.Bottom
+        },
+        3 => new Native.Rect
+        {
+            Left = bounds.Left, Top = bounds.Bottom - Math.Clamp(inset, 0, Math.Max(0, bounds.Bottom - bounds.Top)),
+            Right = bounds.Right, Bottom = bounds.Bottom
+        },
+        _ => throw new ArgumentOutOfRangeException(nameof(edge))
+    };
 
-    // Vrai si la zone de travail `work` exclut bien la bande réservée `reserved` sur `edge` (0 gauche, 1 haut, 2 droite, 3 bas).
-    // Faux = Windows a effacé la zone de travail alors que l'appbar est toujours enregistré : il faut renvoyer ABM_SETPOS.
+    internal static Native.Rect BottomRect(Native.Rect bounds, int inset) => EdgeRect(bounds, 3, inset);
+
     internal static bool Honoured(uint edge, Native.Rect reserved, Native.Rect work) => edge switch
     {
         0 => work.Left >= reserved.Right,

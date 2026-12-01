@@ -10,8 +10,9 @@ import qs.services
 EdgeRail {
     id: rail
     side: "right"
-    allowed: Bridge.settings.socialRailVisible ?? true
-    title: "Panneaux · " + qsTr("Réseaux sociaux")
+    allowed: (Bridge.settings.socialRailVisible ?? true) && (Bridge.settings.dockEdge ?? "left") !== "right"
+    onAllowedChanged: if (!allowed) shown = false
+    title: "Panneaux · " + qsTr("Système et réseaux")
     objectName: "socialRail"
     contentW: 54
     chevronW: 28
@@ -30,6 +31,58 @@ EdgeRail {
             x: rail.width - rail.contentBump + Appearance.padding.large
             y: (parent.height - height) / 2
             spacing: Appearance.spacing.normal
+            // System shortcuts share the existing right rail; no second overlapping edge window is created.
+            IconButton {
+                objectName: "systemVolume"
+                Layout.alignment: Qt.AlignHCenter
+                icon: ((Bridge.controls ?? {}).muted ?? false) ? "volume_off" : "volume_up"
+                type: IconButton.Text
+                onClicked: Bridge.navigate("controls")
+                HoverHandler { id: volumeHover }
+                ShellToolTip { visible: volumeHover.hovered; delay: 350; text: qsTr("Sortie audio et volume") }
+            }
+            IconButton {
+                objectName: "systemBrightness"
+                Layout.alignment: Qt.AlignHCenter
+                icon: "brightness_6"
+                type: IconButton.Text
+                onClicked: Bridge.navigate("controls")
+                HoverHandler { id: brightnessHover }
+                ShellToolTip { visible: brightnessHover.hovered; delay: 350; text: qsTr("Luminosité et affichage") }
+            }
+            IconButton {
+                objectName: "systemWifi"
+                Layout.alignment: Qt.AlignHCenter
+                icon: ((Bridge.controls ?? {}).wifiOn ?? false) ? "wifi" : "wifi_off"
+                type: IconButton.Text
+                onClicked: Bridge.action("radio", { kind: "wifi" })
+                HoverHandler { id: wifiHover }
+                ShellToolTip { visible: wifiHover.hovered; delay: 350; text: qsTr("Wi-Fi") }
+            }
+            IconButton {
+                objectName: "systemBluetooth"
+                Layout.alignment: Qt.AlignHCenter
+                icon: ((Bridge.controls ?? {}).bluetoothOn ?? false) ? "bluetooth" : "bluetooth_disabled"
+                type: IconButton.Text
+                onClicked: Bridge.action("radio", { kind: "bluetooth" })
+                HoverHandler { id: bluetoothHover }
+                ShellToolTip { visible: bluetoothHover.hovered; delay: 350; text: qsTr("Bluetooth") }
+            }
+            IconButton {
+                objectName: "systemMicrophone"
+                Layout.alignment: Qt.AlignHCenter
+                icon: ((Bridge.quick ?? {}).micMute?.on ?? false) ? "mic_off" : "mic"
+                type: IconButton.Text
+                onClicked: Bridge.action("quickToggle", { id: "micMute" })
+                HoverHandler { id: micHover }
+                ShellToolTip { visible: micHover.hovered; delay: 350; text: qsTr("Микрофон") }
+            }
+            Rectangle {
+                Layout.alignment: Qt.AlignHCenter
+                Layout.preferredWidth: Appearance.px(34)
+                Layout.preferredHeight: 1
+                color: Colours.palette.m3outlineVariant
+            }
             Repeater {
                 model: rail.networks
                 Item {

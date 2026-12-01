@@ -26,8 +26,9 @@ var ITEMS = {
 var ORDER = ["start", "recycle", "files", "search", "autoTile", "running", "volume", "network", "settings", "power",
     "wifi", "bluetooth", "airplane", "micMute", "keepAwake", "nightLight", "focus"];
 
-var DEFAULT_BAR = ["start", "recycle", "files", "search", "volume", "network", "settings", "power"];
-var DEFAULT_DRAWER = ["autoTile", "running", "wifi", "bluetooth", "micMute", "keepAwake"];
+// Default Caelestia-style rail: launchers and applications stay on the left; system shortcuts live in the drawer/right status rail.
+var DEFAULT_BAR = ["start", "recycle", "files", "search", "settings"];
+var DEFAULT_DRAWER = ["autoTile", "running", "volume", "network", "power", "wifi", "bluetooth", "micMute", "keepAwake"];
 
 function known(id) {
     return Object.prototype.hasOwnProperty.call(ITEMS, id);

@@ -29,6 +29,10 @@ internal sealed partial class QtShellBridge : IDisposable
     readonly Queue<(string name, long epoch)> events = new();
     long frontendEpoch;
     readonly Action networkChanged;
+    readonly Action virtualDesktopChanged;
+    readonly object desktopSyncGate = new();
+    uint syncedFrontendDesktopPid;
+    Guid syncedFrontendDesktopId;
 
     // Services système lourds (registre, threads audio, Explorateur) : créés par le constructeur de production seulement ;
     // les tests passent par les ports (BridgePorts.cs), jamais par ces champs.
@@ -162,6 +166,7 @@ internal sealed partial class QtShellBridge : IDisposable
         dictation = null!;
         dismissal = null!;
         networkChanged = null!;
+        virtualDesktopChanged = null!;
         root = cache = parts.Directory;
     }
 
@@ -251,7 +256,14 @@ internal sealed partial class QtShellBridge : IDisposable
         };
         NetworkKindWatcher.Changed += networkChanged;
         NetworkKindWatcher.Start();
-        VirtualDesktops.Changed += networkChanged;
+        virtualDesktopChanged = () =>
+        {
+            if (disposed)
+                return;
+            SyncFrontendDesktopWindows();
+            networkChanged();
+        };
+        VirtualDesktops.Changed += virtualDesktopChanged;
         VirtualDesktops.Start();
         FullscreenWatcher.IgnoredPids = () => new[] { (uint)(Volatile.Read(ref frontend)?.Id ?? 0), Volatile.Read(ref frontendWindowPid) };
         FullscreenWatcher.Changed += FullscreenChanged;
@@ -260,6 +272,27 @@ internal sealed partial class QtShellBridge : IDisposable
         foreach (var entry in Store.HomeFavorites().Take(16))
             LoadIcon(entry);
 
+    }
+
+    // Keep only Winlestia's own top-level Qt windows on the active Windows desktop.
+    // User applications are never enumerated or moved: the PID boundary is the frontend process.
+    void SyncFrontendDesktopWindows()
+    {
+        uint pid = Volatile.Read(ref frontendWindowPid);
+        Guid desktopId = VirtualDesktops.Current.DesktopId;
+        if (pid == 0 || desktopId == Guid.Empty)
+            return;
+        lock (desktopSyncGate)
+        {
+            if (pid == syncedFrontendDesktopPid && desktopId == syncedFrontendDesktopId)
+                return;
+            if (VirtualDesktopShellWindows.TryMoveProcessWindows(pid, desktopId, out int windows) && windows > 0)
+            {
+                syncedFrontendDesktopPid = pid;
+                syncedFrontendDesktopId = desktopId;
+                Store.Log($"Fenêtres du shell synchronisées avec le bureau virtuel ({windows} fenêtre(s)).");
+            }
+        }
     }
 
     // Démarre (ou relance) le processus du frontend. Lève si le processus ne peut pas être créé.
@@ -447,7 +480,7 @@ internal sealed partial class QtShellBridge : IDisposable
         telemetry.Dispose();
         NetworkKindWatcher.Changed -= networkChanged;
         NetworkKindWatcher.Stop();
-        VirtualDesktops.Changed -= networkChanged;
+        VirtualDesktops.Changed -= virtualDesktopChanged;
         VirtualDesktops.Stop();
         FullscreenWatcher.Changed -= FullscreenChanged;
         FullscreenWatcher.Stop();

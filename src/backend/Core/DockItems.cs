@@ -12,8 +12,8 @@ internal static class DockItems
     internal static readonly string[] Toggles = { "wifi", "bluetooth", "airplane", "micMute", "keepAwake" };
     internal static readonly string[] Shortcuts = { "nightLight", "focus" };
     internal static readonly string[] All = Launchers.Concat(Tools).Concat(Toggles).Concat(Shortcuts).ToArray();
-    internal static readonly string[] DefaultBar = { "start", "recycle", "files", "search", "volume", "network", "settings", "power" };
-    internal static readonly string[] DefaultDrawer = { "autoTile", "running", "wifi", "bluetooth", "micMute", "keepAwake" };
+    internal static readonly string[] DefaultBar = { "start", "recycle", "files", "search", "settings" };
+    internal static readonly string[] DefaultDrawer = { "autoTile", "running", "volume", "network", "power", "wifi", "bluetooth", "micMute", "keepAwake" };
     internal const string Required = "settings";
 
     internal static (List<string> Bar, List<string> Drawer) Normalise(IEnumerable<string>? bar, IEnumerable<string>? drawer)

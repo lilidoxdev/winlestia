@@ -42,6 +42,63 @@ public class DockBarTests
     }
 
     [Fact]
+    public void LegacyDefaultDockLayoutMovesSystemShortcutsIntoTheDrawer()
+    {
+        var legacy = new Preferences
+        {
+            SettingsSchema = 2,
+            DockBar = new() { "start", "recycle", "files", "search", "volume", "network", "settings", "power" },
+            DockDrawer = new() { "autoTile", "running", "wifi", "bluetooth", "micMute", "keepAwake" }
+        };
+        Store.MigrateSettings(legacy);
+        Assert.Equal(DockItems.DefaultBar, legacy.DockBar);
+        Assert.Equal(DockItems.DefaultDrawer, legacy.DockDrawer);
+        Assert.Equal(3, legacy.SettingsSchema);
+    }
+
+    [Fact]
+    public void CustomDockLayoutIsPreservedByMigration()
+    {
+        var custom = new Preferences
+        {
+            SettingsSchema = 2,
+            DockBar = new() { "start", "settings", "files" },
+            DockDrawer = new() { "volume", "network" }
+        };
+        Store.MigrateSettings(custom);
+        Assert.Equal(new[] { "start", "settings", "files" }, custom.DockBar);
+        Assert.Equal(new[] { "volume", "network" }, custom.DockDrawer);
+    }
+
+    [Fact]
+    public void DockEdgeDefaultsToTheCaelestiaLeftRail()
+    {
+        Assert.Equal("left", new Preferences().DockEdge);
+        Assert.Equal("right", JsonSerializer.Deserialize<Preferences>("{\"DockEdge\":\"right\"}")!.DockEdge);
+    }
+
+    [Theory]
+    [InlineData(0u, -100, -50, -10, 1050)]
+    [InlineData(1u, -100, -50, 1900, 40)]
+    [InlineData(2u, 1810, -50, 1900, 1050)]
+    [InlineData(3u, -100, 960, 1900, 1050)]
+    public void EdgeRectKeepsTheReservationInsideTheSelectedEdge(uint edge, int left, int top, int right, int bottom)
+    {
+        var bounds = new Native.Rect { Left = -100, Top = -50, Right = 1900, Bottom = 1050 };
+        var rect = DockBarGeometry.EdgeRect(bounds, edge, 90);
+        Assert.Equal((left, top, right, bottom), (rect.Left, rect.Top, rect.Right, rect.Bottom));
+    }
+
+    [Fact]
+    public void EdgeInsetUsesTheLargerOfFrameAndDock()
+    {
+        Assert.Equal(80, DockBarGeometry.EdgeInset(true, 16, 80, 1));
+        Assert.Equal(DockBarGeometry.FrameInset(16, 1), DockBarGeometry.EdgeInset(true, 16, 0, 1));
+        Assert.Equal(80, DockBarGeometry.EdgeInset(false, 16, 80, 1));
+        Assert.Equal(0, DockBarGeometry.EdgeInset(false, 16, 0, 1));
+    }
+
+    [Fact]
     public void BottomRectSpansTheFullWidthAndStaysOnScreen()
     {
         var bounds = new Native.Rect { Left = -1920, Top = 0, Right = 0, Bottom = 1080 };

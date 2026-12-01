@@ -5,8 +5,9 @@ import qs.config
 import "."
 
 // Petit aperçu décoratif (≈ 120×72) des pages Dock, Raccourcis et Médias : montre en direct où à l'écran agit un réglage.
-// kind : dock | dockMode | iconSize | dockScale | peripheral | dockLayout | rail | autoTile | tiles | shortcut | osd | pill | lyrics | dictation
-// value : booléen (interrupteurs), taille en px (iconSize), échelle du dock en % (dockScale), nombre d'éléments de la barre (dockLayout), variante (tiles :
+// kind : dock | dockEdge | dockMode | iconSize | dockScale | peripheral | dockLayout | rail | autoTile | tiles | shortcut | osd | pill | lyrics | dictation
+// value : booléen ; dockEdge = left/right/top/bottom ; iconSize = px ; dockScale = % ;
+// dockLayout = nombre d'éléments ; tiles = focus/swap/float/grow/shrink/exclude.
 //         focus | swap | float | grow | shrink | exclude), identifiant du raccourci (shortcut).
 // value2 : côté (rail : left | right), nombre d'appareils (peripheral), éléments du tiroir (dockLayout),
 //          combinaison de touches (shortcut), nom de la touche (dictation).
@@ -332,6 +333,29 @@ Item {
                                 }
                             }
                         }
+                    }
+                }
+
+                // ---- dockEdge : app bar anchored to any monitor edge ----
+                Item {
+                    visible: root.kind === "dockEdge"
+                    anchors.fill: parent
+
+                    Win {
+                        x: parent.width * 0.15
+                        y: parent.height * 0.12
+                        width: parent.width * 0.7
+                        height: parent.height * 0.76
+                    }
+                    Fade {
+                        radius: Appearance.rounding.small
+                        color: root.tone(root.pal.m3primary, 0.85)
+                        x: root.sid === "left" ? 2
+                            : root.sid === "right" ? parent.width - width - 2 : parent.width * 0.1
+                        y: root.sid === "top" ? 2
+                            : root.sid === "bottom" ? parent.height - height - 2 : parent.height * 0.1
+                        width: root.sid === "left" || root.sid === "right" ? 10 : parent.width * 0.8
+                        height: root.sid === "top" || root.sid === "bottom" ? 9 : parent.height * 0.8
                     }
                 }
 
