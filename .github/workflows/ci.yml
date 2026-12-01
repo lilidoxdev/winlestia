@@ -170,6 +170,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
           $env:CMAKE_BUILD_PARALLEL_LEVEL = '2'
           $env:CL = '/MP2'
+          $env:MSBUILDDISABLENODEREUSE = '1'
           python -m pip install --upgrade pip
           python -m pip install --no-deps --require-hashes -r src/frontend/requirements-build.lock.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
