@@ -101,6 +101,8 @@ jobs:
 
       - name: Verify C# formatting
         shell: pwsh
+        env:
+          GITHUB_EVENT_BEFORE: ${{ github.event.before }}
         run: |
           foreach ($project in @(
             'src/backend/Panneaux.Glass.csproj',
@@ -183,6 +185,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pip install pytest jsonschema
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # All runtime packages are hash-locked. pip check validates the installed graph;
+          # test-only tools are installed without pulling unpinned runtime dependencies.
           python -m pip check
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
