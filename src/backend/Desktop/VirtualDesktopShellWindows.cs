@@ -63,12 +63,13 @@ internal static class VirtualDesktopShellWindows
             var activeManager = (IVirtualDesktopManager)new VirtualDesktopManagerCom();
             manager = activeManager;
 
+            int windowCount = 0;
             bool enumerated = EnumWindows((window, _) =>
             {
                 GetWindowThreadProcessId(window, out uint ownerPid);
                 if (ownerPid != processId)
                     return true;
-                windows++;
+                windowCount++;
                 if (activeManager.GetWindowDesktopId(window, out Guid currentDesktop) != 0)
                 {
                     complete = false;
@@ -82,6 +83,7 @@ internal static class VirtualDesktopShellWindows
                 }
                 return true;
             }, IntPtr.Zero);
+            windows = windowCount;
             return enumerated && complete;
         }
         catch (Exception ex)
