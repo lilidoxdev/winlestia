@@ -242,7 +242,7 @@
       "required": ["children"]
     },
     "node": {
-      "oneOf": [
+      "anyOf": [
         { "$ref": "#/$defs/column" },
         { "$ref": "#/$defs/row" },
         { "$ref": "#/$defs/stack" },
