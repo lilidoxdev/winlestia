@@ -105,18 +105,10 @@ jobs:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PUSH_BEFORE: ${{ github.event.before }}
         run: |
-          # Existing legacy files are not fully formatted; enforce the policy on changed C# files.
+          # Compare against the PR target or the previous push commit.
           $base = $env:PR_BASE
           if (-not $base) { $base = $env:PUSH_BEFORE }
           if (-not $base -or $base -match '^0+
-          $changed = @(git diff --name-only $base $env:GITHUB_SHA -- '*.cs')
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (-not $changed) {
-            Write-Host 'No C# files changed; formatting check skipped.'
-            exit 0
-          }
-          dotnet format whitespace src/backend/Panneaux.Glass.csproj --include $changed --verify-no-changes --no-restore
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: .NET unit tests and coverage
         shell: pwsh
@@ -311,6 +303,16 @@ jobs:
             git fetch --no-tags origin main
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             $base = 'origin/main'
+          }
+          # The checkout may not contain the event's before commit (for example after a force-push).
+          git cat-file -e "$base^{commit}" 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            git fetch --no-tags origin $base
+            if ($LASTEXITCODE -ne 0) {
+              git fetch --no-tags origin main
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+              $base = 'origin/main'
+            }
           }
           $changed = @(git diff --name-only $base $env:GITHUB_SHA -- '*.cs')
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
