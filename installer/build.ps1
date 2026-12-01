@@ -168,7 +168,7 @@ Write-Host '→ Build environment Python' -ForegroundColor Cyan
 $pythonBuildEnv = Join-Path $root 'build\python-build-venv'
 if (-not (Test-Path (Join-Path $pythonBuildEnv 'Scripts\python.exe'))) {
     python -m venv $pythonBuildEnv
-    if ($LASTEXITCODE -ne 0) { throw 'Création de l’environnement de build Python échouée.' }
+    if ($LASTEXITCODE -ne 0) { throw "Création de l'environnement de build Python échouée." }
 }
 $buildPython = Join-Path $pythonBuildEnv 'Scripts\python.exe'
 & $buildPython -m pip install --disable-pip-version-check --no-deps --require-hashes -r (Join-Path $root 'src\frontend\requirements-build.lock.txt')
