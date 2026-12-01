@@ -164,8 +164,13 @@ jobs:
       - name: Install Python build and runtime dependencies
         shell: pwsh
         env:
+<<<<<<< HEAD
           TEMP: C:\\t
           TMP: C:\\t
+=======
+          TEMP: 'C:\t'
+          TMP: 'C:\t'
+>>>>>>> c55e4d9b88babaa6f97576fece0b80557f568695
         run: |
           New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
           $env:CMAKE_BUILD_PARALLEL_LEVEL = '2'

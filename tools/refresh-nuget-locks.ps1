@@ -13,12 +13,9 @@ $projects = @(
     'tests/Winlestia.Tests/Winlestia.Tests.csproj',
     'tests/VsCodeTheme/VsCodeTheme.csproj'
 )
-
 Push-Location $root
 try {
     if ($CheckOnly) {
-        # Check the committed lock files without rewriting them. Restore in locked mode
-        # fails if a project file and its existing packages.lock.json are out of sync.
         foreach ($project in $projects) {
             Write-Host "Checking NuGet lock: $project" -ForegroundColor Cyan
             dotnet restore $project --locked-mode
