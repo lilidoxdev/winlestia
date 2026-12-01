@@ -68,8 +68,12 @@ if (-not (Get-Command cmake.exe -ErrorAction SilentlyContinue)) {
 }
 
 if ($InitializeOnly) {
-    Write-Host "MSVC: $(& cl.exe 2>&1 | Select-Object -First 1)" -ForegroundColor Green
-    Write-Host "CMake: $((Get-Command cmake.exe).Source)" -ForegroundColor Green
+    # Do not execute cl.exe here: PowerShell 7 may treat the compiler's stderr version banner
+    # as a terminating native-command error when ErrorActionPreference is Stop.
+    $compiler = Get-Command cl.exe -ErrorAction Stop
+    $cmakeCommand = Get-Command cmake.exe -ErrorAction Stop
+    Write-Host "MSVC compiler: $($compiler.Source)" -ForegroundColor Green
+    Write-Host "CMake: $($cmakeCommand.Source)" -ForegroundColor Green
     return
 }
 
