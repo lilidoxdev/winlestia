@@ -8,7 +8,7 @@ from win_native import MonitorInfo, user32
 from PySide6.QtWidgets import QApplication
 from PySide6.QtGui import QCursor, QRegion
 from PySide6.QtCore import QRect, Qt, QTimer
-from interaction import is_fullscreen
+from interaction import EdgeHoverGate, is_fullscreen, should_expand_top_peek
 
 
 def pill_blocks_edge(pill, x, expanded, reaching):
@@ -334,6 +334,13 @@ class PointerMixin:
             and abs(point.x() - geometry.center().x()) < 460
             and not pill_blocks_edge(pill, point.x(), bool(pill_win and pill_win.property('expanded')), reaching)
         )
+        # A hover already present during startup must not reveal the shell. Arm only after the
+        # pointer has first left the activation zone; then reveal once per real edge entry.
+        edge_gate = getattr(self, '_top_edge_gate', None)
+        if edge_gate is None:
+            edge_gate = self._top_edge_gate = EdgeHoverGate()
+        top_edge_entered = edge_gate.update(top_edge)
+        top_edge_trigger = top_edge_entered or (top_edge and self.peek_screen == screen.name())
         # Plein écran : seul un maintien sur la bande de 1-2 px ouvre le panneau (révélation Win active : ouverture immédiate).
         self.top_dwell_track(
             full and top_edge and point.y() <= geometry.top() + 1 and self.peek_screen != screen.name()
@@ -343,12 +350,22 @@ class PointerMixin:
             if self.top_shown():
                 self.navigate('close')
             self.away_top = 0
-        elif top_edge and (not full or self.peek_screen == screen.name()):
+        elif top_edge_trigger and (not full or self.peek_screen == screen.name()):
             if not self.winjets_editing():
                 self.shellEvent.emit('peek')
             self.away_top = 0
         elif top_inside:
             self.away_top = 0
+            # Match Caelestia's dashboard.showOnHover behaviour: the edge preview is only a
+            # trigger surface; entering it expands the complete dashboard, not just its tab strip.
+            if should_expand_top_peek(
+                peek_only=bool(self.top.property('peekOnly')),
+                pointer_inside=True,
+                mouse_pressed=QApplication.mouseButtons() != Qt.NoButton,
+                file_dragging=bool(getattr(self, '_file_drag_down', False)),
+                winjets_editing=self.winjets_editing(),
+            ):
+                self.navigate('dashboard')
             self.top_seen = True
         elif (
             self.top_shown()

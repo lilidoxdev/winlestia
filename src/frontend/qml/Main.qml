@@ -20,6 +20,8 @@ Window {
         // Passe de rendu à blanc : fenêtre ni activable ni cible de la souris tant qu'elle est garée hors écran.
         | (warmParked ? (Qt.WindowDoesNotAcceptFocus | Qt.WindowTransparentForInput) : 0)
     property bool peek: Bridge.preview
+    // True only for the transient edge-hover strip; becomes false as soon as the full dashboard opens.
+    readonly property bool peekOnly: pageMode === "dashboard" && peek && !vis.dashboard
     readonly property bool winjetsEditing: !!Bridge.winjets && Bridge.winjets.editMode === true  // édition des Winjets : le panneau ne s'ouvre pas
     property bool edgePeek: false  // peek né d'un maintien sur le bord haut (événement shell), seul autorisé en plein écran
     property string pageMode: "dashboard"

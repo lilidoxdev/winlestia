@@ -1,6 +1,46 @@
-# Python 3.12 / Windows 11. Politique pure de bord et de plein écran, séparée du rendu.
+# Python 3.12+ / Windows 10-11. Politique pure de bord et de plein écran, séparée du rendu.
 def is_fullscreen(style, maximized, client, screen):
     return all(abs(a - b) <= 2 for a, b in zip(client, screen))
+
+
+class EdgeHoverGate:
+    """Require an exit before the first hover activation to avoid startup edge popups."""
+
+    def __init__(self):
+        self._armed = False
+        self._inside = False
+
+    def update(self, inside):
+        inside = bool(inside)
+        if not inside:
+            self._inside = False
+            self._armed = True
+            return False
+
+        entered = not self._inside
+        self._inside = True
+        if entered and self._armed:
+            self._armed = False
+            return True
+        return False
+
+
+def should_expand_top_peek(
+    *,
+    peek_only,
+    pointer_inside,
+    mouse_pressed,
+    file_dragging,
+    winjets_editing,
+):
+    """Expand the transient top strip only for intentional, non-drag hover."""
+    return bool(
+        peek_only
+        and pointer_inside
+        and not mouse_pressed
+        and not file_dragging
+        and not winjets_editing
+    )
 
 
 class EdgePolicy:
