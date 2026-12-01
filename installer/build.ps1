@@ -166,10 +166,7 @@ Expand-Archive -Path $zip -DestinationPath $pyDir -Force
 
 Write-Host '→ Build environment Python' -ForegroundColor Cyan
 $pythonBuildEnv = Join-Path $root 'build\python-build-venv'
-if (-not (Test-Path (Join-Path $pythonBuildEnv 'Scripts\python.exe'))) {
-    python -m venv $pythonBuildEnv
-    if ($LASTEXITCODE -ne 0) { throw 'Failed to create the Python build environment.' }
-}
+
 $buildPython = Join-Path $pythonBuildEnv 'Scripts\python.exe'
 & $buildPython -m pip install --disable-pip-version-check --no-deps --require-hashes -r (Join-Path $root 'src\frontend\requirements-build.lock.txt')
 if ($LASTEXITCODE -ne 0) { throw "Installation des dépendances de build Python échouée." }
