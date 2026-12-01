@@ -22,7 +22,7 @@ $ErrorActionPreference = 'Stop'
 $root    = Split-Path $PSScriptRoot -Parent
 $payload = Join-Path $root 'build\payload'
 $filesStage = Join-Path $root 'build\files-staging'
-$pythonVersion = '3.12.10'
+$pythonVersion = '3.14.10'
 # SHA256 de python-3.14.10-embed-amd64.zip (MD5 fe8ef205f2e9c3ba44d0cf9954e1abd3 confirmé sur la page de release python.org)
 $pythonSha256 = '90905e64a840557d8c1bc4f5b74db3d7ee85e3ffb217611cac1c7813acea4159'
 # Version unique lue dans Directory.Build.props
