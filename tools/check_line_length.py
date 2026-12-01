@@ -22,7 +22,7 @@ EXCLUDE = (
     "*/obj/*",
     "*/bin/*",
 )
-HUNK = re.compile(r"^@@ -\\d+(?:,\\d+)? \\+(\\d+)(?:,(\\d+))? @@")
+HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 
 
 def git(*args: str) -> str:
@@ -38,7 +38,7 @@ def git(*args: str) -> str:
 
 
 def tracked_files() -> list[str]:
-    return [path for path in git("ls-files", "-z").split("\\0") if path]
+    return [path for path in git("ls-files", "-z").split("\0") if path]
 
 
 def in_scope(path: str) -> bool:
