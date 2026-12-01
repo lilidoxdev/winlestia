@@ -168,10 +168,12 @@ jobs:
           TMP: C:\\t
         run: |
           New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
+          $env:CMAKE_BUILD_PARALLEL_LEVEL = '2'
+          $env:CL = '/MP2'
           python -m pip install --upgrade pip
           python -m pip install --no-deps --require-hashes -r src/frontend/requirements-build.lock.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m pip install --no-build-isolation --no-deps --require-hashes -r src/frontend/requirements.lock.txt
+          python -m pip install --no-build-isolation --no-deps --no-cache-dir --require-hashes -r src/frontend/requirements.lock.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pip install pytest jsonschema
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
