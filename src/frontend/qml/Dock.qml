@@ -309,7 +309,8 @@ Window {
                 anchors.bottomMargin: dock.vertical && !dock.pinned ? dock.sideMargins / 2 : dock.pinned ? 0 : Appearance.padding.smaller
                 anchors.leftMargin: dock.vertical ? Appearance.padding.smaller : Bridge.frameEnabled && !Bridge.screenFullscreen ? 34 : Appearance.spacing.large
                 anchors.rightMargin: dock.vertical ? Appearance.padding.smaller : Bridge.frameEnabled && !Bridge.screenFullscreen ? 34 : Appearance.spacing.large
-                spacing: Appearance.padding.small
+                rowSpacing: Appearance.padding.small
+                columnSpacing: Appearance.padding.small
                 Item {
                     objectName: "dockStart"
                     visible: dock.launcherShown("start")
