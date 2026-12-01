@@ -1,6 +1,7 @@
 # Locked for CPython 3.14 / Windows x64. All distributions are verified by SHA-256.
-# PySide6 uses the stable CPython abi3 wheel; material-color-utilities is built from its verified sdist.
+# PySide6 uses the stable CPython abi3 wheel; install the prebuilt, hash-locked wheel for material-color-utilities.
 material-color-utilities==0.2.6 \
+    --only-binary=:all: \
     --hash=sha256:40840387817eea3ac3a5f5fb9928583ff5bcfd070c83097efe5e77b62e098102
 numpy==2.5.4 \
     --hash=sha256:2ca144f15135b6212a5c47b1e2aeca6e412f102f95a2d5d88d8aec77eb255de3
