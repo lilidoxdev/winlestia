@@ -96,6 +96,8 @@ ColumnLayout {
 
         SettingsRow {
             rowId: "socialRail"
+            hint: (Bridge.settings.dockEdge ?? "left") === "right"
+                ? qsTr("Le rail latéral est désactivé sur la droite car le dock occupe ce bord ; ses commandes restent dans le tiroir du dock.") : ""
             preview: Component {
                 SystemPreview {
                     kind: "rail"

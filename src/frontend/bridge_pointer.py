@@ -320,6 +320,13 @@ class PointerMixin:
         pill_win = self.pill_window() if point.y() < geometry.top() + 400 else None
         # Seulement si la Pilule est sur l'écran du pointeur.
         pill = pill_win.geometry() if pill_win is not None else None
+        dock_edge = self._state.get('settings', {}).get('dockEdge', 'left')
+        dock_top_overlap = (
+            dock_edge == 'top'
+            and self.dock is not None
+            and self.dockVisible
+            and self.dock.geometry().adjusted(-4, -4, 4, 4).contains(point)
+        )
         # La Pilule se déplace sur le périmètre : seule sa position réelle compte, et seulement si elle touche le bord haut.
         if pill is not None and (not geometry.contains(pill.center()) or pill.top() > geometry.top() + 80):
             pill = None
@@ -332,6 +339,7 @@ class PointerMixin:
             <= point.y()
             <= geometry.top() + int(self._state.get("settings", {}).get("topActivationMargin", 2))
             and abs(point.x() - geometry.center().x()) < 460
+            and not dock_top_overlap
             and not pill_blocks_edge(pill, point.x(), bool(pill_win and pill_win.property('expanded')), reaching)
         )
         # A hover already present during startup must not reveal the shell. Arm only after the
@@ -380,11 +388,10 @@ class PointerMixin:
                 self.navigate('close')
         else:
             self.away_top = 0  # panneau retenu (saisie, bouton enfoncé...) : le délai de grâce repart à zéro
-        if self.social_win and self.socialRailVisible:
+        if self.social_win and self.socialRailVisible and dock_edge != 'right':
             self.edge_rail(self.social_win, 'right', point, geometry, full, now)
         else:
             self.away_social = 0
-        dock_edge = self._state.get('settings', {}).get('dockEdge', 'left')
         if self.bookmarks_win and self.bookmarksRailVisible and dock_edge != 'left':
             self.edge_rail(self.bookmarks_win, 'left', point, geometry, full, now)
         else:
@@ -470,7 +477,8 @@ class PointerMixin:
         dock_edge = self._state.get('settings', {}).get('dockEdge', 'left')
         if self.bookmarksRailVisible and dock_edge != 'left':
             edges.append(point.x() - geometry.left())
-        if self.socialRailVisible:
+        dock_edge = self._state.get('settings', {}).get('dockEdge', 'left')
+        if self.socialRailVisible and dock_edge != 'right':
             edges.append(geometry.right() - point.x())
         near = min(edges) <= 48
         active = (

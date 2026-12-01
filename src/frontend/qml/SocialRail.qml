@@ -10,7 +10,8 @@ import qs.services
 EdgeRail {
     id: rail
     side: "right"
-    allowed: Bridge.settings.socialRailVisible ?? true
+    allowed: (Bridge.settings.socialRailVisible ?? true) && (Bridge.settings.dockEdge ?? "left") !== "right"
+    onAllowedChanged: if (!allowed) shown = false
     title: "Panneaux · " + qsTr("Système et réseaux")
     objectName: "socialRail"
     contentW: 54
