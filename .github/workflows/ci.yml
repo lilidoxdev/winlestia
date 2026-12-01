@@ -202,8 +202,8 @@ jobs:
                 [ref]$tokens,
                 [ref]$errors
               )
-              foreach ($error in $errors) {
-                Write-Host "$($file.FullName): $($error.Message)"
+              foreach ($parseError in $errors) {
+                Write-Host "$($file.FullName): $($parseError.Message)"
                 $bad++
               }
             }
