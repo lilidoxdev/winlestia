@@ -1,6 +1,5 @@
-# Python 3.14 x64 runtime for Winlestia Qt frontend.
-# Versions are pinned; requirements.lock.txt contains the Windows x64 wheel/sdist SHA-256 hashes.
-PySide6==6.12.1
+# Python 3.14 x64 frontend runtime.
+# requirements.lock.txt is the authoritative hash-locked install manifest.
 PySide6-Essentials==6.12.1
 PySide6-Addons==6.12.1
 shiboken6==6.12.1
