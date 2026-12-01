@@ -64,8 +64,14 @@ $missingNative = @('RETABLIR_BARRE_WINDOWS.exe','SECOURS_BUREAU.exe','GlassBackd
     Where-Object { -not (Test-Path (Join-Path $nativeDir $_)) }
 # MSVC is also required to compile material-color-utilities for the embedded Python 3.14 runtime.
 $msvcMissing = -not (Get-Command cl.exe -ErrorAction SilentlyContinue)
-if (($missingNative -or $msvcMissing) -and -not $CI) {
+$cmakeMissing = -not (Get-Command cmake.exe -ErrorAction SilentlyContinue)
+if ($missingNative -and -not $CI) {
     & (Join-Path $root 'tools\build-native.ps1')
+    if ($LASTEXITCODE -ne 0) { throw 'Native helper compilation failed.' }
+}
+elseif ($msvcMissing -or $cmakeMissing) {
+    # Native tools may already exist in the workspace; initialize the environment without rebuilding them.
+    & (Join-Path $root 'tools\build-native.ps1') -InitializeOnly
     if ($LASTEXITCODE -ne 0) { throw 'Native/MSVC initialization failed.' }
 }
 

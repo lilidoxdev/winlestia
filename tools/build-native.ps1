@@ -1,5 +1,7 @@
 ﻿# Compile les composants natifs (MSVC) dans src\backend\native. Source unique pour build.ps1 et la CI.
 # Reutilise src\backend\build-*.cmd. Sans cl.exe dans le PATH, charge l'environnement via vswhere.
+param([switch]$InitializeOnly)
+
 $ErrorActionPreference = 'Stop'
 $backend = Join-Path (Split-Path $PSScriptRoot -Parent) 'src\backend'
 $native  = Join-Path $backend 'native'
@@ -46,6 +48,11 @@ foreach ($f in 'GlassBackdrop.dll','ProcessAudio.dll','SECOURS_BUREAU.exe','RETA
 }
 if (-not (Get-Command cmake.exe -ErrorAction SilentlyContinue)) {
     throw 'CMake was not found. Install the C++ CMake tools component in Visual Studio Build Tools.'
+}
+
+if ($InitializeOnly) {
+    Write-Host 'MSVC/CMake environment initialized.' -ForegroundColor Green
+    return
 }
 
 foreach ($s in 'build-backdrop','build-process-audio','build-rescue','build-taskbar-rescue') {
