@@ -13,6 +13,7 @@ src/backend/SECOURS_BUREAU.exe
 .venv/
 __pycache__/
 *.pyc
+.dev-data/
 
 # État local du shell (jamais versionné)
 preferences-glass.json
