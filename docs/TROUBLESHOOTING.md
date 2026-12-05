@@ -4,13 +4,13 @@ Paths below assume the default install in `%LOCALAPPDATA%\Programs\Winlestia`. P
 
 ## The Windows taskbar did not come back
 
-Winlestia hides the Windows taskbar while it runs. Try these in order, stopping at the first one that works.
+Winlestia hides the Windows taskbar while it runs. Try these in order, stopping at the first one that works. (Versions before 1.0.4 named the executable `Panneaux.Glass.exe`; use that name instead of `Winlestia.exe` below if that is what your `Glass-v5` folder contains.)
 
 1. **Wait a few seconds.** A separate watchdog process restores the taskbar if the shell is stopped or crashes.
 2. **Press Ctrl+Alt+Backspace.** This runs the independent rescue tool: it stops Winlestia, removes its `WinlestiaShell` start-up task (and the `Panneaux` Run value if one is still present, saving a copy first) and brings back the Desktop icons. The taskbar itself comes back through the watchdog once Winlestia has stopped.
 3. **Start menu, "Restaurer la barre des tâches Windows"** (created if you left the Start menu option ticked at setup).
 4. **Run `RETABLIR_BARRE_WINDOWS.exe`** from `%LOCALAPPDATA%\Programs\Winlestia\Glass-v5`.
-5. **From a terminal:** `"%LOCALAPPDATA%\Programs\Winlestia\Glass-v5\Panneaux.Glass.exe" --restore-taskbar`
+5. **From a terminal:** `"%LOCALAPPDATA%\Programs\Winlestia\Glass-v5\Winlestia.exe" --restore-taskbar`
 6. **Restart Explorer.** Task Manager (Ctrl+Shift+Esc), find "Windows Explorer", Restart.
 7. **Uninstall Winlestia.** The uninstaller restores the taskbar too.
 
@@ -18,7 +18,7 @@ To stop Winlestia from replacing the taskbar, switch off the taskbar replacement
 
 ### Why the dock may not come back afterwards
 
-- `Panneaux.Glass.exe --restore-taskbar` run while the shell is active also saves `ReplaceTaskbar=false`. The dock does not come back until you re-enable replacing the taskbar in Settings.
+- `Winlestia.exe --restore-taskbar` run while the shell is active also saves `ReplaceTaskbar=false`. The dock does not come back until you re-enable replacing the taskbar in Settings.
 - Ctrl+Alt+Backspace (emergency restore) deletes the `WinlestiaShell` scheduled task, so autostart stays off until you re-enable it.
 - Older installs made as administrator: the uninstaller may ask for UAC.
 
@@ -36,9 +36,9 @@ Press Ctrl+Alt+Backspace (see step 2 above). It re-shows the Desktop icons and s
 
 ## Winlestia does not start
 
-1. Launch it from the Start menu entry. If it is already running, launching again just shows it; `Panneaux.Glass.exe --quit` closes the running copy.
+1. Launch it from the Start menu entry. If it is already running, launching again just shows it; `Winlestia.exe --quit` closes the running copy.
 2. Check the logs (next section).
-3. As a fallback, start the older WPF shell: `Panneaux.Glass.exe --legacy-shell`. It is kept for compatibility and receives no new features.
+3. As a fallback, start the older WPF shell: `Winlestia.exe --legacy-shell`. It is kept for compatibility and receives no new features.
 4. If a shortcut such as Ctrl+F1 does nothing, another application probably owns it. Pick a different combination in Settings.
 5. Try [resetting your profile](#resetting-your-profile).
 
@@ -61,7 +61,7 @@ The installer and the programs it installs are not code-signed, so SmartScreen w
 
 This deletes your settings and preferences. Back the folder up first if unsure.
 
-1. Quit Winlestia (`Panneaux.Glass.exe --quit`, or Ctrl+Alt+Backspace).
+1. Quit Winlestia (`Winlestia.exe --quit`, or Ctrl+Alt+Backspace).
 2. Rename `%LOCALAPPDATA%\Panneaux` to `Panneaux.old`.
 3. Start Winlestia again; it creates a fresh profile. Bring files back from `Panneaux.old` if you want to keep some.
 

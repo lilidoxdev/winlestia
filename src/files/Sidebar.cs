@@ -105,7 +105,7 @@ internal sealed partial class Sidebar
                 known[Key(p.Path)] = p;
             // premier lancement : les dossiers affichés jusqu'ici, dans le même ordre
             QuickAccess.InitIfNew(places.Select(p => p.Path));
-            host.Children.Add(Header("Accès rapide", false));
+            host.Children.Add(Header(L.T("sb.quick"), false));
             host.Children.Add(quickHost);
             BuildQuick();
             QuickAccess.Changed += BuildQuick;
@@ -126,14 +126,14 @@ internal sealed partial class Sidebar
         entries.RemoveAll(e => !e.Quick);
         drivesHost.Children.Clear();
         var pc = Add(ThisPc.Path, ThisPc.Label, null, "", "");
-        drivesHost.Children.Add(Header("Ce PC", false));
+        drivesHost.Children.Add(Header(L.T("thispc"), false));
         drivesHost.Children.Add(pc);
         if (drives.Count > 0)
-            drivesHost.Children.Add(Header("Lecteurs", true));
+            drivesHost.Children.Add(Header(L.T("sb.drives"), true));
         foreach (var d in drives)
         {
-            string sub = d.Total > 0 ? $"{Size(d.Free)} libres sur {Size(d.Total)}" : "";
-            string name = (d.Label.Length > 0 ? d.Label : "Disque local") + " (" + d.Root.TrimEnd('\\') + ")";
+            string sub = d.Total > 0 ? L.T("pc.free", Size(d.Free), Size(d.Total)) : "";
+            string name = (d.Label.Length > 0 ? d.Label : L.T("drive.local")) + " (" + d.Root.TrimEnd('\\') + ")";
             drivesHost.Children.Add(Add(d.Root, name, sub, "", ""));
         }
         DrivesRebuilt++;
@@ -188,12 +188,12 @@ internal sealed partial class Sidebar
             if (!string.IsNullOrEmpty(path) && Directory.Exists(path))
                 places.Add(new Place(label, path, material, fluent));
         }
-        Known("Bureau", Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "", "");
-        Known("Documents", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "", "");
-        Known("Téléchargements", DownloadsPath(), "", "");
-        Known("Images", Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "", "");
-        Known("Musique", Environment.GetFolderPath(Environment.SpecialFolder.MyMusic), "", "");
-        Known("Vidéos", Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "", "");
+        Known(L.T("sb.desktop"), Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "", "");
+        Known(L.T("sb.documents"), Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "", "");
+        Known(L.T("sb.downloads"), DownloadsPath(), "", "");
+        Known(L.T("sb.pictures"), Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "", "");
+        Known(L.T("sb.music"), Environment.GetFolderPath(Environment.SpecialFolder.MyMusic), "", "");
+        Known(L.T("sb.videos"), Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "", "");
         return (places, GatherDrives());
     }
 
@@ -212,8 +212,7 @@ internal sealed partial class Sidebar
         catch { return ""; }
     }
 
-    static string Size(long bytes) => bytes >= 1L << 40 ? (bytes / (double)(1L << 40)).ToString("0.#") + " To"
-        : (bytes / (double)(1L << 30)).ToString("0") + " Go";
+    static string Size(long bytes) => L.Gb(bytes, "0");
 
     static TextBlock Header(string text, bool gap)
     {

@@ -57,8 +57,8 @@ $env:WINLESTIA_DATA_DIR = "$env:TEMP\winlestia-test"
 
 - **Palette-only colours.** All interface colours come from the wallpaper-derived palette (`Colours.palette.*`). Do not hard-code colours in QML.
 - **No new features on the legacy WPF Glass shell.** It remains for compatibility (`--legacy-shell`); new work goes to the Qt shell.
-- **The restore paths are an invariant.** Anything that hides or replaces part of Windows must keep every way back working: the taskbar watchdog, Ctrl+Alt+Backspace, `Panneaux.Glass.exe --restore-taskbar`, `RETABLIR_BARRE_WINDOWS.exe`. Do not change them without testing each.
-- **Naming.** "Caelestia" is spelled with an A; "Winlestia" is never abbreviated. The `Panneaux` folder and executable names are legacy and are kept deliberately; do not rename them in unrelated changes.
+- **The restore paths are an invariant.** Anything that hides or replaces part of Windows must keep every way back working: the taskbar watchdog, Ctrl+Alt+Backspace, `Winlestia.exe --restore-taskbar`, `RETABLIR_BARRE_WINDOWS.exe`. Do not change them without testing each.
+- **Naming.** "Caelestia" is spelled with an A; "Winlestia" is never abbreviated. The data folders stay `Panneaux` (legacy, kept deliberately; do not rename them in unrelated changes); the executable is now `Winlestia.exe` (versions before 1.0.4 used `Panneaux.Glass.exe`).
 - **Network access.** Say in the pull request what any new network access does and why.
 - Keep changes focused: one concern per pull request, no drive-by refactors.
 - User-facing text is translated (French, English, Spanish); see `src/frontend/localization.py`.

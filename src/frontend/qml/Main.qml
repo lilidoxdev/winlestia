@@ -14,7 +14,7 @@ import "fx"
 
 Window {
     id: window
-    title: "Panneaux · Caelestia"
+    title: "Winlestia · Caelestia"
     color: "transparent"
     flags: (Bridge.preview ? Qt.Window : Qt.Tool) | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint
         // Passe de rendu à blanc : fenêtre ni activable ni cible de la souris tant qu'elle est garée hors écran.
@@ -53,7 +53,8 @@ Window {
     function px(value) {
         return Math.round(value * ui);
     }
-    property real contentWidth: pageMode === "workspace" ? Math.min(px(1220), Bridge.screenWidth - 80) :
+    // Plafonnée à la largeur de l'écran (moins la marge de silhouette) quelle que soit la page.
+    property real contentWidth: Math.min(Math.max(px(300), Bridge.screenWidth - 80), pageMode === "workspace" ? Math.min(px(1220), Bridge.screenWidth - 80) :
         pageMode === "palette" ?
             (palette.item && palette.item.wide ? Math.min(px(1320), Bridge.screenWidth - 80) : px(660)) :
         pageMode === "settings" ? Math.min(px(900), Bridge.screenWidth - 80) :
@@ -62,7 +63,7 @@ Window {
         pageMode === "audio" || pageMode === "microphone" ? px(650) :
         pageMode === "mixer" ? px(490) :
         pageMode === "capture" ? px(620) :
-        px(450)
+        px(450))
 
     // Réserve du rail social. Le rail est sa propre fenêtre collée au bord droit du même écran (Bridge.screenX/Width).
     // Seul le recouvrement réel entre le tableau de bord centré et le rail est réservé : rien ne bouge tant qu'ils ne se touchent pas ;
@@ -196,7 +197,7 @@ Window {
     property int dashboardTab: drawer.dashState.currentTab
     // Centré sur l'écran, décalé vers la gauche du recouvrement réel avec le rail social.
     x: warmParked ? warmParkX : Bridge.screenX + (Bridge.screenWidth - width) / 2 - dashboardShift
-    y: Bridge.screenY + Math.max(0, Config.border.thickness)
+    y: Bridge.screenY + Math.max(Bridge.workInsetTop ?? 0, Config.border.thickness)
     // En plein écran, l'aperçu ne s'affiche qu'après un temps d'arrêt sur le bord haut (bridge_pointer) ; une ouverture voulue s'affiche par-dessus le jeu.
     visible: (panelHeight > 1 && (!Bridge.screenFullscreen || pageMode !== "dashboard" || vis.dashboard || window.edgePeek)) || warmExpose
     // Passe de rendu à blanc, unique (WINLESTIA_NO_WARMRENDER=1 la coupe) : la fenêtre est exposée une fois, garée hors écran, non
@@ -553,7 +554,7 @@ Window {
     }
     Dashboard.Wrapper {
         id: drawer
-        maxWidth: window.railBound ? Math.max(drawer.minWidth, railLeft - 16 - 40) : 0
+        maxWidth: Math.max(drawer.minWidth, Math.min(window.railBound ? railLeft - 16 - 40 : Bridge.screenWidth, Bridge.screenWidth - 80))
         y: window.warmExpose ? 0 : Math.min(0, window.panelHeight - implicitHeight)
         anchors.horizontalCenter: parent.horizontalCenter
         visibilities: vis

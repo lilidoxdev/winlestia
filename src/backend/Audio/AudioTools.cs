@@ -89,7 +89,7 @@ internal sealed class AudioWindow : GlassWindow
     {
         owner = coordinator;
         Width = 560;
-        Height = Math.Min(640, SystemParameters.WorkArea.Height - 80);
+        Height = MonitorWork.FitHeight(this, 640, 80);
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Radius = 32;
         ShowActivated = true;

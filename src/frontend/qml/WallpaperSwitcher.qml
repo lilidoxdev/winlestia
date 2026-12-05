@@ -12,7 +12,7 @@ import qs.config
 Window {
     id: root
     objectName: "wallpaperSwitcher"
-    title: "Panneaux · " + qsTr("Fonds d’écran")
+    title: "Winlestia · " + qsTr("Fonds d’écran")
     transientParent: null
     color: Colours.palette.m3scrim
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint

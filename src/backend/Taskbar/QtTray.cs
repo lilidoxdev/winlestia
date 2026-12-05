@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 namespace PanneauxGlass;
 
@@ -18,11 +19,9 @@ internal sealed partial class QtShellBridge
     object[]? trayCache;
     bool trayStale = true;
     int trayPending;
-    DateTime trayWantedUntil;
 
-    // Les PNG ne sont dessinés qu'avec standardTray, ou tant que la liste des applications en arrière-plan est consultée.
-    bool TrayWanted => Store.State.StandardTray || DateTime.UtcNow < trayWantedUntil;
-    void TrayWantFor(TimeSpan span) => trayWantedUntil = DateTime.UtcNow + span;
+    // Les PNG sont toujours dessinés : la zone de notification standard est permanente.
+    bool TrayWanted => true;
     string TrayDirectory => Path.Combine(cache, "icons");
     // Changement d'icône : au plus 2 mises à jour par seconde (coup unique de fin). Ne touche jamais au relevé du dock.
     void TrayChanged()
@@ -54,8 +53,7 @@ internal sealed partial class QtShellBridge
         }
         return name;
     }
-    // Lecture du cache uniquement : les PNG sont dessinés en tâche de fond. Aucun sondage ni abonnement tant que ni standardTray ni la
-    // liste d'arrière-plan n'en ont besoin ; un changement d'icône ne déclenche jamais RefreshDockApps.
+    // Lecture du cache uniquement : les PNG sont dessinés en tâche de fond. Aucun sondage ; un changement d'icône ne déclenche jamais RefreshDockApps.
     object[] TrayState()
     {
         var host = TrayHost.Current;
@@ -91,6 +89,8 @@ internal sealed partial class QtShellBridge
         foreach (string gone in trayFiles.Keys.Where(k => !live.Contains(k)).ToArray())
             DropTrayFile(gone);
         var result = new List<object>();
+        HashSet<int>? shellPids = null;
+        var killable = new Dictionary<uint, bool>();
         foreach (var info in list)
         {
             bool fresh = trayFiles.TryGetValue(info.Key, out var done) && done.Rev == info.IconRev;
@@ -111,6 +111,12 @@ internal sealed partial class QtShellBridge
                         trayRendering.Remove(captured.Key);
                         if (disposed || file == null)
                             return;
+                        // Fichier supprimé entre-temps (icône partagée libérée par une autre clé) : ne pas publier, nouveau rendu.
+                        if (!File.Exists(file))
+                        {
+                            trayStale = true;
+                            return;
+                        }
                         string? previous = trayFiles.TryGetValue(captured.Key, out var old) ? old.File : null;
                         trayFiles[captured.Key] = (captured.IconRev, file);
                         if (previous != null && previous != file)
@@ -126,11 +132,59 @@ internal sealed partial class QtShellBridge
                 tip = info.Tip,
                 name = TrayName(info.Exe, info.Tip),
                 path = info.Exe,
+                canKill = killable.TryGetValue(info.Pid, out bool ck) ? ck
+                    : killable[info.Pid] = TrayCanKill(info.Pid, info.Exe, ref shellPids),
                 hidden = info.Hidden,
                 icon = trayFiles.TryGetValue(info.Key, out var shown) ? shown.File : ""
             });
         }
         return result.ToArray();
+    }
+    [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+    [DllImport("kernel32.dll")] static extern bool ProcessIdToSessionId(uint pid, out uint session);
+    // Droit d'arrêt : règle pure DockRules.TrayKillAllowed ; session identique et ouverture avec PROCESS_TERMINATE vérifiées ici.
+    bool TrayCanKill(uint pid, string exe, ref HashSet<int>? shellPids)
+    {
+        if (pid == 0 || exe.Length == 0)
+            return false;
+        bool sameSession = ProcessIdToSessionId(pid, out uint session) && session == (uint)Process.GetCurrentProcess().SessionId;
+        IntPtr handle = sameSession ? OpenProcess(0x1001, false, pid) : IntPtr.Zero;
+        bool openable = handle != IntPtr.Zero;
+        if (openable)
+            CloseHandle(handle);
+        shellPids ??= ProcessUsageSampler.ProtectedPids(ShellRoots());
+        return DockRules.TrayKillAllowed(exe, (int)pid, shellPids, sameSession, openable);
+    }
+    // Arrêt du processus propriétaire d'une icône : la fenêtre donne le PID, les droits sont revérifiés ici. Puis purge des icônes mortes
+    // (attente unique, hors thread UI) pour que l'entrée disparaisse tout de suite.
+    string? TrayKill(JsonElement args)
+    {
+        var host = TrayHost.Current;
+        var window = host?.WindowOf(Text(args, "key")) ?? IntPtr.Zero;
+        if (host == null || window == IntPtr.Zero || GetWindowThreadProcessId(window, out uint pid) == 0 || pid == 0)
+            return "Cette icône de notification n’est plus disponible.";
+        HashSet<int>? shellPids = null;
+        string exe = TaskbarNative.ProcessImagePath(pid);
+        if (!TrayCanKill(pid, exe, ref shellPids))
+            return "Arrêt refusé pour ce processus.";
+        try
+        {
+            var process = Process.GetProcessById((int)pid);
+            process.Kill(false);
+            Store.Log("Icône de notification : arrêt de " + Path.GetFileName(exe) + " (PID " + pid + ").");
+            _ = System.Threading.Tasks.Task.Run(() =>
+            {
+                try { process.WaitForExit(2000); } catch (Exception) { /* Déjà terminé. */ }
+                finally { process.Dispose(); }
+            }).ContinueWith(_ => host.Refresh());
+        }
+        catch (Exception ex)
+        {
+            Store.Log("Icône de notification : arrêt impossible (PID " + pid + ") : " + ex.Message);
+            return "Impossible d’arrêter ce processus.";
+        }
+        return null;
     }
     void DropTrayFile(string key)
     {
@@ -138,10 +192,17 @@ internal sealed partial class QtShellBridge
         trayFiles.Remove(key);
         DeleteUnusedTrayFile(file);
     }
+    // Suppression différée (coup unique, pas de minuterie permanente) : le frontend peut encore afficher ou recharger l'ancienne URL
+    // tant qu'il n'a pas relu le relevé ; le fichier n'est supprimé que s'il n'est plus référencé à l'échéance.
     void DeleteUnusedTrayFile(string file)
     {
-        if (!trayFiles.Values.Any(v => v.File == file))
-            Safe.Try(() => File.Delete(file));
+        if (trayFiles.Values.Any(v => v.File == file))
+            return;
+        _ = System.Threading.Tasks.Task.Delay(30000).ContinueWith(_ => dispatcher.BeginInvoke((Action)(() =>
+        {
+            if (!trayFiles.Values.Any(v => v.File == file))
+                Safe.Try(() => File.Delete(file));
+        })));
     }
     // Clic natif sur une icône. L'ancre vient de QML (x, y en pixels écran) ; à défaut, du curseur, qui est l'origine du clic.
     string? TrayAction(JsonElement args)
@@ -160,6 +221,11 @@ internal sealed partial class QtShellBridge
         }
         else
             return "Position du curseur indisponible.";
+        if (kind == "right")
+        {
+            trayMenuActive = false;
+            trayMenuWatching = true;
+        }
         return TrayHost.Current?.Click(key, kind, x, y) == true ? null : "Cette icône de notification n’est plus disponible.";
     }
 }

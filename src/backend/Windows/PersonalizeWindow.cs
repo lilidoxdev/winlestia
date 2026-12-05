@@ -31,7 +31,7 @@ internal sealed partial class PersonalizeWindow : GlassWindow
     {
         coordinator = owner;
         Width = 800;
-        Height = Math.Min(920, SystemParameters.WorkArea.Height - 70);
+        Height = MonitorWork.FitHeight(this, 920, 70);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         ShowActivated = true;
         ContentHost.Margin = new Thickness(30, 26, 30, 24);

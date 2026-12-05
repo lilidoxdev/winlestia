@@ -9,7 +9,7 @@ import qs.config
 
 Item {
     id: root
-    implicitHeight: Math.min(680, Bridge.screenHeight - 90)
+    implicitHeight: Math.min(Appearance.px(680), Bridge.screenHeight - Appearance.px(90))
     property string filter: "Tout"
     readonly property var cards: [
         {

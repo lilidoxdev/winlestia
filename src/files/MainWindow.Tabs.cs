@@ -25,7 +25,7 @@ public sealed partial class MainWindow
     {
         if (tabs.Count >= MaxTabs && activeView != null)
         {
-            Toast("Trop d'onglets ouverts");
+            Toast(L.T("tab.toomany"));
             return activeView;
         }
         var view = new TabView();
@@ -36,7 +36,7 @@ public sealed partial class MainWindow
         var close = UI.Flat(UI.Glyph("", 10), 22, new CornerRadius(11));
         close.Width = 22;
         close.Margin = new Thickness(M3.Pad1, 0, 0, 0);
-        close.ToolTip = "Fermer (Ctrl+W)";
+        close.ToolTip = L.Tip("tab.close", "Ctrl+W");
         close.Click += (_, _) => CloseTab(view);
         var icon = UI.Symbol("", "", 16);
         icon.Foreground = UI.Accent;
@@ -155,7 +155,7 @@ public sealed partial class MainWindow
         string title = tab.Title;
         if (activeView.Title.Text != title)
             activeView.Title.Text = title;
-        Title = "Winlestia Fichiers - " + tab.Location;
+        Title = L.T("app.title") + " - " + tab.Location;
         SetEnabled(back, tab.CanBack);
         SetEnabled(forward, tab.CanForward);
         SetEnabled(up, tab.Parent != null);
@@ -206,18 +206,18 @@ public sealed partial class MainWindow
         {
             LoadState.Denied => UI.EmptyState("",
                                               "",
-                                              "Accès refusé",
-                                              "Vous n'avez pas l'autorisation d'ouvrir ce dossier.",
-                                              "Ouvrir dans Explorer",
+                                              L.T("empty.denied"),
+                                              L.T("empty.denied.body"),
+                                              L.T("cx.openexplorer"),
                                               explorer),
             LoadState.NotFound => UI.EmptyState("",
                                                 "",
-                                                "Dossier introuvable",
-                                                "Ce dossier n'existe pas ou n'est plus disponible.",
-                                                "Remonter",
+                                                L.T("empty.notfound"),
+                                                L.T("empty.notfound.body"),
+                                                L.T("empty.goup"),
                                                 () => Active.Up()),
-            LoadState.Failed => UI.EmptyState("", "", "Impossible d'ouvrir ce dossier", tab.Error, "Ouvrir dans Explorer", explorer),
-            _ => UI.EmptyState("", "", "Ce dossier est vide", "Ce dossier ne contient aucun élément.")
+            LoadState.Failed => UI.EmptyState("", "", L.T("empty.failed"), tab.Error, L.T("cx.openexplorer"), explorer),
+            _ => UI.EmptyState("", "", L.T("empty.empty"), L.T("empty.empty.body"))
         };
     }
 
@@ -225,16 +225,16 @@ public sealed partial class MainWindow
     {
         if (ThisPc.Is(Active.Location))
         {
-            status.Text = $"{ThisPcCards.Count} lecteur{(ThisPcCards.Count > 1 ? "s" : "")}";
+            status.Text = L.N("status.drives.one", "status.drives.many", ThisPcCards.Count);
             UpdateCommands();
             return;
         }
         int n = Active.Items.Count, m = list.SelectedItems.Count;
-        string count = Active.Filter.Length > 0 ? $"{n} sur {Active.Total} élément{(Active.Total > 1 ? "s" : "")}"
-            : $"{n} élément{(n > 1 ? "s" : "")}";
+        string count = Active.Filter.Length > 0 ? L.N("status.filtered.one", "status.filtered.many", Active.Total, n, Active.Total)
+            : L.N("status.items.one", "status.items.many", n);
         status.Text = count
-            + (m > 0 ? $" · {m} sélectionné{(m > 1 ? "s" : "")}{SelectionSummary(m)}" : "")
-            + (Active.Searching ? " · Recherche en cours…" : "");
+            + (m > 0 ? " · " + L.N("status.selected.one", "status.selected.many", m) + SelectionSummary(m) : "")
+            + (Active.Searching ? " · " + L.T("status.searching") : "");
         selActions.Visibility = m > 0 ? Visibility.Visible : Visibility.Collapsed;
         UpdateCommands();
     }

@@ -429,6 +429,7 @@ internal sealed partial class QtShellBridge : IDisposable
         }
         catch (Exception ex) { Store.Log("Dictée (fermeture): " + ex.GetType().Name + ": " + ex.Message); }
         osdWatcher?.Dispose();
+        dockEvents?.Dispose();
         dockPreview.Dispose();
         social.Dispose();
         bookmarks.Dispose();

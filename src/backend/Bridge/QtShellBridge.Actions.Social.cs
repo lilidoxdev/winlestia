@@ -32,6 +32,24 @@ internal sealed partial class QtShellBridge
         _ = social.Enable(c.Id, Flag(c.Args, "enabled"));
     }
 
+    [BridgeAction("socialReorder")]
+    void OnSocialReorder(BridgeCall c)
+    {
+        social.Reorder(StringList(c.Args, "ids") ?? new List<string>());
+    }
+
+    [BridgeAction("socialNewWindow")]
+    void OnSocialNewWindow(BridgeCall c)
+    {
+        _ = social.NewWindow(c.Id);
+    }
+
+    [BridgeAction("socialCloseWindows")]
+    void OnSocialCloseWindows(BridgeCall c)
+    {
+        social.CloseWindows(c.Id);
+    }
+
     [BridgeAction("socialLogout")]
     void OnSocialLogout(BridgeCall c)
     {

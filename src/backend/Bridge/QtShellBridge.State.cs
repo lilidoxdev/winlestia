@@ -78,7 +78,6 @@ internal sealed partial class QtShellBridge
                 autoCloseOnLeave = Store.State.AutoCloseOnLeave,
                 dockDrawerOpen = Store.State.DockDrawerOpen,
                 peripheralBattery = Store.State.PeripheralBatteryEnabled,
-                standardTray = Store.State.StandardTray,
                 activeBorderOnly = Store.State.ActiveBorderOnly,
                 reducedEffects = LightRendering,
                 customPalette = Store.State.CustomPalette,
@@ -111,6 +110,7 @@ internal sealed partial class QtShellBridge
                 bookmarksRailVisible = Store.State.BookmarksRailVisible,
                 bookmarksIconSize = Store.State.BookmarksIconSize,
                 dockScale = Store.State.DockScale,
+                uiScalePercent = Store.State.UiScalePercent,
                 dockAutoHide = Store.State.DockAutoHide,
                 socialRailVisible = Store.State.SocialRailVisible,
                 clipboardImages = Store.State.ClipboardImages,
@@ -219,7 +219,9 @@ internal sealed partial class QtShellBridge
             profiles = Store.State.Workspaces.Select(w => new { id = w.Id, name = w.Name }).ToArray(),
             taskbarApps = tasks,
             runningApps = runningApps,
+            taskbarStats = taskbarStats,
             trayIcons = TrayState(),
+            trayMenu = new { active = trayMenuActive, ends = trayMenuEnds },
             icons,
             iconRevision
         };

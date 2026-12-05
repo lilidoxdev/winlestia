@@ -79,10 +79,8 @@ public sealed class FileItem : INotifyPropertyChanged
     // Recherche profonde seulement : dossier du résultat relatif au dossier recherché ("" = le dossier lui-même).
     public string Where { get; internal set; } = "";
     public string Icon => IsDir ? (UseMaterial ? "" : "") : (UseMaterial ? "" : "");
-    public string ModifiedText => Modified.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
-    public string SizeText => IsDir ? "" : Size < 1024 ? Size + " o" : Size < 1024 * 1024 ? Math.Ceiling(Size / 1024.0) + " Ko"
-        : Size < 1024L * 1024 * 1024 ? (Size / 1048576.0).ToString("0.#", CultureInfo.GetCultureInfo("fr-FR")) + " Mo"
-            : (Size / 1073741824.0).ToString("0.##", CultureInfo.GetCultureInfo("fr-FR")) + " Go";
+    public string ModifiedText => L.DateTime(Modified);
+    public string SizeText => IsDir ? "" : L.Bytes(Size);
 
     // Lit les informations d'un chemin (thread de travail, une lecture find-data) ; null s'il a disparu.
     internal static FileItem? Probe(string path, Dictionary<string, string> types)
@@ -101,10 +99,10 @@ public sealed class FileItem : INotifyPropertyChanged
     {
         string name = e.FileName.ToString(), full = e.ToFullPath();
         if (e.IsDirectory)
-            return new FileItem(name, full, true, 0, e.LastWriteTimeUtc.LocalDateTime, "Dossier");
+            return new FileItem(name, full, true, 0, e.LastWriteTimeUtc.LocalDateTime, L.T("type.folder"));
         string ext = Path.GetExtension(name);
         if (!types.TryGetValue(ext, out var type))
-            types[ext] = type = ext.Length > 1 ? "Fichier " + ext.Substring(1).ToUpperInvariant() : "Fichier";
+            types[ext] = type = ext.Length > 1 ? L.T("type.fileext", ext.Substring(1).ToUpperInvariant()) : L.T("type.file");
         return new FileItem(name, full, false, e.Length, e.LastWriteTimeUtc.LocalDateTime, type);
     }
 
@@ -112,10 +110,10 @@ public sealed class FileItem : INotifyPropertyChanged
     {
         bool dir = (info.Attributes & FileAttributes.Directory) != 0;
         if (dir)
-            return new FileItem(info.Name, info.FullName, true, 0, info.LastWriteTime, "Dossier");
+            return new FileItem(info.Name, info.FullName, true, 0, info.LastWriteTime, L.T("type.folder"));
         string ext = Path.GetExtension(info.Name);
         if (!types.TryGetValue(ext, out var type))
-            types[ext] = type = ext.Length > 1 ? "Fichier " + ext.Substring(1).ToUpperInvariant() : "Fichier";
+            types[ext] = type = ext.Length > 1 ? L.T("type.fileext", ext.Substring(1).ToUpperInvariant()) : L.T("type.file");
         return new FileItem(info.Name, info.FullName, false, info is FileInfo f ? f.Length : 0, info.LastWriteTime, type);
     }
 }

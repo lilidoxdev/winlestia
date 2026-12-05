@@ -73,10 +73,10 @@ public sealed partial class MainWindow
     {
         if (items.Count == 0)
             return null;
-        if (permanent && !ConfirmDialog.Ask(this, "Supprimer définitivement ?",
-            items.Count == 1 ? $"« {items[0].Name} » sera supprimé définitivement, sans passer par la Corbeille."
-                             : $"{items.Count} éléments seront supprimés définitivement, sans passer par la Corbeille.",
-                                 "Supprimer définitivement"))
+        if (permanent && !ConfirmDialog.Ask(this, L.T("del.perm.title"),
+            items.Count == 1 ? L.T("del.perm.one", items[0].Name)
+                             : L.N("del.perm.many.one", "del.perm.many.many", items.Count),
+                                 L.T("del.perm.confirm")))
             return null;
         var result = await FileOps.Delete(Hwnd, items.Select(i => i.FullPath).ToList(), permanent, WatchSet());
         if (permanent)
@@ -99,7 +99,7 @@ public sealed partial class MainWindow
         if (tab.Location.Length == 0 || ThisPc.Is(tab.Location) || tab.State is LoadState.Denied or LoadState.NotFound or LoadState.Failed)
             return null;
         var watch = WatchSet();
-        var result = await FileOps.NewFolder(Hwnd, tab.Location, "Nouveau dossier", watch);
+        var result = await FileOps.NewFolder(Hwnd, tab.Location, L.T("cmd.newfolder"), watch);
         journal.Record(result);
         ApplyResult(result, true);
         var made = result.Added.FirstOrDefault(i => string.Equals(ParentOf(i.FullPath), Norm(tab.Location),
@@ -194,14 +194,14 @@ public sealed partial class MainWindow
     string? RenameProblem(string name)
     {
         if (name.Length == 0)
-            return "Le nom ne peut pas être vide.";
+            return L.T("rename.empty");
         if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
-            return "Un nom ne peut pas contenir : \\ / : * ? \" < > |";
+            return L.T("rename.invalidchars", "\\ / : * ? \" < > |");
         if (name.EndsWith('.'))
-            return "Un nom ne peut pas se terminer par un point.";
+            return L.T("rename.dot");
         if (renaming != null && !string.Equals(name, renaming.Name, StringComparison.OrdinalIgnoreCase)
             && Active.Find(Path.Combine(Active.Location, name)) != null)
-            return "Ce nom existe déjà dans ce dossier.";
+            return L.T("rename.exists");
         return null;
     }
 
@@ -264,7 +264,7 @@ public sealed partial class MainWindow
         if (renaming != null)
             return "";
         var ran = await journal.UndoAsync();
-        return Report(ran, "Annulé", "Rien à annuler");
+        return Report(ran, L.T("undo.done"), L.T("undo.nothing"));
     }
 
     internal async Task<string> RedoAsync()
@@ -272,7 +272,7 @@ public sealed partial class MainWindow
         if (renaming != null)
             return "";
         var ran = await journal.RedoAsync();
-        return Report(ran, "Rétabli", "Rien à rétablir");
+        return Report(ran, L.T("redo.done"), L.T("redo.nothing"));
     }
 
     string Report((UndoEntry Entry, OpResult? Result)? ran, string verb, string none)
@@ -281,18 +281,18 @@ public sealed partial class MainWindow
         if (ran == null)
             text = none;
         else if (ran.Value.Entry.Irreversible)
-            text = "Impossible d'annuler : " + ran.Value.Entry.Why;
+            text = L.T("undo.cannot", ran.Value.Entry.Why);
         else
         {
             var r = ran.Value.Result!;
             ApplyResult(r, true);
             if (r.Error != null)
             {
-                text = "Échec : " + r.Error;
+                text = L.T("op.failed", r.Error);
                 Active.Reload();
             }
             else
-                text = verb + " : " + ran.Value.Entry.Label;
+                text = L.T("fmt.colon", verb, ran.Value.Entry.Label);
         }
         Toast(text);
         return text;

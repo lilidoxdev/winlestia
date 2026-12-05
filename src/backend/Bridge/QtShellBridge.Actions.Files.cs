@@ -126,6 +126,12 @@ internal sealed partial class QtShellBridge
         c.Notice = TrayAction(c.Args);
     }
 
+    [BridgeAction("trayKill")]
+    void OnTrayKill(BridgeCall c)
+    {
+        c.Notice = TrayKill(c.Args);
+    }
+
     [BridgeAction("dockPreview")]
     void OnDockPreview(BridgeCall c)
     {

@@ -134,21 +134,21 @@ public sealed partial class MainWindow
             Background = UI.Hairline,
             SnapsToDevicePixels = true
         });
-        Add("", "Nouveau", "Nouveau dossier (Ctrl+Maj+N)", () => Fire(NewFolderAsync), () => RealFolder, false, true);
+        Add("", L.T("cmd.new"), L.Tip("cmd.newfolder", "Ctrl+Shift+N"), () => Fire(NewFolderAsync), () => RealFolder, false, true);
         Sep();
-        Add("", null, "Couper (Ctrl+X)", () => CopySelected(true), () => RealFolder && SelCount > 0);
-        Add("", null, "Copier (Ctrl+C)", () => CopySelected(false), () => RealFolder && SelCount > 0);
-        cmdPaste = Add("", null, "Coller (Ctrl+V)", () => Fire(() => PasteAsync()), () => RealFolder && IsClipboardFormatAvailable(15));
-        Add("", null, "Renommer (F2)", RenameSelected, () => RealFolder && SelCount == 1);
-        Add("", null, "Copier le chemin (Ctrl+Maj+C)", () => CopyPaths(Selection()), () => SelCount > 0);
-        Add("", null, "Supprimer (Suppr)", () => Fire(() => DeleteSelectedAsync(false)), () => RealFolder && SelCount > 0);
+        Add("", null, L.Tip("cmd.cut", "Ctrl+X"), () => CopySelected(true), () => RealFolder && SelCount > 0);
+        Add("", null, L.Tip("cmd.copy", "Ctrl+C"), () => CopySelected(false), () => RealFolder && SelCount > 0);
+        cmdPaste = Add("", null, L.Tip("cmd.paste", "Ctrl+V"), () => Fire(() => PasteAsync()), () => RealFolder && IsClipboardFormatAvailable(15));
+        Add("", null, L.Tip("cmd.rename", "F2"), RenameSelected, () => RealFolder && SelCount == 1);
+        Add("", null, L.Tip("cmd.copypath", "Ctrl+Shift+C"), () => CopyPaths(Selection()), () => SelCount > 0);
+        Add("", null, L.Tip("cmd.delete", "Delete"), () => Fire(() => DeleteSelectedAsync(false)), () => RealFolder && SelCount > 0);
         Sep();
-        var sort = Add("", "Trier", "Trier (clic droit sur l'en-tête : colonnes) - inclut « Rétablir le tri par défaut »",
+        var sort = Add("", L.T("cmd.sort"), L.T("cmd.sort.tip"),
             ShowSortMenu, ()
             => RealFolder, true);
         sortButton = sort.Button;
-        Add("", "Affichage", "Affichage : Liste, Détails, Icônes", ShowViewMenu, () => RealFolder, true);
-        cmdUndo = new Cmd("", null, "Annuler (Ctrl+Z)", false, false, false, () => Fire(() => UndoAsync()), ()
+        Add("", L.T("view.title"), L.T("cmd.view.tip"), ShowViewMenu, () => RealFolder, true);
+        cmdUndo = new Cmd("", null, L.Tip("cmd.undo", "Ctrl+Z"), false, false, false, () => Fire(() => UndoAsync()), ()
             => journal.NextUndo != null);
         cmds.Add(cmdUndo);
 
@@ -196,18 +196,18 @@ public sealed partial class MainWindow
             return;
         foreach (var c in cmds)
             c.Refresh();
-        cmdUndo.Button.ToolTip = journal.NextUndo is { } u ? (u.Irreversible ? "Annuler (impossible : " + u.Why + ")" : "Annuler "
+        cmdUndo.Button.ToolTip = journal.NextUndo is { } u ? (u.Irreversible ? L.T("cmd.undo.irreversible", u.Why) : L.T("cmd.undo") + " "
             + u.Label
-            + " (Ctrl+Z)") : "Annuler (Ctrl+Z) : rien à annuler";
-        cmdPaste.Button.ToolTip = cmdPaste.Button.IsEnabled ? "Coller (Ctrl+V)"
-            : "Coller (Ctrl+V) : le presse-papiers ne contient aucun fichier";
+            + " (" + L.Sc("Ctrl+Z") + ")") : L.T("cmd.undo.nothing", L.Sc("Ctrl+Z"));
+        cmdPaste.Button.ToolTip = cmdPaste.Button.IsEnabled ? L.Tip("cmd.paste", "Ctrl+V")
+            : L.T("cmd.paste.empty", L.Sc("Ctrl+V"));
     }
 
     void ShowViewMenu()
     {
         var id = NativeMenu.Show(Hwnd, new NativeMenu.Item?[] {
-            new(1, "Liste", view == ViewMode.List), new(2, "Détails", view == ViewMode.Details),
-            new(3, "Icônes moyennes", view == ViewMode.Medium), new(4, "Grandes icônes", view == ViewMode.Large) });
+            new(1, L.T("view.list"), view == ViewMode.List), new(2, L.T("view.details"), view == ViewMode.Details),
+            new(3, L.T("view.medium"), view == ViewMode.Medium), new(4, L.T("view.large"), view == ViewMode.Large) });
         if (id is >= 1 and <= 4)
             SetView((ViewMode)(id - 1));
     }
@@ -234,9 +234,9 @@ public sealed partial class MainWindow
             quickCmds.Add(c);
             selActions.Children.Add(c.Button);
         }
-        Quick("", "Ouvrir", "Ouvrir la sélection (Entrée)", () => OpenSelected(false));
-        Quick("", "Copier le chemin", "Copier le chemin (Ctrl+Maj+C)", () => CopyPaths(Selection()));
-        Quick("", "Supprimer", "Supprimer (Suppr)", () => Fire(() => DeleteSelectedAsync(false)));
+        Quick("", L.T("cmd.open"), L.Tip("cmd.open.tip", "Enter"), () => OpenSelected(false));
+        Quick("", L.T("cmd.copypath"), L.Tip("cmd.copypath", "Ctrl+Shift+C"), () => CopyPaths(Selection()));
+        Quick("", L.T("cmd.delete"), L.Tip("cmd.delete", "Delete"), () => Fire(() => DeleteSelectedAsync(false)));
         var viewBar = ViewBar();
         Grid.SetColumn(selActions, 1);
         Grid.SetColumn(viewBar, 2);
@@ -252,9 +252,7 @@ public sealed partial class MainWindow
         };
     }
 
-    static string FormatBytes(long size) => size < 1024 ? size + " o" : size < 1024 * 1024 ? Math.Ceiling(size / 1024.0) + " Ko"
-        : size < 1024L * 1024 * 1024 ? (size / 1048576.0).ToString("0.#", System.Globalization.CultureInfo.GetCultureInfo("fr-FR")) + " Mo"
-            : (size / 1073741824.0).ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("fr-FR")) + " Go";
+    static string FormatBytes(long size) => L.Bytes(size);
 
     // « N sélectionnés · taille totale » (fichiers seulement : la taille d'un dossier exigerait un parcours récursif, jamais fait
     // ici).
@@ -271,7 +269,7 @@ public sealed partial class MainWindow
         }
         if (dirs == m)
             return "";
-        return " — " + FormatBytes(total) + (dirs > 0 ? " (hors dossiers)" : "");
+        return " — " + FormatBytes(total) + (dirs > 0 ? " " + L.T("cmd.excl.folders") : "");
     }
 
     // Le champ de recherche nomme le dossier qu'il parcourt.
@@ -281,6 +279,6 @@ public sealed partial class MainWindow
             return;
         string name = ThisPc.Is(location) ? ThisPc.Label : System.IO.Path.GetFileName(location.TrimEnd('\\', '/')) is { Length: > 0 } leaf
             ? leaf : location;
-        searchHint.Text = "Rechercher dans " + name;
+        searchHint.Text = L.T("search.in", name);
     }
 }

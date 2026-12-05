@@ -32,11 +32,11 @@ internal sealed partial class QtShellBridge
     // Ligne de commande `winlestia` : seules les commandes acceptées par CliCommands.TryParse arrivent ici. Exécuté sur le dispatcher
     // UI. Fond d'écran : la vérification du fichier (parfois un lecteur réseau) et SystemParametersInfo (peut attendre une fenêtre
     // figée) restent hors du thread UI.
-    // Fenêtres ouvertes pour la palette et `find windows` : les fenêtres du shell (titres « Panneaux · … ») sont exclues. Appelé
+    // Fenêtres ouvertes pour la palette et `find windows` : les fenêtres du shell (titres « Winlestia · … », ou « Panneaux · … » avant la 1.0.4) sont exclues. Appelé
     // hors thread UI.
     static IEnumerable<PaletteWindow> PaletteWindows()
         => TaskbarNative.Applications()
-            .Where(w => !w.Title.StartsWith("Panneaux ·", StringComparison.Ordinal))
+            .Where(w => !w.Title.StartsWith("Panneaux ·", StringComparison.Ordinal) && !w.Title.StartsWith("Winlestia ·", StringComparison.Ordinal))
             .Select(w => new PaletteWindow(w.Handle.ToInt64(), w.Title, Path.GetFileNameWithoutExtension(w.Path)));
     static async Task<(int code, string text)> WifiCli() => (0, await WifiHost.SummaryAsync());
     Task<(int code, string text)> RunCli(CliCommand c) => c.Kind == CliKind.Wifi ? WifiCli() : c.Kind == CliKind.FindWindows ? Task.Run((

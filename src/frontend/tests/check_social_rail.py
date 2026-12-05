@@ -387,11 +387,75 @@ def run():
                         bool(find('socialHistoryEmpty').property('visible'))
                         and find('socialHistoryList').property('count') == 0,
                     ),
-                    prefs(),
+                    reorder_menu(),
                 ),
             )
 
         QTimer.singleShot(900, clear)
+
+    def reorder_menu():
+        # Clic droit : menu à trois entrées ; chaque entrée envoie son action.
+        menu = rail.findChild(QObject, 'socialMenu')
+        rail.setProperty('shown', True)
+        sent.clear()
+        it = find('social-discord')
+        p = it.mapToScene(QPointF(it.width() / 2, it.height() / 2))
+        QTest.mouseClick(rail, Qt.RightButton, Qt.NoModifier, QPoint(round(p.x()), round(p.y())))
+
+        def menu_open():
+            checks['menuOpensOnRightClick'] = bool(menu.property('visible'))
+            checks['menuHoldsRail'] = rail.property('holdOpen') is True
+            names = [i.objectName() for i in items(menu.contentItem())]
+            checks['menuEntries'] = all(f'socialMenu-{k}' in names for k in ('new', 'closeAll', 'hide'))
+            checks['noLeftClickOnRight'] = not any(c['command'] in ('socialOpen', 'socialLogin') for c in sent)
+            for key, cmd, args in (
+                ('new', 'socialNewWindow', {'id': 'discord'}),
+                ('closeAll', 'socialCloseWindows', {'id': 'discord'}),
+                ('hide', 'socialEnable', {'id': 'discord', 'enabled': False}),
+            ):
+                menu.setProperty('entryId', 'discord')
+                sent.clear()
+                menu.setProperty('visible', True)
+                QTest.qWait(50)
+                e = next(i for i in items(menu.contentItem()) if i.objectName() == f'socialMenu-{key}')
+                q = e.mapToScene(QPointF(e.width() / 2, e.height() / 2))
+                QTest.mouseClick(menu, Qt.LeftButton, Qt.NoModifier, QPoint(round(q.x()), round(q.y())))
+                QTest.qWait(50)
+                checks['menu_' + key] = any(c['command'] == cmd and c['args'] == args for c in sent) and not menu.property(
+                    'visible'
+                )
+            QTimer.singleShot(50, long_press)
+
+        QTimer.singleShot(200, menu_open)
+
+    def long_press():
+        # Appui long sur Discord puis glissement vers le bas de deux rangs : ordre envoyé, aucun clic, rail retenu.
+        rail.setProperty('shown', True)
+        sent.clear()
+        it = find('social-discord')
+        p = it.mapToScene(QPointF(it.width() / 2, it.height() / 2))
+        pt = QPoint(round(p.x()), round(p.y()))
+        QTest.mousePress(rail, Qt.LeftButton, Qt.NoModifier, pt)
+        QTest.qWait(1000)
+        checks['dragStarts'] = rail.property('dragId') == 'discord' and rail.property('holdOpen') is True
+        step = round(rail.property('dragStep'))
+        for k in range(1, 5):
+            QTest.mouseMove(rail, QPoint(pt.x(), pt.y() + k * step // 2))
+            QTest.qWait(20)
+        checks['dropIndexFollows'] = rail.property('dropIndex') == 2
+        QTest.mouseRelease(rail, Qt.LeftButton, Qt.NoModifier, QPoint(pt.x(), pt.y() + 2 * step))
+        QTest.qWait(100)
+        order = [c for c in sent if c['command'] == 'socialReorder']
+        checks['reorderSent'] = len(order) == 1 and order[0]['args'] == {'ids': ['instagram', 'whatsapp', 'discord', 'gmail']}
+        checks['longPressNoClick'] = not any(c['command'] in ('socialOpen', 'socialLogin') for c in sent)
+        checks['dragEnded'] = rail.property('dragId') == '' and rail.property('holdOpen') is False
+        logos = [
+            i.objectName()
+            for i in sorted(items(rail.contentItem()), key=lambda i: i.mapToScene(QPointF(0, 0)).y())
+            if i.objectName().startswith('social-') and i.property('visible')
+        ]
+        checks['localOrderApplied'] = logos == ['social-instagram', 'social-whatsapp', 'social-discord', 'social-gmail']
+        QTimer.singleShot(50, prefs)
 
     def prefs():
         # settings tab

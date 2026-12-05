@@ -218,10 +218,6 @@ internal sealed partial class QtShellBridge
                 Store.State.PeripheralBatteryEnabled = Flag(c.Args, "enabled");
                 UpdatePeripherals();
                 break;
-            case "standardTray":
-                Store.State.StandardTray = Flag(c.Args, "enabled");
-                owner.SyncTray();
-                break;
             case "dockDrawerOpen":
                 Store.State.DockDrawerOpen = Flag(c.Args, "enabled");
                 break;
@@ -291,6 +287,9 @@ internal sealed partial class QtShellBridge
                 break;
             case "dockScale":
                 Store.State.DockScale = (int)Math.Round(Math.Clamp(Number(c.Args, "value"), 75, 150));
+                break;
+            case "uiScalePercent":
+                Store.State.UiScalePercent = (int)Math.Round(Math.Clamp(Number(c.Args, "value"), 80, 150));
                 break;
             case "socialRailVisible":
                 Store.State.SocialRailVisible = Flag(c.Args, "enabled");

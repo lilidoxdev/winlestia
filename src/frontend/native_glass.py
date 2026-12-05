@@ -111,7 +111,7 @@ class NativeGlass(QObject):
     def request_sync(self, *args):
         if not self.stopped and not self.queued:
             self.queued = True
-            QTimer.singleShot(delay_ms(self.last_run), self.sync)
+            QTimer.singleShot(delay_ms(self.last_run, live=getattr(self.bridge, 'surface_live', False) is True), self.sync)
 
     def sync(self):
         self.queued = False
@@ -135,7 +135,7 @@ class NativeGlass(QObject):
         # Sans la DLL native, la partie fond est ignorée, mais les fenêtres de contenu doivent rester au-dessus de la
         # fenêtre de cadre ci-dessous.
         for window in QApplication.allWindows() if self.dll else ():
-            if not window.title().startswith('Panneaux · Cadre '):
+            if not window.title().startswith(('Winlestia · Cadre ', 'Panneaux · Cadre ')):
                 continue
             handle = int(window.winId())
             live.add(handle)

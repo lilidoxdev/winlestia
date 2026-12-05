@@ -5,11 +5,12 @@ $installRoot=[IO.Path]::GetFullPath($AppRoot).TrimEnd('\')+'\'
 if($installRoot.Length -lt 12 -or $installRoot -eq [IO.Path]::GetPathRoot($installRoot)){throw 'Unexpected installation root'}
 $targets=@(Get-CimInstance Win32_Process | Where-Object {
  $_.ExecutablePath -and $_.ExecutablePath.StartsWith($installRoot,[StringComparison]::OrdinalIgnoreCase) -and
- (($_.Name -eq 'Panneaux.Glass.exe') -or ($_.Name -in @('python.exe','pythonw.exe') -and
+ (($_.Name -in @('Winlestia.exe','Panneaux.Glass.exe')) -or ($_.Name -in @('python.exe','pythonw.exe') -and
      $_.CommandLine -match '(frontend\.py|sync_theme\.py)'))
 })
 if($ListOnly){$targets | Select-Object ProcessId,Name;return}
-$backend=Join-Path $installRoot 'Glass-v5\Panneaux.Glass.exe'
+$backend=Join-Path $installRoot 'Glass-v5\Winlestia.exe'
+if(-not (Test-Path -LiteralPath $backend)){$backend=Join-Path $installRoot 'Glass-v5\Panneaux.Glass.exe'}
 if(Test-Path -LiteralPath $backend){$quit=Start-Process -FilePath $backend -ArgumentList '--quit' -WindowStyle Hidden -PassThru;
 $quit.WaitForExit(1000) | Out-Null}
 $until=[DateTime]::UtcNow.AddSeconds(4)

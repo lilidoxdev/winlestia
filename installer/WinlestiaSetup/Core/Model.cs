@@ -95,12 +95,25 @@ static class Features
         new("terminal", FeatureKind.Action, Array.Empty<string>(), false, "", "terminal"),
         new("pill", FeatureKind.Pref, new[] { "Pill" }, true, "", "media"),
         new("rails", FeatureKind.Pref, new[] { "SocialRailVisible", "BookmarksRailVisible" }, true, "", null),
+        new("desktop", FeatureKind.Action, Array.Empty<string>(), true, "\uE8FC", null),
     };
 
     public static void Reset()
     {
         Ctx.Features = All.ToDictionary(f => f.Id, f => f.Default);
         if (!Ctx.Info.Exists || Ctx.Screenshot) return;
+        try
+        {
+            using var rk = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\Winlestia");
+            if (rk?.GetValue("DesktopShortcut") is int ds) Ctx.Features["desktop"] = ds != 0;
+            else
+            {
+                // Mise a jour depuis 1.0.x (valeur absente) : cocher seulement si un raccourci Bureau pointe deja vers Glass-v5.
+                var lnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Winlestia.lnk");
+                Ctx.Features["desktop"] = File.Exists(lnk) && Sys.ShortcutTarget(lnk).Contains("Glass-v5", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+        catch { }
         try
         {
             if (File.Exists(Ctx.PrefsPath))

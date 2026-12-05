@@ -71,7 +71,7 @@ def main():
     startup_profile.mark('qapp')
     app_state.TRANSLATOR = Translator(CONFIG)
     app.installTranslator(app_state.TRANSLATOR)
-    app.setApplicationName('Panneaux · Caelestia Windows')
+    app.setApplicationName('Winlestia')
     app.setQuitOnLastWindowClosed(False)
     qInstallMessageHandler(app_state.message_handler)
     install_exception_hooks()
@@ -125,6 +125,8 @@ def main():
     except Exception:
         pass
     bridge.top = root
+    # Un panneau masqué sans changement de mode (aperçu de bord) doit dégeler l'échelle automatique.
+    root.visibleChanged.connect(lambda _visible: bridge.refresh_ui_scale())
     bridge._window = root
     # Fenêtre native du shell créée (sans être affichée) pendant le préchargement : la première ouverture ne paie plus la création du HWND.
     QTimer.singleShot(WARM_WINDOW_DELAY_MS, lambda: root.create() if not root.isVisible() else None)

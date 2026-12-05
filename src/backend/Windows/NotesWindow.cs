@@ -18,7 +18,7 @@ internal sealed class NotesWindow : GlassWindow
     {
         owner = coordinator;
         Width = 660;
-        Height = Math.Min(620, SystemParameters.WorkArea.Height - 80);
+        Height = MonitorWork.FitHeight(this, 620, 80);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Radius = 34;
         ContentHost.Margin = new Thickness(28, 24, 28, 20);

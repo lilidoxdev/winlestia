@@ -13,7 +13,7 @@ Item {
     id: root
     property string page: "main"
     signal requestPage(string name)
-    readonly property real subHeight: Math.min(560, Math.max(380, Bridge.screenHeight - 100))
+    readonly property real subHeight: Math.min(Appearance.px(560), Math.max(Appearance.px(380), Bridge.screenHeight - 100))
     // Sous-pages construites en asynchrone une seule fois, peu après la première apparition du panneau.
     property bool warmed: false
     property bool powerOpen: false

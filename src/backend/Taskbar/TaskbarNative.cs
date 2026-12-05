@@ -37,6 +37,8 @@ internal static class TaskbarNative
         // Identité lue sur la fenêtre (AppUserModelID, nom de relance) ; vide quand la fenêtre n'en déclare pas.
         internal string Aumid { get; init; } = "";
         internal string DisplayName { get; init; } = "";
+        // Arguments de relance qui distinguent la fenêtre (profil, PWA) ; vide sinon.
+        internal string Args { get; init; } = "";
         internal string RealPath => CatalogueWatchRules.IsPseudoPath(Path) ? "" : Path;
     }
     [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
@@ -145,6 +147,76 @@ internal static class TaskbarNative
     // gardent le chemin du processus.
     static bool NeedsPackageKey(string path) => path.Length == 0 || path.EndsWith(@"\ApplicationFrameHost.exe",
         StringComparison.OrdinalIgnoreCase) || path.Contains(@"\WindowsApps\", StringComparison.OrdinalIgnoreCase);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    static extern int GetApplicationUserModelId(IntPtr process, ref uint length, StringBuilder id);
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumProc proc, IntPtr data);
+    // AUMID par processus, mémorisé (un OpenProcess par rafraîchissement et par fenêtre coûterait cher) ; purgé quand le processus n'a plus de
+    // fenêtre listée.
+    static readonly Dictionary<uint, string> aumidByPid = new();
+    static string ProcessAumid(uint pid, HashSet<uint> live)
+    {
+        live.Add(pid);
+        lock (aumidByPid)
+            if (aumidByPid.TryGetValue(pid, out var known))
+                return known;
+        string found = ReadProcessAumid(pid);
+        lock (aumidByPid)
+            aumidByPid[pid] = found;
+        return found;
+    }
+    static void PruneAumids(HashSet<uint> live)
+    {
+        lock (aumidByPid)
+            foreach (uint pid in aumidByPid.Keys.Where(k => !live.Contains(k)).ToArray())
+                aumidByPid.Remove(pid);
+    }
+    static string ReadProcessAumid(uint pid)
+    {
+        IntPtr process = OpenProcess(0x1000, false, pid);
+        if (process == IntPtr.Zero)
+            return "";
+        try
+        {
+            uint size = 256;
+            var id = new StringBuilder((int)size);
+            return GetApplicationUserModelId(process, ref size, id) == 0 ? id.ToString() : "";
+        }
+        catch { return ""; }
+        finally { CloseHandle(process); }
+    }
+    // AUMID de paquet d'une fenêtre : sa propre propriété, puis (fenêtre cadre ApplicationFrameHost) celle de la fenêtre enfant du vrai
+    // processus, puis l'identité du processus lui-même. Sans « ! », la fenêtre garde son chemin (pas de doublon « task: »).
+    static string PackagedAumidOf(IntPtr window, string hostPath, HashSet<uint> live)
+    {
+        IEnumerable<string?> Candidates()
+        {
+            yield return AppUserModelId(window);
+            GetWindowThreadProcessId(window, out uint own);
+            if (hostPath.EndsWith(@"\ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase))
+            {
+                IntPtr child = IntPtr.Zero;
+                uint childPid = 0;
+                EnumChildWindows(window, (c, _) =>
+                {
+                    GetWindowThreadProcessId(c, out uint pid);
+                    if (pid == own || pid == 0)
+                        return true;
+                    child = c;
+                    childPid = pid;
+                    return false;
+                }, IntPtr.Zero);
+                if (child != IntPtr.Zero)
+                {
+                    yield return AppUserModelId(child);
+                    yield return ProcessAumid(childPid, live);
+                }
+            }
+            else
+                yield return ProcessAumid(own, live);
+        }
+        string found = DockRules.PackagedAumid(Candidates());
+        return found.Length > 0 ? found : AppUserModelId(window);
+    }
     internal delegate bool EnumProc(IntPtr window, IntPtr data);
     internal delegate void WinEvent(IntPtr hook, uint kind, IntPtr window, int obj, int child, uint thread, uint time);
     [DllImport("shell32.dll")] internal static extern UIntPtr SHAppBarMessage(uint message, ref BarData data);
@@ -320,6 +392,7 @@ internal static class TaskbarNative
     internal static List<AppWindow> Applications()
     {
         var result = new List<AppWindow>();
+        var livePids = new HashSet<uint>();
         EnumWindows((h, _) =>
         {
             if (!IsWindowVisible(h) || Native.Owns(h)
@@ -343,10 +416,10 @@ internal static class TaskbarNative
             {
                 // Processus fermé ou inaccessible : chemin d'image vide.
             }
-            string windowAumid = "", displayName = "";
+            string windowAumid = "", displayName = "", args = "";
             if (NeedsPackageKey(path))
             {
-                string aumid = AppUserModelId(h);
+                string aumid = PackagedAumidOf(h, path, livePids);
                 windowAumid = aumid;
                 if (aumid.Contains('!'))
                     path = @"shell:AppsFolder\" + aumid;
@@ -354,15 +427,16 @@ internal static class TaskbarNative
             else
             {
                 GetWindowThreadProcessId(h, out uint ownerPid);
-                (path, windowAumid, displayName) = WindowIdentity.Resolve(h, ownerPid, path);
+                (path, windowAumid, displayName, args) = WindowIdentity.Resolve(h, ownerPid, path);
             }
             if (path.EndsWith(@"\ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase))
                 path = "";
             if (string.IsNullOrEmpty(path))
                 path = CatalogueWatchRules.PseudoPath(h.ToInt64());
-            result.Add(new AppWindow(h, title, path) { Aumid = windowAumid, DisplayName = displayName });
+            result.Add(new AppWindow(h, title, path) { Aumid = windowAumid, DisplayName = displayName, Args = args });
             return true;
         }, IntPtr.Zero);
+        PruneAumids(livePids);
         WindowIdentity.Prune(result.Select(w => w.Handle));
         return result;
     }
@@ -377,7 +451,7 @@ internal static class TaskbarNative
         }
         if (IsIconic(app.Handle))
             ShowWindow(app.Handle, 9);
-        SetForegroundWindow(app.Handle);
+        ForegroundHelper.Bring(app.Handle);
     }
     internal static void WindowsKey(byte key)
     {

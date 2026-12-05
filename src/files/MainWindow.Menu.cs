@@ -50,70 +50,70 @@ public sealed partial class MainWindow
     {
         var items = new List<NativeMenu.Item?>();
         var s = Active.Sort;
-        string undo = journal.NextUndo is { } u ? (u.Irreversible ? "Annuler (impossible : " + u.Why + ")" : "Annuler " + u.Label)
-            : "Annuler";
-        string redo = journal.NextRedo is { } r ? "Rétablir " + r.Label : "Rétablir";
+        string undo = journal.NextUndo is { } u ? (u.Irreversible ? L.T("cmd.undo.irreversible", u.Why) : L.T("cmd.undo") + " " + u.Label)
+            : L.T("cmd.undo");
+        string redo = journal.NextRedo is { } r ? L.T("cmd.redo") + " " + r.Label : L.T("cmd.redo");
         bool pinned = kind == CtxKind.Background ? QuickAccess.IsPinned(Active.Location) : sel.Count > 0 && sel.All(i
             => QuickAccess.IsPinned(i.FullPath));
         void Shell()
         {
             items.Add(null);
-            items.Add(new(CxMore, "Afficher plus d'options\tMaj+F10"));
+            items.Add(new(CxMore, L.M("cx.more", "Shift+F10")));
         }
         switch (drive != null ? CtxKind.Drive : kind)
         {
             case CtxKind.Drive:
-                items.Add(new(CxOpen, "Ouvrir\tEntrée"));
-                items.Add(new(CxNewTab, "Ouvrir dans un nouvel onglet\tCtrl+Entrée"));
+                items.Add(new(CxOpen, L.M("cx.open", "Enter")));
+                items.Add(new(CxNewTab, L.M("cx.opennewtab", "Ctrl+Enter")));
                 items.Add(null);
-                items.Add(new(CxPath, "Copier le chemin"));
-                items.Add(new(CxProps, "Propriétés\tAlt+Entrée"));
+                items.Add(new(CxPath, L.T("cmd.copypath")));
+                items.Add(new(CxProps, L.M("cx.props", "Alt+Enter")));
                 Shell();
                 break;
             case CtxKind.Background:
-                items.Add(new(CxNewFolder, "Nouveau dossier\tCtrl+Maj+N"));
-                items.Add(new(CxPaste, "Coller\tCtrl+V", false, !ClipboardHasFiles()));
+                items.Add(new(CxNewFolder, L.M("cmd.newfolder", "Ctrl+Shift+N")));
+                items.Add(new(CxPaste, L.M("cmd.paste", "Ctrl+V"), false, !ClipboardHasFiles()));
                 items.Add(null);
-                items.Add(new(0, "Trier par", false, false, new NativeMenu.Item?[] {
-                    new(CxSortBase + 0, "Nom", s.Column == SortColumn.Name), new(CxSortBase + 1, "Date de modification",
+                items.Add(new(0, L.T("sort.by"), false, false, new NativeMenu.Item?[] {
+                    new(CxSortBase + 0, L.T("sort.name"), s.Column == SortColumn.Name), new(CxSortBase + 1, L.T("sort.modified"),
                         s.Column == SortColumn.Modified),
-                    new(CxSortBase + 2, "Type", s.Column == SortColumn.Type), new(CxSortBase + 3, "Taille", s.Column == SortColumn.Size),
+                    new(CxSortBase + 2, L.T("sort.type"), s.Column == SortColumn.Type), new(CxSortBase + 3, L.T("sort.size"), s.Column == SortColumn.Size),
                         null,
-                    new(CxSortBase + 4, "Croissant", s.Ascending), new(CxSortBase + 5, "Décroissant", !s.Ascending), null,
-                    new(CxSortBase + 6, "Dossiers en premier", s.FoldersFirst), null, new(CxSortBase + 7, "Rétablir le tri par défaut")
+                    new(CxSortBase + 4, L.T("sort.asc"), s.Ascending), new(CxSortBase + 5, L.T("sort.desc"), !s.Ascending), null,
+                    new(CxSortBase + 6, L.T("sort.foldersfirst"), s.FoldersFirst), null, new(CxSortBase + 7, L.T("sort.reset"))
                         }));
-                items.Add(new(0, "Affichage", false, false, new NativeMenu.Item?[] {
-                    new(CxViewBase + 0, "Liste\tCtrl+Maj+5", view == ViewMode.List), new(CxViewBase + 1, "Détails\tCtrl+Maj+6",
+                items.Add(new(0, L.T("view.title"), false, false, new NativeMenu.Item?[] {
+                    new(CxViewBase + 0, L.M("view.list", "Ctrl+Shift+5"), view == ViewMode.List), new(CxViewBase + 1, L.M("view.details", "Ctrl+Shift+6"),
                         view == ViewMode.Details),
-                    new(CxViewBase + 2, "Icônes moyennes\tCtrl+Maj+3", view == ViewMode.Medium), new(CxViewBase + 3,
-                        "Grandes icônes\tCtrl+Maj+2", view == ViewMode.Large) }));
-                items.Add(new(CxRefresh, "Actualiser\tF5"));
+                    new(CxViewBase + 2, L.M("view.medium", "Ctrl+Shift+3"), view == ViewMode.Medium), new(CxViewBase + 3,
+                        L.M("view.large", "Ctrl+Shift+2"), view == ViewMode.Large) }));
+                items.Add(new(CxRefresh, L.M("cx.refresh", "F5")));
                 items.Add(null);
-                items.Add(new(CxUndo, undo + "\tCtrl+Z", false, journal.NextUndo == null));
-                items.Add(new(CxRedo, redo + "\tCtrl+Y", false, journal.NextRedo == null));
+                items.Add(new(CxUndo, undo + "\t" + L.Sc("Ctrl+Z"), false, journal.NextUndo == null));
+                items.Add(new(CxRedo, redo + "\t" + L.Sc("Ctrl+Y"), false, journal.NextRedo == null));
                 items.Add(null);
-                items.Add(new(CxPin, pinned ? "Désépingler de l'Accès rapide" : "Épingler dans Accès rapide"));
-                items.Add(new(CxPath, "Copier le chemin\tCtrl+Maj+C"));
-                items.Add(new(CxFolderProps, "Propriétés du dossier\tAlt+Entrée"));
+                items.Add(new(CxPin, pinned ? L.T("cx.unpin") : L.T("cx.pin")));
+                items.Add(new(CxPath, L.M("cmd.copypath", "Ctrl+Shift+C")));
+                items.Add(new(CxFolderProps, L.M("cx.folderprops", "Alt+Enter")));
                 Shell();
                 break;
             default:
-                items.Add(new(CxOpen, "Ouvrir\tEntrée"));
+                items.Add(new(CxOpen, L.M("cx.open", "Enter")));
                 if (kind == CtxKind.Folder)
-                    items.Add(new(CxNewTab, "Ouvrir dans un nouvel onglet\tCtrl+Entrée"));
+                    items.Add(new(CxNewTab, L.M("cx.opennewtab", "Ctrl+Enter")));
                 if (kind == CtxKind.File)
-                    items.Add(new(CxOpenWith, "Ouvrir avec…"));   // jamais pour plusieurs éléments
+                    items.Add(new(CxOpenWith, L.T("cx.openwith")));   // jamais pour plusieurs éléments
                 items.Add(null);
-                items.Add(new(CxCut, "Couper\tCtrl+X"));
-                items.Add(new(CxCopy, "Copier\tCtrl+C"));
+                items.Add(new(CxCut, L.M("cmd.cut", "Ctrl+X")));
+                items.Add(new(CxCopy, L.M("cmd.copy", "Ctrl+C")));
                 if (kind != CtxKind.Multi)
-                    items.Add(new(CxRename, "Renommer\tF2"));
-                items.Add(new(CxDelete, "Supprimer\tSuppr"));
+                    items.Add(new(CxRename, L.M("cmd.rename", "F2")));
+                items.Add(new(CxDelete, L.M("cmd.delete", "Delete")));
                 items.Add(null);
                 if (kind == CtxKind.Folder)
-                    items.Add(new(CxPin, pinned ? "Désépingler de l'Accès rapide" : "Épingler dans Accès rapide"));
-                items.Add(new(CxPath, "Copier le chemin\tCtrl+Maj+C"));
-                items.Add(new(CxProps, "Propriétés\tAlt+Entrée"));
+                    items.Add(new(CxPin, pinned ? L.T("cx.unpin") : L.T("cx.pin")));
+                items.Add(new(CxPath, L.M("cmd.copypath", "Ctrl+Shift+C")));
+                items.Add(new(CxProps, L.M("cx.props", "Alt+Enter")));
                 Shell();
                 break;
         }
@@ -310,7 +310,7 @@ public sealed partial class MainWindow
             IntPtr data = items?.DataObject(Hwnd) ?? IntPtr.Zero;
             if (data == IntPtr.Zero)
             {
-                Toast("Propriétés indisponibles pour cette sélection");
+                Toast(L.T("cx.props.unavailable"));
                 return;
             }
             try

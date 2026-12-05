@@ -209,7 +209,12 @@ internal sealed partial class QtShellBridge
     {
         if (!owner.TaskbarEnabled || (!active && !dockVisible) || DateTime.UtcNow < nextTasks)
             return;
-        nextTasks = DateTime.UtcNow.AddSeconds(3);
+        // Événements de fenêtres posés : plus de sondage (rafraîchi par les événements) ; un seul rappel lent après un lot d'événements,
+        // pour les identités déclarées tardivement. Sinon (pose impossible) : sondage toutes les 3 s comme avant.
+        dockEvents ??= dockEventsTried ? null : TryDockEvents();
+        nextTasks = dockEvents?.Active != true ? DateTime.UtcNow.AddSeconds(3) : dockEventsDirty ? DateTime.UtcNow.AddSeconds(12)
+            : DateTime.MaxValue;
+        dockEventsDirty = false;
         RefreshDockApps();
     }
 }

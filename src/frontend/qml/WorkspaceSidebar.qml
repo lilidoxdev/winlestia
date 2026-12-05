@@ -57,8 +57,20 @@ StyledRect {
                 }
             }
         }
-        Item {
+        // Navigation défilante : sur un écran bas elle cède de la place au pied (boutons Presse-papiers / Personnaliser) au lieu de le pousser dehors.
+        Flickable {
+            id: navFlick
             Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: 0
+            clip: true
+            contentWidth: width
+            contentHeight: navBox.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
+        Item {
+            id: navBox
+            width: navFlick.width
+            height: implicitHeight
             implicitHeight: browser.navY(6) + 48
             // Pastille de sélection glissante : un seul rectangle qui rebondit d'un élément à l'autre.
             Rectangle {
@@ -93,8 +105,6 @@ StyledRect {
                 }
             }
         }
-        Item {
-            Layout.fillHeight: true
         }
         IconTextButton {
             Layout.fillWidth: true

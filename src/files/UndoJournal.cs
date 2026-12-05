@@ -17,7 +17,7 @@ internal sealed class UndoEntry
 {
     internal string Label = "";
     internal bool Irreversible;
-    internal string Why = "suppression définitive";
+    internal string Why = L.T("undo.why.permdelete");
     internal Func<Task<OpResult>> Undo = null!;
     internal Func<Task<OpResult>> Redo = null!;
 }
@@ -49,9 +49,7 @@ internal sealed class UndoJournal
     }
     // Annulation/rétablissement d'un déplacement : refuse si quelque chose occupe déjà une cible (pas de boîte de conflit).
     static Task<OpResult>? Occupied(IEnumerable<(string From, string To)> pairs) =>
-        pairs.FirstOrDefault(p => Exists(p.To)) is { To: { } t } ? Refuse("Impossible d'annuler : un élément nommé « "
-            + Path.GetFileName(t)
-            + " » existe déjà à l'emplacement d'origine") : null;
+        pairs.FirstOrDefault(p => Exists(p.To)) is { To: { } t } ? Refuse(L.T("undo.cannot", L.T("undo.why.occupied", Path.GetFileName(t)))) : null;
 
     void Push(UndoEntry e)
     {
@@ -62,7 +60,7 @@ internal sealed class UndoJournal
         Changed?.Invoke();
     }
 
-    internal void RecordPermanentDelete() => Push(new UndoEntry { Label = "Suppression définitive", Irreversible = true });
+    internal void RecordPermanentDelete() => Push(new UndoEntry { Label = L.T("undo.label.permdelete"), Irreversible = true });
 
     // Construit l'entrée à partir de ce que l'opération a réellement fait. Rien de réussi -> rien d'enregistré.
     internal void Record(OpResult r)
@@ -71,12 +69,12 @@ internal sealed class UndoJournal
             return;
         if (r.Replaced)
         {
-            Push(new UndoEntry { Label = "Remplacement de fichier", Irreversible = true, Why = "remplacement de fichier" });
+            Push(new UndoEntry { Label = L.T("undo.label.replace"), Irreversible = true, Why = L.T("undo.why.replace") });
             return;
         }
         var kind = r.Log[0].Kind;
         var log = r.Log.Where(d => d.Kind == kind).ToList();
-        string n = log.Count > 1 ? $" ({log.Count} éléments)" : "";
+        string n = log.Count > 1 ? " (" + L.N("undo.items.one", "undo.items.many", log.Count) + ")" : "";
         IntPtr Hwnd() => Owner();
         switch (kind)
         {
@@ -86,7 +84,7 @@ internal sealed class UndoJournal
                     string oldPath = d.Src!, newPath = d.Dst!;
                     Push(new UndoEntry
                     {
-                        Label = "Renommer",
+                        Label = L.T("cmd.rename"),
                         Undo = () => FileOps.Rename(Hwnd(), newPath, Path.GetFileName(oldPath), Watch()),
                         Redo = () => FileOps.Rename(Hwnd(), oldPath, Path.GetFileName(newPath), Watch()),
                     });
@@ -98,7 +96,7 @@ internal sealed class UndoJournal
                     var back = pairs.Select(p => (From: p.To, To: p.From)).ToList();
                     Push(new UndoEntry
                     {
-                        Label = "Déplacer" + n,
+                        Label = L.T("undo.label.move") + n,
                         Undo = () => Occupied(back) ?? FileOps.Transfer(Hwnd(), back, true, Watch()),
                         Redo = () => Occupied(pairs) ?? FileOps.Transfer(Hwnd(), pairs, true, Watch()),
                     });
@@ -111,9 +109,9 @@ internal sealed class UndoJournal
                     var stamps = copies.ToDictionary(c => c, Stamp);
                     Push(new UndoEntry
                     {
-                        Label = "Copier" + n,
+                        Label = L.T("cmd.copy") + n,
                         Undo = () => copies.FirstOrDefault(c => Exists(c) && Stamp(c) != stamps[c]) is { } changed
-                            ? Refuse("Impossible d'annuler : « " + Path.GetFileName(changed) + " » a été modifié depuis la copie")
+                            ? Refuse(L.T("undo.cannot", L.T("undo.why.modified", Path.GetFileName(changed))))
                             : FileOps.Delete(Hwnd(), copies, false, Watch()),
                         Redo = () => Occupied(pairs.Select(p => (p.From, p.To))) ?? FileOps.Transfer(Hwnd(), pairs, false, Watch()),
                     });
@@ -124,9 +122,9 @@ internal sealed class UndoJournal
                     string made = log[0].Dst!;
                     Push(new UndoEntry
                     {
-                        Label = "Nouveau dossier",
+                        Label = L.T("cmd.newfolder"),
                         Undo = () => Directory.Exists(made) && Directory.EnumerateFileSystemEntries(made).Any()
-                            ? Refuse("Impossible d'annuler : le dossier contient maintenant des éléments")
+                            ? Refuse(L.T("undo.cannot", L.T("undo.why.notempty")))
                             : FileOps.Delete(Hwnd(), new[] { made }, false, Watch()),
                         Redo = async () =>
                         {
@@ -143,7 +141,7 @@ internal sealed class UndoJournal
                     var items = log.Where(d => d.Src != null).Select(d => (Orig: d.Src!, Bin: d.Dst)).ToList();
                     Push(new UndoEntry
                     {
-                        Label = "Supprimer" + n,
+                        Label = L.T("cmd.delete") + n,
                         Undo = () => RestoreAsync(items, Watch()),
                         Redo = async () =>
                         {
@@ -243,7 +241,7 @@ internal sealed class UndoJournal
                     }
                     if (found == null)
                     {
-                        result.Error = "Introuvable dans la Corbeille : " + name;
+                        result.Error = L.T("undo.notinbin", name);
                         continue;
                     }
                     try
@@ -282,7 +280,7 @@ internal sealed class UndoJournal
                             result.Added.Add(item);
                     }
                     else
-                        result.Error = "Restauration impossible : " + name;
+                        result.Error = L.T("undo.restorefail", name);
                 }
             }
             catch (Exception ex) { result.Error = ex.Message; }

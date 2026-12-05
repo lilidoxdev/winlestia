@@ -16,7 +16,7 @@ import "lyrics"
 Window {
     id: root
     objectName: "livePill"
-    title: "Panneaux · Pilule"
+    title: "Winlestia · Pilule"
     transientParent: null
     color: "transparent"
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint | Qt.WindowDoesNotAcceptFocus

@@ -9,7 +9,7 @@ Window {
     property var modelData
     property string screenName: modelData?.name ?? ""
     property var drawing: Bridge.surfaceForScreen(screenName, Bridge.surfaceRevision)
-    title: "Panneaux · Cadre " + screenName
+    title: "Winlestia · Cadre " + screenName
     transientParent: null
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint | Qt.WindowDoesNotAcceptFocus
         | Qt.WindowTransparentForInput

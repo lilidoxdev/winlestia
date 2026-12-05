@@ -92,6 +92,14 @@ QtObject {
     // kw : mots de recherche supplémentaires (français et anglais), jamais affichés.
     readonly property var entries: [
         {
+            id: "uiScalePercent",
+            page: 0,
+            section: qsTr("Interface"),
+            label: qsTr("Taille de l’interface"),
+            desc: qsTr("Agrandit ou réduit tout le shell ; 100 % suit la taille de l’écran"),
+            kw: "interface taille echelle scale zoom dpi texte size ui agrandir"
+        },
+        {
             id: "theme",
             page: 0,
             section: qsTr("Couleurs"),
@@ -245,14 +253,6 @@ QtObject {
             label: qsTr("Batterie des périphériques"),
             desc: qsTr("Affiche dans le dock le niveau de batterie des appareils connectés"),
             kw: "batterie casque manette souris clavier bluetooth peripheriques niveau pile"
-        },
-        {
-            id: "standardTray",
-            page: 1,
-            section: qsTr("Barre d’icônes"),
-            label: qsTr("Zone de notification standard"),
-            desc: qsTr("Affiche dans le dock la zone de notification de Windows : chaque icône garde ses menus et son comportement"),
-            kw: "zone notification tray systray icones arriere plan menu steam"
         },
         {
             id: "bookmarksRail",

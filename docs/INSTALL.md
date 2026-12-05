@@ -11,7 +11,9 @@ This guide is for people who just want Winlestia running, with no technical back
 
 ## 1. Download
 
-Go to the [Releases page](https://github.com/lilidoxdev/winlestia/releases/latest) and download `WinlestiaSetup.exe`, the installer. The SHA-256 used to verify it is in the [v1.0.3 release notes](https://github.com/lilidoxdev/winlestia/releases/tag/v1.0.2).
+Go to the [Releases page](https://github.com/lilidoxdev/winlestia/releases/latest) and download `WinlestiaSetup.exe`, the installer. The SHA-256 used to verify it is in the [v1.0.4 release notes](https://github.com/lilidoxdev/winlestia/releases/tag/v1.0.4).
+
+SHA-256: `0013BFA4FB4FA0BD7F9A52776C7C85FAD794593608040B01A8544E8E0A40D65C`
 
 ## 2. Verify the download (recommended)
 
@@ -24,7 +26,7 @@ The installer is not code-signed (see the next section). A checksum lets you con
    Get-FileHash "$env:USERPROFILE\Downloads\WinlestiaSetup.exe" -Algorithm SHA256
    ```
 
-3. Compare the `Hash` shown by PowerShell with the SHA-256 in the [release notes](https://github.com/lilidoxdev/winlestia/releases/tag/v1.0.3). It must match exactly (letter case does not matter).
+3. Compare the `Hash` shown by PowerShell with the SHA-256 in the [release notes](https://github.com/lilidoxdev/winlestia/releases/tag/v1.0.4). It must match exactly (letter case does not matter).
 
 If the values differ, do not run the file. Download it again, and open an issue if it still differs.
 

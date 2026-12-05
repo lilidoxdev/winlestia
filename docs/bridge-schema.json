@@ -546,6 +546,12 @@
       },
       "required": []
     },
+    "socialCloseWindows": {
+      "args": {
+        "id": "string"
+      },
+      "required": []
+    },
     "socialEnable": {
       "args": {
         "enabled": "boolean",
@@ -590,9 +596,21 @@
       },
       "required": []
     },
+    "socialNewWindow": {
+      "args": {
+        "id": "string"
+      },
+      "required": []
+    },
     "socialOpen": {
       "args": {
         "id": "string"
+      },
+      "required": []
+    },
+    "socialReorder": {
+      "args": {
+        "ids": "array<string>"
       },
       "required": []
     },
@@ -646,6 +664,12 @@
         "kind": "string",
         "x": "number",
         "y": "number"
+      },
+      "required": []
+    },
+    "trayKill": {
+      "args": {
+        "key": "string"
       },
       "required": []
     },
@@ -938,6 +962,9 @@
     "dockScale": {
       "value": "number"
     },
+    "uiScalePercent": {
+      "value": "number"
+    },
     "dockVisible": {
       "enabled": "boolean"
     },
@@ -1004,9 +1031,6 @@
     "socialRailVisible": {
       "enabled": "boolean"
     },
-    "standardTray": {
-      "enabled": "boolean"
-    },
     "taskbar": {},
     "tileExclusionRemove": {
       "value": "string"
@@ -1061,6 +1085,8 @@
     "websites",
     "profiles",
     "taskbarApps",
+    "taskbarStats",
+    "trayMenu",
     "runningApps",
     "icons",
     "iconRevision",

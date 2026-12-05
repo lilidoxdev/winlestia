@@ -2,14 +2,16 @@
 
 Winlestia masque la barre Windows quand le dock Qt la remplace. Ce document fixe les invariants qui garantissent qu'elle revient, y compris après un arrêt brutal. Analyse faite par lecture du code ; rien n'a été exécuté.
 
+Note : avant la version 1.0.4, l'exécutable s'appelait `Panneaux.Glass.exe` ; les commandes ci-dessous valent avec ce nom sur une installation plus ancienne.
+
 ## Acteurs
 
 | Acteur | Fichier | Rôle |
 |---|---|---|
 | Bail `taskbar-session.json` | `Taskbar/TaskbarNative.cs` (`Snapshot`, `LeasePath`) | État d'origine de la barre (`State` : 1 = masquage auto, 2 = toujours visible) et barres visibles. Écrit dans `Store.Root` **avant** tout masquage (`ShellTaskbar.Enable`). |
 | Gardien natif | `TaskbarRescue.cpp` -> `RETABLIR_BARRE_WINDOWS.exe --watch-parent <pid> <ready> <release>` | Processus séparé lancé par `Enable`. Attend la fin du parent (handle `SYNCHRONIZE`) ou l'événement `release`, puis restaure. |
-| Gardien de repli | `Panneaux.Glass.exe --taskbar-guard <pid> <bail>` (`TaskbarNative.Guard`) | Même rôle si `RETABLIR_BARRE_WINDOWS.exe` est absent. |
-| Restauration manuelle | `Panneaux.Glass.exe --restore-taskbar`, ou `RETABLIR_BARRE_WINDOWS.exe` lancé seul (raccourci du menu Démarrer, désinstallation) | Rétablit sans shell ni pipe. |
+| Gardien de repli | `Winlestia.exe --taskbar-guard <pid> <bail>` (`TaskbarNative.Guard`) | Même rôle si `RETABLIR_BARRE_WINDOWS.exe` est absent. |
+| Restauration manuelle | `Winlestia.exe --restore-taskbar`, ou `RETABLIR_BARRE_WINDOWS.exe` lancé seul (raccourci du menu Démarrer, désinstallation) | Rétablit sans shell ni pipe. |
 
 ## Invariants
 
@@ -26,7 +28,7 @@ Avec « Masquer la barre des tâches » décoché (Réglages > Docks et panneaux
 
 ## Ctrl+Alt+Retour arrière
 
-Ce raccourci global (`GlobalShortcut`, id 2) appelle `Coordinator.Rescue()` qui lance `SECOURS_BUREAU.exe` : il rétablit les **icônes du Bureau**, pas la barre des tâches. Il est enregistré par le processus shell : s'il est mort, le raccourci n'existe plus. Dans ce cas la barre est rétablie par le gardien (invariant 2) ; pour la forcer à la main : `RETABLIR_BARRE_WINDOWS.exe` ou `Panneaux.Glass.exe --restore-taskbar`.
+Ce raccourci global (`GlobalShortcut`, id 2) appelle `Coordinator.Rescue()` qui lance `SECOURS_BUREAU.exe` : il rétablit les **icônes du Bureau**, pas la barre des tâches. Il est enregistré par le processus shell : s'il est mort, le raccourci n'existe plus. Dans ce cas la barre est rétablie par le gardien (invariant 2) ; pour la forcer à la main : `RETABLIR_BARRE_WINDOWS.exe` ou `Winlestia.exe --restore-taskbar`.
 
 ## Limites connues
 

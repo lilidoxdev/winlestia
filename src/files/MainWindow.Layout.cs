@@ -28,7 +28,7 @@ public sealed partial class MainWindow
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         plus = UI.Flat(UI.Glyph("", 14), 32, new CornerRadius(16));
         plus.Width = 32;
-        plus.ToolTip = "Nouvel onglet (Ctrl+T)";
+        plus.ToolTip = L.Tip("tab.new", "Ctrl+T");
         plus.Click += (_, _) => AddTab(Active.Location);
         tabStrip.Children.Add(plus);
         var scroll =
@@ -63,9 +63,9 @@ public sealed partial class MainWindow
         right.Children.Add(BuildFilter());
         Grid.SetColumn(right, 2);
         var nav = new StackPanel { Orientation = Orientation.Horizontal };
-        back = NavButton("", "Précédent (Alt+Gauche)", () => Active.Back());
-        forward = NavButton("", "Suivant (Alt+Droite)", () => Active.Forward());
-        up = NavButton("", "Dossier parent (Alt+Haut)", () => Active.Up());
+        back = NavButton("", L.Tip("nav.back", "Alt+Left"), () => Active.Back());
+        forward = NavButton("", L.Tip("nav.forward", "Alt+Right"), () => Active.Forward());
+        up = NavButton("", L.Tip("nav.up", "Alt+Up"), () => Active.Up());
         nav.Children.Add(back);
         nav.Children.Add(forward);
         nav.Children.Add(up);

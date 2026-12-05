@@ -10,7 +10,7 @@ import qs.config
 Item {
     id: root
     property bool microphone: false
-    implicitHeight: Math.min(640, Bridge.screenHeight - 90)
+    implicitHeight: Math.min(Appearance.px(640), Bridge.screenHeight - Appearance.px(90))
     ColumnLayout {
         anchors.fill: parent
         spacing: Appearance.spacing.large

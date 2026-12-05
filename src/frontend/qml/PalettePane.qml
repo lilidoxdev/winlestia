@@ -46,7 +46,7 @@ Column {
         width: parent.width
         visibilities: vis
         panels: ({})
-        maxHeight: Math.min(610, Bridge.screenHeight - 210)
+        maxHeight: Math.min(Appearance.px(610), Bridge.screenHeight - 210)
     }
     RowLayout {
         id: footer

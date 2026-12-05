@@ -259,7 +259,7 @@ class SurfaceScene(QObject):
         if not self.stopped and not self.queued:
             self.queued = True
             # Au plus une passe toutes les ~33 ms ; la dernière géométrie est toujours traitée (minuteur unique).
-            QTimer.singleShot(delay_ms(self.last_run), self.refresh)
+            QTimer.singleShot(delay_ms(self.last_run, live=getattr(self.bridge, 'surface_live', False) is True), self.refresh)
 
     def watch_pill(self):
         # La Pilule vit dans un Loader : sa fenêtre apparaît et disparaît, on s'abonne à sa géométrie à chaque nouvelle instance.
@@ -291,7 +291,7 @@ class SurfaceScene(QObject):
             if not window or not window.isVisible():
                 return None
             offset = float(window.property('offset') or 0) if dock else 0
-            width = float(window.property('panelWidth') or window.width()) if not dock else window.width()
+            width = float(window.property('panelWidth') or window.width())
             height = float(window.property('panelHeight') or window.height()) if not dock else window.height()
             attached = bridge.frameEnabled and not bridge.screenFullscreen
             if dock and bridge.dockStatic and not bridge.screenFullscreen:

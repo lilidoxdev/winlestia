@@ -8,7 +8,7 @@ import qs.config
 Window {
     id: root
     objectName: "dictationOverlay"
-    title: "Panneaux · " + qsTr("Dictée")
+    title: "Winlestia · " + qsTr("Dictée")
     transientParent: null
     color: "transparent"
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint | Qt.WindowDoesNotAcceptFocus

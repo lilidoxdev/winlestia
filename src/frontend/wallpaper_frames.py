@@ -18,9 +18,10 @@ def backend_exe():
     here = Path(__file__).resolve().parent
     for base in (here, here.parent, here.parent.parent):
         for sub in ('', 'Glass-v5'):
-            p = base / sub / 'Panneaux.Glass.exe'
-            if p.is_file():
-                return str(p)
+            for name in ('Winlestia.exe', 'Panneaux.Glass.exe'):
+                p = base / sub / name
+                if p.is_file():
+                    return str(p)
     return None
 
 

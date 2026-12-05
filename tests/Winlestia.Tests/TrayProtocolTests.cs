@@ -140,4 +140,116 @@ public class TrayProtocolTests
             Assert.True(!TrayProtocol.ShouldForward(m, created), "excluded " + m.ToString("X"));
         Assert.True(TrayProtocol.ShouldForward(0xC123, 0), "no registered id");
     }
+    static byte[] WithGuid(byte[] b, Guid guid)
+    {
+        guid.ToByteArray().CopyTo(b, 944);
+        return b;
+    }
+    static void Run(Dictionary<(long, uint), TrayIcon> icons, byte[] data, uint pid = 0, string exe = "")
+    {
+        Assert.True(TrayProtocol.TryParse(data, out int m, out var icon, out uint f));
+        icon.Pid = pid;
+        icon.Exe = exe;
+        TrayProtocol.Apply(icons, m, icon, f);
+    }
+    [Fact]
+    public void DedupeByGuid()
+    {
+        var icons = new Dictionary<(long, uint), TrayIcon>();
+        var guid = Guid.NewGuid();
+        uint flags = 0x20 | 1 | 4;
+        Run(icons, WithGuid(Buffer(0, 0x100, 1, flags, 0x8001, "App", 0), guid));
+        // Fenêtre recréée après TaskbarCreated : même GUID, nouveau hWnd -> une seule entrée.
+        Run(icons, WithGuid(Buffer(0, 0x200, 1, flags, 0x8001, "App", 0), guid));
+        Assert.True(icons.Count == 1 && icons.ContainsKey((0x200, 1)), "guidCollapsed");
+        Run(icons, WithGuid(Buffer(0, 0x300, 2, flags, 0x8001, "Other", 0), Guid.NewGuid()));
+        Assert.True(icons.Count == 2, "otherGuidKept");
+        // NIM_DELETE par GUID retire la bonne entrée, même avec un autre hWnd.
+        Run(icons, WithGuid(Buffer(2, 0x999, 9, 0x20, 0, "", 0), guid));
+        Assert.True(icons.Count == 1 && icons.ContainsKey((0x300, 2)), "deleteByGuid");
+    }
+    [Fact]
+    public void DedupeByWindowAndId()
+    {
+        var icons = new Dictionary<(long, uint), TrayIcon>();
+        Run(icons, Buffer(0, 0x10, 1, 5, 0x8001, "A", 0));
+        Run(icons, Buffer(0, 0x10, 1, 5, 0x8001, "A", 0));
+        Run(icons, Buffer(0, 0x10, 2, 5, 0x8001, "B", 0));
+        Run(icons, Buffer(0, 0x20, 1, 5, 0x8001, "C", 0));
+        Assert.True(icons.Count == 3, "sameKeyOnce");
+        Run(icons, Buffer(2, 0x10, 1, 0, 0, "", 0));
+        Assert.True(icons.Count == 2 && !icons.ContainsKey((0x10, 1)) && icons.ContainsKey((0x10, 2)) && icons.ContainsKey((0x20, 1)),
+            "deleteRightEntry");
+        Assert.True(!TrayProtocol.Apply(icons, TrayProtocol.Delete, new TrayIcon { Window = (IntPtr)0x77, Id = 1 }, 0), "deleteUnknown");
+    }
+    [Fact]
+    public void ReAddAfterTaskbarCreated()
+    {
+        var icons = new Dictionary<(long, uint), TrayIcon>();
+        string exe = @"C:\Appspp.exe";
+        Run(icons, Buffer(0, 0x10, 1, 5, 0x8001, "Mon app", 0), 42, exe);
+        // Nouvelle fenêtre, même processus, même exécutable, même info-bulle : réenregistrement.
+        Run(icons, Buffer(0, 0x20, 1, 5, 0x8001, "Mon app", 0), 42, exe);
+        Assert.True(icons.Count == 1 && icons.ContainsKey((0x20, 1)), "collapsed");
+        // Autre info-bulle et autre uID : icône distincte du même programme.
+        Run(icons, Buffer(0, 0x20, 2, 5, 0x8002, "Autre", 0), 42, exe);
+        Assert.True(icons.Count == 2, "distinctKept");
+        // Autre processus, même info-bulle : jamais fusionné.
+        Run(icons, Buffer(0, 0x30, 3, 5, 0x8001, "Mon app", 0), 43, exe);
+        Assert.True(icons.Count == 3, "otherPid");
+    }
+    [Fact]
+    public void VersionPersists()
+    {
+        var icons = new Dictionary<(long, uint), TrayIcon>();
+        Run(icons, Buffer(0, 0x10, 1, 5, 0x8001, "A", 0));
+        Run(icons, Buffer(4, 0x10, 1, 0, 0, "", 4));
+        Run(icons, Buffer(1, 0x10, 1, 4, 0, "A2", 0));
+        Assert.True(icons[(0x10, 1)].Version == 4, "modifyKeeps");
+        Run(icons, Buffer(0, 0x10, 1, 5, 0x8001, "A", 0));
+        Assert.True(icons[(0x10, 1)].Version == 4, "reAddKeeps");
+        Run(icons, Buffer(4, 0x10, 1, 0, 0, "", 3));
+        Assert.True(icons[(0x10, 1)].Version == 3, "setVersionOverrides");
+    }
+    [Fact]
+    public void PointPacking()
+    {
+        var v4 = new TrayIcon { Window = (IntPtr)1, Id = 0x1234, Callback = 0x8001, Version = 4 };
+        var m = TrayProtocol.ClickMessages(v4, "right", -100, -5);
+        Assert.True(m.All(x => x.WParam == (IntPtr)(nint)0xFFFBFF9Cu), "negativeBoth");
+        Assert.True(m[1].LParam == (IntPtr)((0x1234 << 16) | 0x205) && m[2].LParam == (IntPtr)((0x1234 << 16) | 0x7B), "lparam");
+        Assert.True(TrayProtocol.PackPoint(1920, 1080) == (IntPtr)((1080 << 16) | 1920), "positive");
+        Assert.True(TrayProtocol.ClickMessages(v4, "key", 0, 0)[0].LParam == (IntPtr)((0x1234 << 16) | 0x401), "keySelect");
+        var legacy = new TrayIcon { Window = (IntPtr)1, Id = 7, Callback = 0x8001, Version = 0 };
+        Assert.True(TrayProtocol.ClickMessages(legacy, "right", -100, -5).All(x => x.WParam == (IntPtr)7), "legacyWParam");
+    }
+    [Fact]
+    public void LiveSiblingsStayDistinct()
+    {
+        var icons = new Dictionary<(long, uint), TrayIcon>();
+        string exe = @"C:\Appspp.exe";
+        void Add(byte[] data, Func<IntPtr, bool> alive)
+        {
+            TrayProtocol.TryParse(data, out int m, out var icon, out uint f);
+            icon.Pid = 42;
+            icon.Exe = exe;
+            TrayProtocol.Apply(icons, m, icon, f, null, alive);
+        }
+        Add(Buffer(0, 0x10, 1, 5, 0x8001, "Mon app", 0), _ => true);
+        Add(Buffer(0, 0x11, 2, 5, 0x8002, "Mon app", 0), _ => true);
+        Assert.True(icons.Count == 2, "twoLiveIcons");
+        // Ancienne fenêtre morte, nouvelle fenêtre, même info-bulle : réenregistrement fusionné (une seule entrée de 0x10 remplacée).
+        Add(Buffer(0, 0x20, 7, 5, 0x8009, "Mon app", 0), w => w != (IntPtr)0x10);
+        Assert.True(icons.Count == 2 && icons.ContainsKey((0x20, 7)) && icons.ContainsKey((0x11, 2)), "deadOldMerged");
+    }
+    [Fact]
+    public void ModifyByGuidRekeys()
+    {
+        var icons = new Dictionary<(long, uint), TrayIcon>();
+        var guid = Guid.NewGuid();
+        Run(icons, WithGuid(Buffer(0, 0x100, 1, 0x20 | 1, 0x8001, "", 0), guid));
+        Run(icons, WithGuid(Buffer(1, 0x200, 5, 0x20 | 1, 0x8005, "", 0), guid));
+        Assert.True(icons.Count == 1 && icons.TryGetValue((0x200, 5), out var moved) && moved.Window == (IntPtr)0x200 && moved.Id == 5
+            && moved.Callback == 0x8005 && moved.Key == "200:5", "rekeyed");
+    }
 }

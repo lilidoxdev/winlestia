@@ -11,6 +11,8 @@ namespace PanneauxGlass;
 internal sealed partial class QtShellBridge
 {
     object[] runningApps = Array.Empty<object>();
+    // CPU / mémoire par entrée du dock : clé d'état séparée pour ne pas changer taskbarApps à chaque sondage.
+    Dictionary<string, object> taskbarStats = new();
     readonly DockOrder dockOrder = new();
     // Bulle d'aperçu des fenêtres (DockPreviewPopup.cs) : hwnd/titre par id d'élément du dock, rafraîchis à chaque RefreshDockApps.
     readonly DockPreviewHost dockPreview = new(); readonly Dictionary<string, PreviewWindow[]> dockWindows = new();
@@ -40,6 +42,47 @@ internal sealed partial class QtShellBridge
     {
         bool now = Flag(args, "now");
         dispatcher.BeginInvoke((Action)(() => { if (now) dockPreview.Close(); else dockPreview.Retire(150); }));
+    }
+    // Événements de fenêtres du dock (voir DockEventHook) : posés une seule fois, au premier rafraîchissement utile.
+    DockEventHook? dockEvents; bool dockEventsTried, dockEventsDirty;
+    DockEventHook? TryDockEvents()
+    {
+        dockEventsTried = true;
+        try
+        {
+            var hook = new DockEventHook(dispatcher, () =>
+            {
+                dockEventsDirty = true;
+                nextTasks = DateTime.MinValue;
+            }, () => owner.TaskbarEnabled && (active || dockVisible), IsShellPid, TrayMenuEvent);
+            if (hook.Active)
+                return hook;
+            hook.Dispose();
+        }
+        catch (Exception ex) { Store.Log("Événements du dock: " + ex.GetType().Name + ": " + ex.Message); }
+        return null;
+    }
+    // Menu natif d'une icône de notification : surveillé seulement après un clic droit (TrayAction) ; fin = compteur +1 (état envoyé).
+    volatile bool trayMenuWatching, trayMenuActive;
+    int trayMenuEnds;
+    void TrayMenuEvent(uint kind)
+    {
+        if (!trayMenuWatching)
+            return;
+        var (watching, active, ended) = DockRules.MenuStep(true, trayMenuActive, kind);
+        trayMenuWatching = watching;
+        trayMenuActive = active;
+        if (ended)
+            trayMenuEnds++;
+        nextTasks = DateTime.MinValue;
+    }
+    bool IsShellPid(uint pid) => pid != 0 && ShellRoots().Contains((int)pid);
+    // Premier plan « application » : si le dock (processus du shell) a pris le focus au clic, la dernière fenêtre d'application mémorisée.
+    long AppForeground()
+    {
+        var current = Native.GetForegroundWindow();
+        GetWindowThreadProcessId(current, out uint pid);
+        return DockRules.EffectiveForeground(current.ToInt64(), IsShellPid(pid), dockEvents?.LastApp ?? 0);
     }
     void SyncDockPreview()
     {
@@ -81,19 +124,24 @@ internal sealed partial class QtShellBridge
     }
     void RefreshDockApps()
     {
-        // Nom historique conservé pour compatibilité (préfixe de titre des fenêtres Qt, défini dans les fichiers QML).
+        // Nom historique conservé pour compatibilité (ancien préfixe de titre des fenêtres Qt ; le préfixe actuel est « Winlestia · », défini dans les fichiers QML).
         var windows = TaskbarNative.Applications().Where(w => !w.Title.Contains("Caelestia") && !w.Title.StartsWith("Panneaux ·",
-            StringComparison.Ordinal)).ToArray();
+            StringComparison.Ordinal) && !w.Title.StartsWith("Winlestia ·", StringComparison.Ordinal)).ToArray();
         IndexLaunchedApps(windows);
+        dockEvents?.Retain(windows.Select(w => w.Handle.ToInt64()));
+        long appForeground = AppForeground();
         var livePseudo = new HashSet<string>();
         var result = new List<object>();
         var running = new List<object>();
+        var stats = new Dictionary<string, object>();
         var pinnedEntries = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
         dockEntries.Clear();
         dockWindows.Clear();
         var jumpNext = new Dictionary<string, JumpCategory[]>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var byKey = windows.GroupBy(w => CatalogueWatchRules.WindowGroupKey(w.Path, w.Handle.ToInt64()), StringComparer.OrdinalIgnoreCase)
+        // Les fenêtres à arguments distinctifs (profil, PWA) forment leur propre groupe : clé « chemin|arguments ».
+        var byKey = windows.GroupBy(w => DockRules.GroupKey(CatalogueWatchRules.WindowGroupKey(w.Path, w.Handle.ToInt64()), w.Args),
+            StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.ToArray(), StringComparer.OrdinalIgnoreCase);
         // Ordre d'apparition (pas le z-order d'EnumWindows, qui remontait l'app au premier plan en tête de liste).
         var groups = new List<KeyValuePair<string, TaskbarNative.AppWindow[]>>();
@@ -113,6 +161,7 @@ internal sealed partial class QtShellBridge
                 LoadIcon(entry);
             dockWindows[entry.Id] = matches.Select(w => new PreviewWindow(w.Handle.ToInt64(), w.Title)).ToArray();
             var usage = UsageOf(path);
+            stats[entry.Id] = new { cpu = usage.Cpu, mem = usage.Memory };
             string aumid = matches.Select(w => w.Aumid).FirstOrDefault(a => a.Length > 0) ?? "";
             var jump = JumpListReader.For(aumid, path);
             if (jump.Length > 0)
@@ -128,11 +177,11 @@ internal sealed partial class QtShellBridge
                 background,
                 trayKey = TrayHost.Current?.KeyFor(path) ?? "",
                 canStop = CanStop(path),
+                canElevate = DockRules.CanElevate(path, File.Exists(path)),
+                attention = matches.Any(w => dockEvents?.IsFlashing(w.Handle.ToInt64()) == true),
                 count = matches.Length,
-                active = matches.Any(w => w.Handle == Native.GetForegroundWindow()),
+                active = matches.Any(w => w.Handle.ToInt64() == appForeground),
                 windows = matches.Select(w => new { hwnd = w.Handle.ToInt64(), title = w.Title }).ToArray(),
-                cpu = usage.Cpu,
-                mem = usage.Memory,
                 procs = usage.Count,
                 jump = jump.Select((c, ci) => new
                 {
@@ -167,6 +216,11 @@ internal sealed partial class QtShellBridge
         if (pinsChanged)
             Store.Save();
         entries = Store.Entries.Where(e => !string.IsNullOrEmpty(e.Target)).ToArray();
+        var pinList = Store.State.TaskbarPins.Take(24).Select(id => entries.FirstOrDefault(x => x.Id == id)).OfType<Entry>().ToArray();
+        string Stem(string name) => Store.Fold(name).Replace(" ", "");
+        var pinPaths = new HashSet<string>(pinList.Select(p => TaskbarNative.LaunchPath(p.Target)), StringComparer.OrdinalIgnoreCase);
+        var pinKeys = new HashSet<string>(pinList.Where(p => p.Arguments.Length > 0).Select(p => DockRules.GroupKey(
+            TaskbarNative.LaunchPath(p.Target), p.Arguments)), StringComparer.OrdinalIgnoreCase);
         foreach (string id in Store.State.TaskbarPins.Take(24))
         {
             var e = entries.FirstOrDefault(e => e.Id == id);
@@ -181,28 +235,40 @@ internal sealed partial class QtShellBridge
             if (e == null)
                 continue;
             string path = TaskbarNative.LaunchPath(e.Target);
-            if (!seen.Add(path))
+            string pinKey = DockRules.GroupKey(path, e.Arguments);
+            if (!seen.Add(pinKey))
                 continue;
-            var matches = byKey.GetValueOrDefault(path) ?? windows.Where(w => Store.Fold(Path.GetFileNameWithoutExtension(w.Path))
-                .Replace(" ", "") == Store.Fold(e.Name).Replace(" ", "")).ToArray();
-            pinnedEntries[path] = e;
+            // Épingle à arguments : ses fenêtres exactes. Sans arguments : toutes celles du chemin que aucune autre épingle ne réclame.
+            var direct = e.Arguments.Length > 0 ? byKey.GetValueOrDefault(pinKey) ?? Array.Empty<TaskbarNative.AppWindow>()
+                : byKey.Where(p => string.Equals(DockRules.SplitKey(p.Key).Path, path, StringComparison.OrdinalIgnoreCase)
+                    && !pinKeys.Contains(p.Key)).SelectMany(p => p.Value).ToArray();
+            string pinStem = Stem(e.Name);
+            int sharing = pinList.Count(p => Stem(p.Name) == pinStem);
+            var matches = direct.Length > 0 ? direct : windows.Where(w => DockRules.FallbackAllowed(w.Aumid,
+                CatalogueWatchRules.IsPseudoPath(w.Path), Stem(Path.GetFileNameWithoutExtension(w.Path)), pinStem, sharing,
+                pinPaths.Contains(w.Path))).ToArray();
+            pinnedEntries[pinKey] = e;
             foreach (var match in matches)
             {
-                seen.Add(match.Path);
-                pinnedEntries[match.Path] = e;
+                string matchKey = DockRules.GroupKey(match.Path, match.Args);
+                seen.Add(matchKey);
+                pinnedEntries[matchKey] = e;
             }
             result.Add(Value(e, matches, true));
         }
         foreach (var group in groups)
         {
-            var e = pinnedEntries.GetValueOrDefault(group.Key) ?? entries.FirstOrDefault(e => SamePath(e.Target, group.Key)) ?? new Entry
+            var (groupPath, groupArgs) = DockRules.SplitKey(group.Key);
+            var e = pinnedEntries.GetValueOrDefault(group.Key) ?? entries.FirstOrDefault(e => SamePath(e.Target, groupPath)
+                && e.Arguments == groupArgs) ?? new Entry
             {
                 Id = "task:" + group.Key,
-                Name = CatalogueWatchRules.IsPseudoPath(group.Key) || group.Key.StartsWith("shell:",
+                Name = CatalogueWatchRules.IsPseudoPath(groupPath) || groupPath.StartsWith("shell:",
                 StringComparison.OrdinalIgnoreCase) ? group.Value[0].Title : group.Value[0].DisplayName.Length > 0
-                ? group.Value[0].DisplayName : Path.GetFileNameWithoutExtension(group.Key),
-                Target = group.Key,
-                IconPath = group.Key
+                ? group.Value[0].DisplayName : Path.GetFileNameWithoutExtension(groupPath),
+                Target = groupPath,
+                Arguments = groupArgs,
+                IconPath = groupPath
             };
             bool pinned = Store.State.TaskbarPins.Contains(e.Id) || Store.State.TaskbarPins.Contains(group.Key);
             var value = Value(e, group.Value, pinned);
@@ -218,6 +284,7 @@ internal sealed partial class QtShellBridge
         }
         tasks = result.Take(48).ToArray();
         runningApps = running.ToArray();
+        taskbarStats = stats;
         System.Threading.Volatile.Write(ref dockJump, jumpNext);
         ForgetWindowIcons(livePseudo);
         SyncDockPreview();
@@ -259,8 +326,6 @@ internal sealed partial class QtShellBridge
     }
     void RefreshBackgroundApps()
     {
-        // La liste d'arrière-plan affiche les icônes de notification : dessinées tant qu'elle est consultée.
-        TrayWantFor(TimeSpan.FromSeconds(6));
         trayStale = true;
         if (scanningBackground || DateTime.UtcNow < backgroundAt)
             return;
@@ -383,14 +448,16 @@ internal sealed partial class QtShellBridge
     {
         // Applis Store : on épingle l'AUMID (shell:AppsFolder\...), pas le dossier versionné qui disparaît à la mise à jour.
         entry = PackagedApps.Canonical(entry, Store.Entries) ?? entry;
-        var saved = Store.State.Custom.FirstOrDefault(e => e.Id.StartsWith("dock:") && SamePath(e.Target, entry.Target));
+        var saved = Store.State.Custom.FirstOrDefault(e => e.Id.StartsWith("dock:") && DockRules.SameLaunch(e.Target, e.Arguments, entry.Target,
+            entry.Arguments));
         if (saved != null)
             return saved;
         saved = new()
         {
-            Id = "dock:" + entry.Target,
+            Id = DockRules.PinId(entry.Target, entry.Arguments),
             Name = entry.Name,
             Target = entry.Target,
+            Arguments = entry.Arguments,
             IconPath = entry.IconPath,
             Section = "Applications",
             Category = "Applications"
@@ -410,7 +477,9 @@ internal sealed partial class QtShellBridge
                 return "Cette application n’est plus disponible.";
         }
         string path = TaskbarNative.LaunchPath(entry.Target);
-        var matches = TaskbarNative.Applications().Where(w => SamePath(w.Path, path)).ToArray();
+        // Fenêtres telles que le dock les affiche (identité, arguments, épingles) ; à défaut, par chemin.
+        var shown = dockWindows.TryGetValue(entry.Id, out var listed) ? listed.Select(w => w.Hwnd).ToHashSet() : null;
+        var matches = TaskbarNative.Applications().Where(w => shown != null ? shown.Contains(w.Handle.ToInt64()) : SamePath(w.Path, path)).ToArray();
         var selected = matches.FirstOrDefault(w => w.Handle.ToInt64() == handle) ?? matches.FirstOrDefault();
         // Une fenêtre dont le programme est illisible (élevé) a un pseudo-chemin : on peut l'activer ou la fermer, jamais la lancer,
         // l'épingler ni la révéler.
@@ -431,15 +500,36 @@ internal sealed partial class QtShellBridge
                 owner.Launch(entry);
                 break;
             case "admin":
-                if (File.Exists(path))
-                    Process.Start(new ProcessStartInfo(path) { UseShellExecute = true, Verb = "runas" });
+                // Une cible shell (application empaquetée) ne s'élève pas : on l'explique au lieu d'échouer en silence.
+                if (!DockRules.CanElevate(path, File.Exists(path)))
+                    return "Cette application ne peut pas être lancée en administrateur.";
+                Process.Start(new ProcessStartInfo(path) { UseShellExecute = true, Verb = "runas", Arguments = entry.Arguments });
+                break;
+            case "click":
+                // Comme la barre Windows : lancer sans fenêtre, réduire l'unique fenêtre active, sinon activer / passer à la suivante.
+                var (kind, target) = DockRules.Click(matches.Select(w => w.Handle.ToInt64()).ToArray(),
+                    AppForeground());
+                if (kind == DockRules.ClickKind.Launch)
+                    owner.Launch(entry);
+                else if (kind == DockRules.ClickKind.Minimize)
+                    TaskbarNative.ShowWindow(new IntPtr(target), 6);
+                else
+                {
+                    if (TaskbarNative.IsIconic(new IntPtr(target)))
+                        TaskbarNative.ShowWindow(new IntPtr(target), 9);
+                    ForegroundHelper.Bring(new IntPtr(target));
+                }
+                break;
+            case "sysmenu":
+                if (selected != null)
+                    dockEvents?.ShowSystemMenu(selected.Handle);
                 break;
             case "activate":
                 if (selected != null)
                 {
                     if (TaskbarNative.IsIconic(selected.Handle))
                         TaskbarNative.ShowWindow(selected.Handle, 9);
-                    TaskbarNative.SetForegroundWindow(selected.Handle);
+                    ForegroundHelper.Bring(selected.Handle);
                 }
                 break;
             case "minimize":

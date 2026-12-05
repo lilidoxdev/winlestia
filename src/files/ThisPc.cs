@@ -8,7 +8,7 @@ namespace WinlestiaFiles;
 internal static class ThisPc
 {
     internal const string Path = "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}";
-    internal const string Label = "Ce PC";
+    internal static string Label => L.T("thispc");
     internal static bool Is(string? p) => p != null && string.Equals(p.TrimEnd('\\'), Path, StringComparison.OrdinalIgnoreCase);
 
     internal sealed record DriveCard(string Root, string Label, string Kind, long Free, long Total, bool Ready);
@@ -21,17 +21,17 @@ internal static class ThisPc
         if (Sidebar.DriveSource != null)
         {
             foreach (var d in Sidebar.DriveSource())
-                list.Add(new DriveCard(d.Root, d.Label, "Disque local", d.Free, d.Total, d.Total > 0));
+                list.Add(new DriveCard(d.Root, d.Label, L.T("drive.local"), d.Free, d.Total, d.Total > 0));
             return list;
         }
         foreach (var d in DriveInfo.GetDrives())
         {
             string kind = d.DriveType switch
             {
-                DriveType.Removable => "Périphérique amovible",
-                DriveType.Network => "Lecteur réseau",
-                DriveType.CDRom => "Lecteur optique",
-                _ => "Disque local"
+                DriveType.Removable => L.T("drive.removable"),
+                DriveType.Network => L.T("drive.network"),
+                DriveType.CDRom => L.T("drive.optical"),
+                _ => L.T("drive.local")
             };
             try
             {

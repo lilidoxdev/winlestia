@@ -14,6 +14,13 @@ internal enum TileDir
 internal static class TileLogic
 {
     internal const double MinRatio = .2, MaxRatio = .8, RatioStep = .05;
+    // Nombre maximal de fenêtres tuilées sur une zone de travail en px physiques : cellule minimale 240x140 px logiques, donc
+    // mise à l'échelle du moniteur (sinon à 150 % on en admettrait trop pour la taille réelle des cellules).
+    internal static int Capacity(int widthPx, int heightPx, double scale)
+    {
+        double k = scale > 0 ? scale : 1;
+        return Math.Min(16, Math.Max(1, (int)(widthPx / (240 * k))) * Math.Max(1, (int)(heightPx / (140 * k))));
+    }
     // Découpe binaire sur le côté le plus long. `ratio(path)` donne la part de la première moitié pour la découpe à `path` ("" =
     // racine, puis "0"/"1" à chaque descente) ; .5 par défaut.
     internal static Native.Rect[] Layout(Native.Rect area, int count, int gap, Func<string, double>? ratio = null)

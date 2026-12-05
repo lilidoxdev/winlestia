@@ -129,7 +129,7 @@ internal sealed partial class FolderTab
                 {
                     if (parent != null)
                     {
-                        Notice?.Invoke(this, "Dossier supprimé ou renommé : retour au dossier parent");
+                        Notice?.Invoke(this, L.T("notice.folder.gone"));
                         Go(parent);
                     }
                     else

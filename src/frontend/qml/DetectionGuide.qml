@@ -12,7 +12,7 @@ Window {
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
     color: "transparent"
     visible: false
-    width: Math.min(540, Bridge.screenWidth - 40)
+    width: Math.min(Appearance.px(540), Bridge.screenWidth - 40)
     height: 112
     x: Bridge.screenX + (Bridge.screenWidth - width) / 2
     y: Bridge.screenY + Bridge.screenHeight / 2

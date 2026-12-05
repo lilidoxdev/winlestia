@@ -1,5 +1,5 @@
-// Zone de notification standard dans le dock (réglage standardTray) : icônes visibles de Bridge.trayIcons à l'échelle du dock,
-// icônes masquées (NIS_HIDDEN) ou au-delà de maxVisible dans un popup de débordement. Aucune minuterie de sondage : tout suit l'état reçu.
+// Zone de notification standard dans le dock : toutes les icônes de Bridge.trayIcons vivent dans le panneau ouvert par le déclencheur
+// (miniatures, "+N", chevron) ; aucune icône n'est posée directement dans la barre. Aucune minuterie de sondage : tout suit l'état reçu.
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as C
@@ -12,16 +12,24 @@ Item {
     id: root
     objectName: "dockTray"
 
-    readonly property int maxVisible: 6
     readonly property int cell: Appearance.px(38)
-    readonly property int chevronWidth: Appearance.px(26)
-    readonly property var all: (Bridge.settings?.standardTray ?? false) ? Array.from(Bridge.trayIcons ?? []) : []
-    readonly property var primary: all.filter(i => !i.hidden).slice(0, maxVisible)
-    readonly property var overflow: all.filter(i => i.hidden || root.primary.indexOf(i) < 0)
-    readonly property real wanted: primary.length * cell + (overflow.length > 0 ? chevronWidth : 0)
+    // Déclencheur du panneau : jusqu'à 3 miniatures des icônes du panneau, "+N" au-delà, puis le chevron.
+    readonly property int miniSize: Appearance.px(16)
+    readonly property int miniStep: Appearance.px(9)
+    // Panneau horizontal : au plus 6 par rangée, puis 3 rangées maximum.
+    readonly property int cols: Math.max(1, Math.min(overflow.length, Math.max(6, Math.ceil(overflow.length / 3))))
+    readonly property int rows: Math.max(1, Math.ceil(overflow.length / cols))
+    readonly property int glyphWidth: Appearance.px(16)
+    readonly property int miniShown: Math.min(overflow.length, 3)
+    readonly property int chevronWidth: Appearance.px(8) + miniSize + (miniShown - 1) * miniStep
+        + (overflow.length > miniShown ? plusLabel.implicitWidth + Appearance.px(4) : 0) + Appearance.px(2) + glyphWidth
+    readonly property var overflow: Array.from(Bridge.trayIcons ?? [])
+    readonly property real wanted: overflow.length > 0 ? chevronWidth : 0
+    // Passé par le dock : pas d'animation de largeur avant la mise en place initiale (évite le saut au premier affichage).
+    property bool settled: false
     property real w: wanted
     Behavior on w {
-        enabled: !Appearance.reducedEffects
+        enabled: root.settled && !Appearance.reducedEffects
         Anim {
             duration: Appearance.anim.durations.expressiveFastSpatial
             easing.bezierCurve: Appearance.anim.curves.emphasizedDecel
@@ -32,127 +40,156 @@ Item {
     visible: w > 0.5
     clip: true
 
-    ListModel {
-        id: trayModel
+    // Panneau ouvert : le dock le compte comme un menu ouvert (il reste affiché).
+    readonly property bool open: overflowPopup.visible
+    // Menu natif d'une application en cours (clic droit) : le panneau reste ouvert et ne se ferme plus à la perte d'activation ; le
+    // backend signale la fin du menu (Bridge.trayMenu.ends, événement MENUEND du crochet existant du dock) et le panneau se ferme alors.
+    property bool menuPending: false
+    // Confirmation d'arrêt en cours (clé de l'icône et nom affiché) : le panneau reste ouvert, Échap annule la confirmation seule.
+    property string killKey: ""
+    property string killName: ""
+    readonly property int menuEnds: Bridge.trayMenu?.ends ?? 0
+    onMenuEndsChanged: {
+        if (menuPending) {
+            menuPending = false;
+            menuGuard.stop();
+            overflowPopup.close();
+        }
     }
-    // Modèle mis à jour en place (jamais recréé) pour que les transitions d'ajout et de retrait s'exécutent.
-    function sync() {
-        const keys = {};
-        for (const icon of primary)
-            keys[icon.key] = true;
-        for (let n = trayModel.count - 1; n >= 0; n--)
-            if (!keys[trayModel.get(n).trayKey])
-                trayModel.remove(n);
-        primary.forEach((icon, at) => {
-            let found = -1;
-            for (let j = at; j < trayModel.count; j++)
-                if (trayModel.get(j).trayKey === icon.key) {
-                    found = j;
-                    break;
-                }
-            const row = {
-                trayKey: icon.key,
-                tip: icon.tip ?? "",
-                label: icon.name ?? "",
-                file: icon.icon ?? ""
-            };
-            if (found < 0) {
-                trayModel.insert(Math.min(at, trayModel.count), row);
-                return;
-            }
-            if (found !== at)
-                trayModel.move(found, at, 1);
-            for (const k in row)
-                if (trayModel.get(at)[k] !== row[k])
-                    trayModel.setProperty(at, k, row[k]);
-        });
+    // Filet, un seul tir après un clic droit : si aucun menu ne s'est ouvert (application sans menu), le panneau redevient normal.
+    Timer {
+        id: menuGuard
+        interval: 2500
+        repeat: false
+        onTriggered: if (!(Bridge.trayMenu?.active ?? false))
+            root.menuPending = false
     }
-    onPrimaryChanged: sync()
-    Component.onCompleted: sync()
-
-    ListView {
-        id: list
-        anchors.left: parent.left
-        anchors.verticalCenter: parent.verticalCenter
-        width: root.primary.length * root.cell
-        height: Appearance.px(36)
-        orientation: ListView.Horizontal
-        spacing: root.cell - Appearance.px(36)
-        interactive: false
-        model: trayModel
-        add: Transition {
-            enabled: !Appearance.reducedEffects
-            ParallelAnimation {
-                Anim {
-                    property: "opacity"
-                    from: 0
-                    to: 1
-                    duration: Appearance.anim.durations.small
-                }
-                Anim {
-                    property: "scale"
-                    from: 0.6
-                    to: 1
-                    duration: Appearance.anim.durations.small
-                }
-            }
+    // Clic gauche / double : relayé après la fermeture du panneau (le démasquage de notre popup ne gêne pas l'application). Clic droit :
+    // envoyé tout de suite, sans fermer ni activer quoi que ce soit côté shell, pour ne pas annuler le menu de l'application.
+    property var pending: null
+    function relay(key, kind, point) {
+        if (kind === "right") {
+            menuPending = true;
+            menuGuard.restart();
+            Bridge.action("trayClick", {
+                key: key,
+                kind: kind,
+                x: point.x,
+                y: point.y
+            });
+            return;
         }
-        remove: Transition {
-            enabled: !Appearance.reducedEffects
-            ParallelAnimation {
-                Anim {
-                    property: "opacity"
-                    to: 0
-                    duration: Appearance.anim.durations.small
-                }
-                Anim {
-                    property: "scale"
-                    to: 0.6
-                    duration: Appearance.anim.durations.small
-                }
-            }
-        }
-        displaced: Transition {
-            enabled: !Appearance.reducedEffects
-            Anim {
-                property: "x"
-                duration: Appearance.anim.durations.expressiveFastEffects
-                easing.bezierCurve: Appearance.anim.curves.standardDecel
-            }
-        }
-        delegate: DockTrayIcon {
-            required property string trayKey
-            required property string tip
-            required property string label
-            required property string file
-        }
+        pending = {
+            key: key,
+            kind: kind,
+            x: point.x,
+            y: point.y
+        };
+        if (overflowPopup.visible)
+            overflowPopup.close();
+        else
+            flush();
+    }
+    function flush() {
+        const p = pending;
+        pending = null;
+        if (p)
+            Bridge.action("trayClick", p);
     }
 
-    IconButton {
+    Item {
         id: chevron
         objectName: "dockTrayOverflow"
         visible: root.overflow.length > 0
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
         implicitWidth: root.chevronWidth
-        icon: "expand_less"
-        type: IconButton.Text
-        rotation: overflowPopup.visible ? 180 : 0
-        Accessible.name: qsTr("Icônes masquées")
-        Behavior on rotation {
-            enabled: !Appearance.reducedEffects
-            Anim {
-                duration: Appearance.anim.durations.small
+        width: implicitWidth
+        height: Appearance.px(36)
+        Accessible.role: Accessible.Button
+        Accessible.name: qsTr("Applications en arrière-plan")
+        StateLayer {
+            radius: Appearance.rounding.normal
+            function onClicked() {
+                overflowPopup.visible ? overflowPopup.close() : overflowPopup.open();
             }
         }
-        onClicked: overflowPopup.visible ? overflowPopup.close() : overflowPopup.open()
+        // Miniatures légèrement éventaillées ; chacune est cerclée de la couleur de la surface du dock pour se détacher de la suivante.
+        Item {
+            id: stack
+            x: Appearance.px(4)
+            anchors.verticalCenter: parent.verticalCenter
+            width: root.miniSize + (root.miniShown - 1) * root.miniStep
+            height: root.miniSize
+            Repeater {
+                model: root.overflow.slice(0, 3)
+                Rectangle {
+                    required property var modelData
+                    required property int index
+                    readonly property int ring: Appearance.px(2)
+                    x: index * root.miniStep - ring
+                    y: (index % 2 === 0 ? 0 : Appearance.px(1)) - ring
+                    z: 3 - index
+                    width: root.miniSize + ring * 2
+                    height: width
+                    radius: Appearance.rounding.small
+                    color: Colours.surfaceBase
+                    rotation: (index - (root.miniShown - 1) / 2) * 6
+                    Image {
+                        id: mini
+                        anchors.centerIn: parent
+                        width: root.miniSize
+                        height: root.miniSize
+                        sourceSize.width: Math.ceil(root.miniSize * Screen.devicePixelRatio)
+                        sourceSize.height: Math.ceil(root.miniSize * Screen.devicePixelRatio)
+                        source: (modelData.icon ?? "") !== "" ? Bridge.localUrl(modelData.icon) : ""
+                        asynchronous: true
+                        fillMode: Image.PreserveAspectFit
+                    }
+                    MaterialIcon {
+                        anchors.centerIn: parent
+                        visible: mini.status !== Image.Ready
+                        text: "apps"
+                        font.pointSize: Appearance.font.size.small
+                        color: Colours.palette.m3onSurfaceVariant
+                    }
+                }
+            }
+        }
+        StyledText {
+            id: plusLabel
+            visible: root.overflow.length > root.miniShown
+            anchors.left: stack.right
+            anchors.leftMargin: Appearance.px(4)
+            anchors.verticalCenter: parent.verticalCenter
+            text: "+" + (root.overflow.length - root.miniShown)
+            font.pointSize: Appearance.font.size.small
+            color: Colours.palette.m3onSurfaceVariant
+        }
+        MaterialIcon {
+            id: chevronGlyph
+            width: root.glyphWidth
+            horizontalAlignment: Text.AlignHCenter
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            text: "expand_less"
+            font.pointSize: Appearance.font.size.small
+            color: Colours.palette.m3onSurfaceVariant
+            rotation: overflowPopup.visible ? 180 : 0
+            Behavior on rotation {
+                enabled: !Appearance.reducedEffects
+                Anim {
+                    duration: Appearance.anim.durations.small
+                }
+            }
+        }
         HoverHandler {
             id: chevronHover
         }
         ShellToolTip {
             visible: chevronHover.hovered && !overflowPopup.visible
             delay: 400
-            text: qsTr("Icônes masquées")
+            text: qsTr("Applications en arrière-plan")
         }
     }
 
@@ -160,10 +197,28 @@ Item {
         id: overflowPopup
         parent: chevron
         popupType: C.Popup.Window
-        x: chevron.width - width
-        y: -height - Appearance.spacing.small
-        padding: Appearance.padding.small
-        closePolicy: C.Popup.CloseOnEscape | C.Popup.CloseOnPressOutside
+        x: chevron.width - width + shiftX
+        // Posé juste au-dessus du dock : on remonte de la distance entre le haut de la barre (dockClip) et le déclencheur.
+        y: -height - Appearance.spacing.small - barGap
+        padding: Appearance.padding.normal
+        width: Math.max(root.cols * root.cell, root.killKey !== "" ? Appearance.px(200) : 0) + leftPadding + rightPadding
+        height: Math.max(root.rows * root.cell, root.killKey !== "" ? confirmBox.implicitHeight : 0) + topPadding + bottomPadding
+        focus: true
+        closePolicy: root.killKey !== "" ? C.Popup.NoAutoClose : root.menuPending ? C.Popup.CloseOnEscape
+            : (C.Popup.CloseOnEscape | C.Popup.CloseOnPressOutside)
+        property real barGap: 0
+        // Décalage horizontal qui garde le panneau dans l'écran (coordonnées globales logiques).
+        property real shiftX: 0
+        onAboutToShow: {
+            let bar = root.parent;
+            while (bar && bar.objectName !== "dockClip")
+                bar = bar.parent;
+            const left = chevron.mapToGlobal(0, 0).x + chevron.width - width;
+            const lo = Screen.virtualX + Appearance.spacing.small;
+            const hi = Screen.virtualX + Screen.width - width - Appearance.spacing.small;
+            shiftX = Math.max(lo, Math.min(left, hi)) - left;
+            barGap = bar ? Math.max(0, chevron.mapToItem(bar, 0, 0).y) : 0;
+        }
         enter: Transition {
             enabled: !Appearance.reducedEffects
             Anim {
@@ -181,12 +236,11 @@ Item {
                 duration: Appearance.anim.durations.small
             }
         }
-        // Une icône qui n'a pas pris le premier plan (ni menu ni fenêtre) laisserait le popup ouvert : une seule fermeture tardive.
-        Timer {
-            id: lateClose
-            interval: 1500
-            repeat: false
-            onTriggered: overflowPopup.close()
+        onClosed: {
+            root.killKey = "";
+            root.menuPending = false;
+            menuGuard.stop();
+            root.flush();
         }
         // Plus d'icône masquée alors que le popup est ouvert : il n'afficherait rien.
         Connections {
@@ -197,22 +251,72 @@ Item {
             }
         }
         background: Rectangle {
-            color: Qt.alpha(Colours.palette.m3surfaceContainerHighest, .96)
-            radius: Appearance.rounding.normal
+            color: Qt.alpha(Colours.surfaceBase, .96)
+            radius: Appearance.rounding.large
+            border.width: 1
+            border.color: Colours.palette.m3outlineVariant
             antialiasing: true
         }
-        contentItem: Flow {
-            spacing: Appearance.px(2)
-            width: Math.min(root.overflow.length, 4) * root.cell
-            Repeater {
-                model: root.overflow
-                DockTrayIcon {
-                    required property var modelData
-                    trayKey: modelData.key
-                    tip: modelData.tip ?? ""
-                    label: modelData.name ?? ""
-                    file: modelData.icon ?? ""
-                    onSent: lateClose.restart()
+        contentItem: Item {
+            Flow {
+                anchors.fill: parent
+                spacing: Appearance.px(2)
+                visible: root.killKey === ""
+                // Rangée horizontale ; au-delà de 6 icônes, retour à la ligne sur 3 rangées au plus.
+                Repeater {
+                    model: root.overflow
+                    DockTrayIcon {
+                        required property var modelData
+                        trayKey: modelData.key
+                        tip: modelData.tip ?? ""
+                        label: modelData.name ?? ""
+                        file: modelData.icon ?? ""
+                        canKill: modelData.canKill === true
+                        onRelay: (kind, point) => root.relay(modelData.key, kind, point)
+                        onKillRequested: {
+                            root.killKey = modelData.key;
+                            root.killName = modelData.name || modelData.tip || "";
+                            confirmBox.forceActiveFocus();
+                        }
+                    }
+                }
+            }
+            // Confirmation d'arrêt, dans le panneau.
+            Column {
+                id: confirmBox
+                objectName: "dockTrayConfirm"
+                visible: root.killKey !== ""
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Appearance.padding.normal
+                Keys.onEscapePressed: root.killKey = ""
+                StyledText {
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    text: qsTr("Arrêter %1 ?").arg(root.killName)
+                    font.pointSize: Appearance.font.size.normal
+                    elide: Text.ElideRight
+                }
+                Row {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: Appearance.padding.small
+                    IconTextButton {
+                        objectName: "dockTrayKillYes"
+                        text: qsTr("Oui")
+                        onClicked: {
+                            Bridge.action("trayKill", {
+                                key: root.killKey
+                            });
+                            root.killKey = "";
+                        }
+                    }
+                    IconTextButton {
+                        objectName: "dockTrayKillNo"
+                        text: qsTr("Non")
+                        type: IconTextButton.Text
+                        onClicked: root.killKey = ""
+                    }
                 }
             }
         }

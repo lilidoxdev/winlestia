@@ -370,7 +370,7 @@ internal sealed partial class WindowTiler : IDisposable
                 }
                 var work = screen.WorkingArea;
                 int gap = Math.Max(4, (int)Math.Round(8 * TaskbarNative.Scale(screen)));
-                int capacity = Math.Min(16, Math.Max(1, work.Width / 240) * Math.Max(1, work.Height / 140));
+                int capacity = TileLogic.Capacity(work.Width, work.Height, TaskbarNative.Scale(screen));
                 windows = windows.TakeLast(capacity).ToArray();
                 var slots = TileLogic.Layout(new()
                 {

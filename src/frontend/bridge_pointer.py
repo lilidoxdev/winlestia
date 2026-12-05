@@ -236,7 +236,7 @@ class PointerMixin:
         if trigger and not full:
             self.shellEvent.emit(event[0])
             setattr(self, attr, 0)
-        elif inside or not rail.property('shown') or key in self.tutorial_hold:
+        elif inside or not rail.property('shown') or key in self.tutorial_hold or rail.property('holdOpen'):
             setattr(self, attr, 0)
         else:
             if not getattr(self, attr):

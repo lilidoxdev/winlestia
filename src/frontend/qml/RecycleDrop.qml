@@ -11,7 +11,7 @@ Window {
     title: "Winlestia · Actions fichiers"
     color: "transparent"
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus | Qt.NoDropShadowWindowHint
-    width: Math.min(760, Bridge.screenWidth - 32)
+    width: Math.min(Appearance.px(760), Bridge.screenWidth - 32)
     height: Appearance.px(128)
     x: Bridge.screenX + (Bridge.screenWidth - width) / 2
     y: Bridge.screenY + Math.max(0, Bridge.frameThickness - 4)

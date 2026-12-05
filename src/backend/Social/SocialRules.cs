@@ -54,6 +54,23 @@ internal static class SocialRules
         return t.Length > 0 && "•*●".IndexOf(t[0]) >= 0 ? 1 : 0;
     }
 
+    // Ordre des réseaux : les identifiants connus suivent `saved`, les inconnus ou nouveaux restent à la fin dans leur ordre d'origine.
+    internal static List<string> SortByOrder(IEnumerable<string> ids, IList<string>? saved)
+    {
+        var order = saved ?? new List<string>();
+        return ids.Select((id, i) => (id, i, at: order.IndexOf(id))).OrderBy(t => t.at < 0 ? int.MaxValue : t.at).ThenBy(t => t.i)
+            .Select(t => t.id).ToList();
+    }
+
+    // `requested` est un sous-ensemble ordonné de `current` (les réseaux visibles) : ses places sont réattribuées dans le nouvel
+    // ordre, les autres réseaux (masqués) gardent la leur ; les identifiants inconnus ou en double sont ignorés.
+    internal static List<string> ApplyOrder(IList<string> current, IEnumerable<string> requested)
+    {
+        var known = requested.Where(current.Contains).Distinct().ToList();
+        var queue = new Queue<string>(known);
+        return current.Select(id => known.Contains(id) ? queue.Dequeue() : id).ToList();
+    }
+
     internal static string Clip(string? text, int max)
     {
         text = (text ?? "").Replace('\r', ' ').Replace('\n', ' ').Trim();

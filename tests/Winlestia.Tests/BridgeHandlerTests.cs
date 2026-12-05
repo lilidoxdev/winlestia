@@ -14,7 +14,7 @@ public class BridgeHandlerTests
     });
 
     [Fact]
-    public void RealTableRegistersExactlyTheSchemaActions() => Assert.Equal(136, QtShellBridge.ActionNames.Count);
+    public void RealTableRegistersExactlyTheSchemaActions() => Assert.Equal(140, QtShellBridge.ActionNames.Count);
 
     [Fact]
     public void UnknownCommandLeavesTheStateReply() => With(r =>
@@ -320,6 +320,9 @@ public class BridgeHandlerTests
     [InlineData("dockScale", 10.0, 75.0)]
     [InlineData("dockScale", 900.0, 150.0)]
     [InlineData("dockScale", 112.4, 112.0)]
+    [InlineData("uiScalePercent", 10.0, 80.0)]
+    [InlineData("uiScalePercent", 900.0, 150.0)]
+    [InlineData("uiScalePercent", 112.4, 112.0)]
     [InlineData("pillPos", -1.0, 0.0)]
     [InlineData("pillPos", 7.0, 1.0)]
     [InlineData("pillPos", 0.25, 0.25)]

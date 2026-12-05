@@ -6,9 +6,9 @@ Vue d'ensemble pour s'orienter dans le dépôt. Les détails vivent dans les doc
 
 | Processus | Source | Rôle |
 |---|---|---|
-| Glass (backend) | `src/backend/` (`Panneaux.Glass.exe`, C# .NET 8, WPF) | Chef d'orchestre : réglages, barre des tâches, dock, tuilage, audio, fond d'écran, télémétrie. Il est l'unique propriétaire de l'état. |
+| Glass (backend) | `src/backend/` (`Winlestia.exe`, C# .NET 8, WPF) | Chef d'orchestre : réglages, barre des tâches, dock, tuilage, audio, fond d'écran, télémétrie. Il est l'unique propriétaire de l'état. |
 | Frontend | `src/frontend/` (PySide6 / QML) | Interface (tableau de bord, palette, réglages). Lancé et surveillé par le backend ; il n'a aucun droit sur le bureau. |
-| Garde (watchdog) | `Panneaux.Glass.exe --taskbar-guard <pid> <fichier>` | Processus séparé qui rétablit la barre Windows si le backend s'arrête ou plante. |
+| Garde (watchdog) | `Winlestia.exe --taskbar-guard <pid> <fichier>` | Processus séparé qui rétablit la barre Windows si le backend s'arrête ou plante. |
 | Secours | `SECOURS_BUREAU.exe` (`Secours.cpp`) | Outil indépendant (Ctrl+Alt+Retour arrière) qui arrête Winlestia et rend un bureau normal. |
 | Winlestia Fichiers | `src/files/` (WPF) | Gestionnaire de fichiers. Préchargé masqué par le backend, joint par tube nommé (`src/backend/Files/`). |
 | CLI `winlestia` | `src/cli/` | Petite commande qui parle au backend par le tube `WinlestiaCli` (`Bridge/CliServer.cs`). |

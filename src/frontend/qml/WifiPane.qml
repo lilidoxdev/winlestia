@@ -19,7 +19,7 @@ Item {
     readonly property int resultSeq: wifi.result ? wifi.result.seq : 0
     property string selected: ""
     property string notice: ""
-    implicitHeight: Math.min(610, Bridge.screenHeight - 100)
+    implicitHeight: Math.min(Appearance.px(610), Bridge.screenHeight - Appearance.px(100))
 
     function stateText() {
         if (!radioOn)

@@ -12,7 +12,7 @@ EdgeRail {
     id: rail
     side: "left"
     allowed: Bridge.settings.bookmarksRailVisible ?? true
-    title: "Panneaux · Favoris"
+    title: "Winlestia · Favoris"
     objectName: "bookmarksRail"
     // Taille des pastilles réglable (Réglages > Favoris) ; 48 par défaut, les sous-dossiers gardent le rapport 38/48.
     readonly property real iconSize: Math.max(32, Math.min(72, Bridge.settings.bookmarksIconSize ?? 48))
@@ -340,7 +340,7 @@ EdgeRail {
     Window {
         id: menu
         objectName: "bookmarksMenu"
-        title: "Panneaux · Menu des favoris"
+        title: "Winlestia · Menu des favoris"
         transientParent: null
         flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint
         color: "transparent"

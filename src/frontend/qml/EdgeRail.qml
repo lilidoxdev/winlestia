@@ -34,7 +34,7 @@ Window {
     readonly property real fillet: 26
     readonly property real baseHeight: Math.min(Math.ceil(contentHeight) + 2 * (fillet + Appearance.padding.large), Math.max(200,
         Bridge.screenHeight - 80))
-    readonly property real fullHeight: panelW > 0 ? Math.max(baseHeight, Math.min(Bridge.screenHeight - 160, 520)) : baseHeight
+    readonly property real fullHeight: panelW > 0 ? Math.max(baseHeight, Math.min(Bridge.screenHeight - 160, Appearance.px(520))) : baseHeight
     readonly property real bumpWidth: railW + panelW * reveal
     // Largeur vive que ce rail réclame au bord de son écran : 0 replié ou masqué, rail + tiroir + marge du cadre + écart une fois déplié.
     // Elle suit `reveal` : les voisins (le tableau de bord) s'écartent avec le rail au lieu d'être recouverts.

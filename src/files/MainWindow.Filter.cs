@@ -39,9 +39,9 @@ public sealed partial class MainWindow
             VerticalAlignment = VerticalAlignment.Center,
             VerticalContentAlignment = VerticalAlignment.Center,
             Template = AddressTemplate(),
-            ToolTip = "Rechercher (Ctrl+F ou Ctrl+E, Échap pour effacer)"
+            ToolTip = L.T("filter.tip", L.Sc("Ctrl+F"), L.Sc("Ctrl+E"), L.Sc("Esc"))
         };
-        searchHint = UI.Text("Rechercher", M3.FontSmall, UI.Label);
+        searchHint = UI.Text(L.T("filter.hint"), M3.FontSmall, UI.Label);
         searchHint.IsHitTestVisible = false;
         searchHint.VerticalAlignment = VerticalAlignment.Center;
         searchHint.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -82,14 +82,14 @@ public sealed partial class MainWindow
         filterClose = UI.Flat(UI.Glyph("", 10), 24, new CornerRadius(12));
         filterClose.Width = 24;
         filterClose.Margin = new Thickness(0, 0, M3.Pad1, 0);
-        filterClose.ToolTip = "Effacer la recherche (Échap)";
+        filterClose.ToolTip = L.Tip("filter.clear", "Esc");
         filterClose.Click += (_, _) => ClearFilter(true);
-        deepToggle = UI.Flat("Sous-dossiers", 24, new CornerRadius(12));
+        deepToggle = UI.Flat(L.T("filter.subfolders"), 24, new CornerRadius(12));
         deepToggle.Margin = new Thickness(0, 0, M3.Pad1, 0);
         deepToggle.Padding = new Thickness(M3.Pad3, 0, M3.Pad3, 0);
         deepToggle.Focusable = false;
         deepToggle.FontSize = 11;
-        deepToggle.ToolTip = "Rechercher dans les sous-dossiers";
+        deepToggle.ToolTip = L.T("filter.subfolders.tip");
         deepToggle.Click += (_, _) => { Active.SetDeepOption(!Active.DeepOption); PaintDeep(Active); };
         var row = new Grid();
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -204,5 +204,5 @@ public sealed partial class MainWindow
     }
 
     FrameworkElement NoResult(FolderTab tab) =>
-        UI.EmptyState("", "", "Aucun résultat", "Aucun élément ne correspond à « " + tab.Filter + " ».");
+        UI.EmptyState("", "", L.T("filter.none"), L.T("filter.none.body", tab.Filter));
 }

@@ -42,7 +42,7 @@ internal static class WindowOverview
         foreach (var w in windows)
         {
             if (!w.Primary || w.Cloaked || shellPids.Contains(w.Pid) || string.IsNullOrWhiteSpace(w.Title)
-                || w.Title.StartsWith("Panneaux ·", StringComparison.Ordinal) || w.Title.Contains("Caelestia", StringComparison.Ordinal)
+                || w.Title.StartsWith("Panneaux ·", StringComparison.Ordinal) || w.Title.StartsWith("Winlestia ·", StringComparison.Ordinal) || w.Title.Contains("Caelestia", StringComparison.Ordinal)
                 || w.Right - w.Left <= 1 || w.Bottom - w.Top <= 1 || !seen.Add(w.Hwnd))
                 continue;
             var (app, id, iconId) = resolve(w);

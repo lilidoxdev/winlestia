@@ -114,7 +114,7 @@ Item {
             id: searchBox
 
             Layout.fillWidth: true
-            implicitHeight: 44
+            implicitHeight: Appearance.px(44)
             radius: Appearance.rounding.full
             color: Qt.alpha(Colours.palette.m3surfaceContainer, field.activeFocus ? 1 : 0.8)
             border.width: field.activeFocus ? 2 : 1
@@ -135,8 +135,8 @@ Item {
 
                 objectName: "prefsSearch"
                 anchors.fill: parent
-                anchors.leftMargin: 48
-                anchors.rightMargin: clearButton.visible ? 40 : 14
+                anchors.leftMargin: Appearance.px(48)
+                anchors.rightMargin: clearButton.visible ? Appearance.px(40) : Appearance.px(14)
                 visible: nav.wide
                 placeholderText: qsTr("Rechercher un réglage")
                 verticalAlignment: TextInput.AlignVCenter
@@ -271,7 +271,7 @@ Item {
 
                                 Rectangle {
                                     anchors.centerIn: parent
-                                    width: nav.compact && !nav.wide ? 28 : parent.width - Appearance.padding.large * 2
+                                    width: nav.compact && !nav.wide ? Appearance.px(28) : parent.width - Appearance.padding.large * 2
                                     height: 1
                                     color: Qt.alpha(Colours.palette.m3outlineVariant, 0.7)
                                 }
@@ -323,7 +323,7 @@ Item {
 
                 objectName: "prefsResult" + index
                 width: ListView.view.width
-                implicitHeight: 56
+                implicitHeight: Appearance.px(56)
                 radius: Appearance.rounding.full
                 color: ListView.isCurrentItem ? Qt.alpha(Colours.palette.m3secondaryContainer, 1) : "transparent"
 
@@ -341,8 +341,8 @@ Item {
                     anchors.left: parent.left
                     anchors.leftMargin: Appearance.padding.normal
                     anchors.verticalCenter: parent.verticalCenter
-                    implicitWidth: 36
-                    implicitHeight: 36
+                    implicitWidth: Appearance.px(36)
+                    implicitHeight: Appearance.px(36)
                     radius: Appearance.rounding.full
                     color: Qt.alpha(Colours.palette.m3primary, 0.14)
 
@@ -392,7 +392,7 @@ Item {
             id: dashButton
 
             Layout.fillWidth: true
-            implicitHeight: 44
+            implicitHeight: Appearance.px(44)
             radius: Appearance.rounding.full
             color: "transparent"
             activeFocusOnTab: true

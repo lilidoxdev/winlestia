@@ -237,8 +237,7 @@ internal sealed class TextResultWindow : GlassWindow
 {
     internal TextResultWindow(Coordinator owner, string title, string text) : base("Winlestia — " + title)
     {
-        Width = 620;
-        Height = Math.Min(520, SystemParameters.WorkArea.Height - 90);
+        MonitorWork.FitSize(this, 620, 520, 24, 90);
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Radius = 32;
         ShowActivated = true;

@@ -21,6 +21,43 @@ ColumnLayout {
     spacing: Appearance.spacing.larger
 
     SettingsSection {
+        sectionId: "interface"
+        label: qsTr("Interface")
+
+        SettingsSliderRow {
+            id: scaleRow
+            rowId: "uiScalePercent"
+            from: 80
+            to: 150
+            stepSize: 5
+            value: Bridge.settings.uiScalePercent ?? 100
+            valueText: Math.round(slider.value) + " %"
+            slider.objectName: "uiScalePercentSlider"
+            // Appliqué au relâchement seulement (la fenêtre se redimensionne sous le pointeur sinon) ; clavier et molette :
+            // un envoi unique après une courte pause. Le texte de la valeur suit le curseur en local (slider.value).
+            commitOnRelease: true
+            function commitScale(v) {
+                scaleDebounce.stop();
+                Bridge.action("preference", {
+                    key: "uiScalePercent",
+                    value: Math.round(v)
+                });
+            }
+            onPreviewed: v => {
+                if (!slider.pressed)
+                    scaleDebounce.restart();
+            }
+            onMoved: v => commitScale(v)
+            Timer {
+                id: scaleDebounce
+                interval: 400
+                repeat: false
+                onTriggered: scaleRow.commitScale(scaleRow.slider.value)
+            }
+        }
+    }
+
+    SettingsSection {
         sectionId: "colors"
         label: qsTr("Couleurs")
 

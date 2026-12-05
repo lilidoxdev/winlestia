@@ -12,7 +12,7 @@ namespace PanneauxGlass;
 
 internal static class WindowIdentity
 {
-    sealed record Cached(uint Pid, string Source, string Path, string Aumid, string Name, long Expires, bool Final);
+    sealed record Cached(uint Pid, string Source, string Path, string Aumid, string Name, long Expires, bool Final, string Args = "");
     static readonly object gate = new();
     static readonly Dictionary<IntPtr, Cached> cache = new();
     // Lanceurs génériques : une commande de relance qui les vise n'identifie pas l'application.
@@ -113,23 +113,24 @@ internal static class WindowIdentity
         catch { return ""; }
     }
 
-    // Chemin, AppUserModelID et nom d'affichage effectifs de la fenêtre ; le chemin d'origine reste inchangé sans information.
-    internal static (string Path, string Aumid, string Name) Resolve(IntPtr window, uint pid, string path)
+    // Chemin, AppUserModelID, nom d'affichage et arguments distinctifs de relance effectifs de la fenêtre ; le chemin d'origine reste inchangé sans information.
+    internal static (string Path, string Aumid, string Name, string Args) Resolve(IntPtr window, uint pid, string path)
     {
         long now = Environment.TickCount64;
         lock (gate)
             if (cache.TryGetValue(window, out var hit) && hit.Pid == pid && hit.Source == path && (hit.Final || now < hit.Expires))
-                return (hit.Path, hit.Aumid, hit.Name);
+                return (hit.Path, hit.Aumid, hit.Name, hit.Args);
         bool again;
         lock (gate)
             again = cache.TryGetValue(window, out var old) && old.Pid == pid && old.Source == path;
         var props = TaskbarNative.WindowRelaunchProps(window);
-        string resolved = path, name = "";
+        string resolved = path, name = "", args = "";
         string relaunch = RelaunchExe(props.Command);
         if (relaunch.Length > 0 && File.Exists(relaunch))
         {
             resolved = relaunch;
             name = DisplayName(props.Name);
+            args = DockRules.RelaunchArgs(props.Command);
         }
         else if (IsHelper(path))
         {
@@ -141,10 +142,10 @@ internal static class WindowIdentity
             name = ProductName(resolved);
         bool informative = props.Aumid.Length > 0 || !string.Equals(resolved, path, StringComparison.OrdinalIgnoreCase);
         // Une fenêtre sans information est relue une fois après 10 s (certaines applications déclarent leurs propriétés après coup).
-        var entry = new Cached(pid, path, resolved, props.Aumid, name, now + 10000, informative || again);
+        var entry = new Cached(pid, path, resolved, props.Aumid, name, now + 10000, informative || again, args);
         lock (gate)
             cache[window] = entry;
-        return (resolved, props.Aumid, name);
+        return (resolved, props.Aumid, name, args);
     }
 
     internal static void Prune(IEnumerable<IntPtr> live)

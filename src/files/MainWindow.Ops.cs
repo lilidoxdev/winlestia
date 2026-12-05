@@ -176,12 +176,12 @@ public sealed partial class MainWindow
             b.Click += (_, _) => action();
             bar.Children.Add(b);
         }
-        Add("", "Nouveau dossier (Ctrl+Maj+N)", () => Fire(NewFolderAsync));
-        Add("", "Couper (Ctrl+X)", () => CopySelected(true));
-        Add("", "Copier (Ctrl+C)", () => CopySelected(false));
-        Add("", "Coller (Ctrl+V)", () => Fire(() => PasteAsync()));
-        Add("", "Renommer (F2)", RenameSelected);
-        Add("", "Supprimer (Suppr)", () => Fire(() => DeleteSelectedAsync(false)));
+        Add("", L.Tip("cmd.newfolder", "Ctrl+Shift+N"), () => Fire(NewFolderAsync));
+        Add("", L.Tip("cmd.cut", "Ctrl+X"), () => CopySelected(true));
+        Add("", L.Tip("cmd.copy", "Ctrl+C"), () => CopySelected(false));
+        Add("", L.Tip("cmd.paste", "Ctrl+V"), () => Fire(() => PasteAsync()));
+        Add("", L.Tip("cmd.rename", "F2"), RenameSelected);
+        Add("", L.Tip("cmd.delete", "Delete"), () => Fire(() => DeleteSelectedAsync(false)));
         return bar;
     }
 

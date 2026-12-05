@@ -10,7 +10,7 @@ import qs.config
 Window {
     id: root
     objectName: "osd"
-    title: "Panneaux · OSD"
+    title: "Winlestia · OSD"
     transientParent: null
     color: "transparent"
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint | Qt.WindowDoesNotAcceptFocus

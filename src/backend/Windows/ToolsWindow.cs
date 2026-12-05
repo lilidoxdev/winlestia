@@ -18,7 +18,7 @@ internal sealed class ToolsWindow : GlassWindow
     {
         owner = coordinator;
         Width = 720;
-        Height = Math.Min(700, SystemParameters.WorkArea.Height - 80);
+        Height = MonitorWork.FitHeight(this, 700, 80);
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Radius = 34;
         ShowActivated = true;
@@ -185,7 +185,7 @@ internal sealed class HelpWindow : GlassWindow
     {
         owner = coordinator;
         Width = 660;
-        Height = Math.Min(720, SystemParameters.WorkArea.Height - 80);
+        Height = MonitorWork.FitHeight(this, 720, 80);
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Radius = 34;
         ShowActivated = true;

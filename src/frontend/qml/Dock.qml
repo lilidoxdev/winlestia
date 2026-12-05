@@ -13,16 +13,93 @@ Window {
     id: dock
     // Une Window transitoire est différée tant que son tableau de bord propriétaire est masqué sous Windows.
     transientParent: null
-    title: "Panneaux · Dock Caelestia"
+    title: "Winlestia · Dock Caelestia"
     color: "transparent"
     flags: (Bridge.preview ? Qt.Window
         : Qt.Tool) | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint | (Bridge.dockPeek ? 0 : Qt.WindowDoesNotAcceptFocus)
-    property var dockItems: Bridge.taskbarApps
+    // Modèle mis à jour par diff (jamais recréé) : les icônes gardent leur état et les ajouts / retraits s'animent.
+    ListModel {
+        id: dockModel
+    }
+    function appData(id) {
+        return Array.from(Bridge.taskbarApps ?? []).find(a => a.id === id) ?? null;
+    }
+    function dropLeaving(id) {
+        for (let i = 0; i < dockModel.count; i++)
+            if (dockModel.get(i).appId === id && dockModel.get(i).leaving) {
+                dockModel.remove(i);
+                break;
+            }
+        countPinned();
+    }
+    function countPinned() {
+        let n = 0, live = 0;
+        for (let i = 0; i < dockModel.count; i++) {
+            if (dockModel.get(i).leaving)
+                continue;
+            live++;
+            if (dockModel.get(i).pinned)
+                n++;
+        }
+        pinnedCount = n;
+        liveCount = live;
+    }
+    function syncDock() {
+        const wanted = Array.from(Bridge.taskbarApps ?? []);
+        const animate = ready && !reduced;
+        const keys = {};
+        for (const app of wanted)
+            keys[app.id] = true;
+        // Retrait : fondu d'abord (ligne marquée « leaving », supprimée en fin d'animation), instantané sinon.
+        for (let n = dockModel.count - 1; n >= 0; n--) {
+            const row = dockModel.get(n);
+            if (keys[row.appId])
+                continue;
+            if (!animate)
+                dockModel.remove(n);
+            else if (!row.leaving)
+                dockModel.setProperty(n, "leaving", true);
+        }
+        let at = 0;
+        for (const app of wanted) {
+            while (at < dockModel.count && dockModel.get(at).leaving && dockModel.get(at).appId !== app.id)
+                at++;
+            const row = {
+                appId: app.id,
+                name: app.name ?? "",
+                hasWindow: (app.hwnd ?? 0) > 0,
+                pinned: !!app.pinned,
+                active: !!app.active,
+                attention: !!app.attention,
+                count: app.count ?? 0,
+                leaving: false
+            };
+            let found = -1;
+            for (let j = at; j < dockModel.count; j++)
+                if (dockModel.get(j).appId === app.id) {
+                    found = j;
+                    break;
+                }
+            if (found < 0) {
+                dockModel.insert(Math.min(at, dockModel.count), row);
+            } else {
+                if (found !== at)
+                    dockModel.move(found, at, 1);
+                for (const k in row)
+                    if (dockModel.get(at)[k] !== row[k])
+                        dockModel.setProperty(at, k, row[k]);
+            }
+            at++;
+        }
+        countPinned();
+    }
     property string dragId: ""
     property int dragIndex: -1
     property int dropIndex: -1
     property real dragDelta: 0
-    property int pinnedCount: dockItems.filter(a => a.pinned).length
+    property int pinnedCount: 0
+    // Lignes non sortantes : une ligne « leaving » (fondu de sortie) ne compte ni dans la largeur ni dans les index envoyés au backend.
+    property int liveCount: 0
     // Listes barre/tiroir : la clé texte évite de reconstruire les Repeater quand Bridge.settings change sans toucher au dock.
     readonly property string layoutKey: JSON.stringify(DockItems.normalize(Bridge.settings.dockBar, Bridge.settings.dockDrawer))
     readonly property var layoutLists: JSON.parse(layoutKey)
@@ -42,32 +119,72 @@ Window {
         return i;
     }
     function commitMove() {
-        let id = dragId, to = dropIndex, list = dockItems.slice();
-        let item = list.splice(dragIndex, 1)[0];
-        list.splice(to, 0, item);
+        let id = dragId, to = dropIndex;
+        dockModel.move(dragIndex, to, 1);
+        let liveTo = 0;
+        for (let i = 0; i < to; i++)
+            if (!dockModel.get(i).leaving)
+                liveTo++;
         Bridge.action("dockApp", {
             id: id,
             action: "reorder",
-            index: to
+            index: liveTo
         });
         dragId = "";
         dragIndex = -1;
         dropIndex = -1;
         dragDelta = 0;
-        dockItems = list;
     }
-    property bool menuOpen: dockMenu.visible
+    // Panneau de la zone de notification ouvert : compte comme un menu ouvert (le dock reste affiché sous le panneau).
+    property bool trayOpen: false
+    property bool menuOpen: dockMenu.visible || trayOpen
+    // Réorganisation des outils de la barre (glisser-déposer) : index parmi dock.barTools, le décalage visuel est animé par les glisseurs.
+    property string barDragId: ""
+    property int barDragIndex: -1
+    property int barDropIndex: -1
+    property real barDragDelta: 0
+    property real barDragStep: 0
+    // Le déclencheur de la zone de notification sans icône est masqué : il garde sa place dans l'ordre mais pas dans le calcul du glisser.
+    readonly property int trayCount: Array.from(Bridge.trayIcons ?? []).length
+    readonly property var shownTools: barTools.filter(id => id !== "tray" || trayCount > 0)
+    function barShift(i, step) {
+        if (barDragIndex < 0 || i < 0)
+            return 0;
+        if (i === barDragIndex)
+            return barDragDelta;
+        if (barDragIndex < barDropIndex && i > barDragIndex && i <= barDropIndex)
+            return -step;
+        if (barDragIndex > barDropIndex && i >= barDropIndex && i < barDragIndex)
+            return step;
+        return 0;
+    }
+    function commitBarMove() {
+        const id = barDragId;
+        // Index parmi les outils affichés -> index parmi tous les outils de la barre (le tray masqué est ignoré).
+        const to = Math.max(0, barTools.indexOf(shownTools[barDropIndex] ?? id));
+        barDragId = "";
+        barDragIndex = -1;
+        barDropIndex = -1;
+        barDragDelta = 0;
+        barDragStep = 0;
+        const next = DockItems.reorderBar(layoutLists.bar, layoutLists.drawer, id, to);
+        if (JSON.stringify(next) !== layoutKey)
+            Bridge.action("dockLayout", {
+                bar: next.bar,
+                drawer: next.drawer
+            });
+    }
     // Aperçus de fenêtres (bulle native dans le backend) : demandés après un délai de survol, jamais pendant masqué / glissement / menu /
     // déplacement.
     property string previewId: ""
     readonly property bool previewAllowed: shown && offset === 0 && !menuOpen && dragId === "" && (Bridge.settings.dockVisible
         ?? Bridge.taskbarEnabled)
     function previewRequest(item, cursor) {
-        if (!previewAllowed || item.modelData.count < 1 || item.modelData.hwnd <= 0)
+        if (!previewAllowed || item.count < 1 || !item.hasWindow)
             return;
         previewEndTimer.stop();
         const c = item.mapToGlobal(item.width / 2, 0), p = item.mapToGlobal(cursor.x, cursor.y);
-        previewId = item.modelData.id;
+        previewId = item.appId;
         Bridge.action("dockPreview", {
             id: previewId,
             x: c.x,
@@ -143,10 +260,31 @@ Window {
     }
     property real offset: reduced || shown || pinned ? 0 : height
     // Les icônes disparaissent dès qu'elles passent sous la ligne de contour au lieu de se dessiner sur la bande du bord d'écran.
-    readonly property real contentOpacity: reduced ? fade : Math.max(0, Math.min(1, 1 - offset / (height * 0.6)))
+    readonly property real contentOpacity: (reduced ? fade : Math.max(0, Math.min(1, 1 - offset / (height * 0.6)))) * intro
     // Vrai seulement pendant une transition de masquage lancée depuis un dock visible : basculer reducedEffects
     // dock masqué anime décalage/fondu mais ne doit jamais afficher la fenêtre.
     property bool hiding: false
+    // Mise en place : tant que le premier état complet n'est pas arrivé et posé (une image plus tard), largeur et positions ne s'animent pas
+    // et le contenu reste masqué ; ensuite il apparaît d'un bloc (fondu + courte montée), sans animer la largeur de la fenêtre.
+    property bool ready: false
+    readonly property bool stateReady: Bridge.preview || Bridge.dockReady !== false
+    onStateReadyChanged: if (stateReady && !ready)
+        Qt.callLater(() => dock.ready = dock.stateReady)
+    // Filet de sécurité, un seul tir : le dock ne reste jamais invisible si la liste des apps tarde.
+    Timer {
+        interval: 2000
+        running: !dock.ready
+        repeat: false
+        onTriggered: dock.ready = true
+    }
+    property real intro: ready ? 1 : 0
+    Behavior on intro {
+        enabled: !dock.reduced
+        Anim {
+            duration: Appearance.anim.durations.expressiveFastEffects
+            easing.bezierCurve: Appearance.anim.curves.emphasizedDecel
+        }
+    }
     // shownCore n'est écrit que par syncShown(), donc le résultat ne dépend pas de l'ordre de réévaluation des liaisons par QML.
     property bool shownCore: false
     function syncShown() {
@@ -168,24 +306,52 @@ Window {
         syncShown();
     }
     Component.onCompleted: {
+        syncDock();
+        windowWidth = targetWidth;
+        if (stateReady)
+            Qt.callLater(() => dock.ready = dock.stateReady);
         syncShown();
         reportBar();
     }
     property real customWidth: Bridge.settings.dockWidth ?? 0
     // Largeur voulue = contenu réel (icônes épinglées + en cours incluses) ; plafonnée à l'écran, la liste d'applis défile alors.
     readonly property real sideMargins: 2 * (Bridge.frameEnabled && !Bridge.screenFullscreen ? 34 : Appearance.spacing.large)
-    readonly property real wantedWidth: Math.max(customWidth > 0 ? Math.max(Appearance.px(560), customWidth) : Appearance.px(560), dockRow.implicitWidth + sideMargins)
-    width: pinned ? Bridge.screenWidth : Math.min(Bridge.screenWidth - 24, wantedWidth)
-    Behavior on width {
-        enabled: dock.visible && !Appearance.reducedEffects && !dock.pinned
+    readonly property real wantedWidth: Math.max(customWidth > 0 ? Math.max(Math.round(Appearance.px(560)), customWidth) : Math.round(Appearance.px(560)), dockRow.implicitWidth + sideMargins)
+    readonly property real targetWidth: pinned ? Bridge.screenWidth : Math.min(Bridge.screenWidth - 24, wantedWidth)
+    // La fenêtre ne s'anime jamais : elle saute à la largeur finale quand elle grandit et garde sa largeur tant que le rétrécissement
+    // visuel dure. Seule la pilule (visualWidth : fond verre natif via panelWidth + rognage du contenu) s'anime, centrée dans la fenêtre.
+    property real visualWidth: targetWidth
+    readonly property real panelWidth: visualWidth
+    property real windowWidth: 600
+    width: windowWidth
+    function settleWidth() {
+        if (!widthAnim.running)
+            windowWidth = targetWidth;
+    }
+    onTargetWidthChanged: {
+        if (targetWidth > windowWidth)
+            windowWidth = targetWidth;
+        Qt.callLater(settleWidth);
+    }
+    onVisualWidthChanged: Bridge.updateSurfaces()
+    Behavior on visualWidth {
+        enabled: dock.ready && dock.visible && !Appearance.reducedEffects && !dock.pinned
         Anim {
+            id: widthAnim
             duration: Appearance.anim.durations.expressiveFastSpatial
             easing.bezierCurve: Appearance.anim.curves.emphasizedDecel
+            // Verre natif synchronisé à chaque image seulement pendant l'animation, puis synchro finale exacte.
+            onRunningChanged: {
+                Bridge.setSurfaceLive(running);
+                if (!running)
+                    dock.settleWidth();
+            }
         }
     }
     // Échelle utilisateur (75..150 %, 100 = taille d'origine) : hauteur, tuiles, icônes et repères suivent ; la géométrie qui en dépend
     // (masque du contour, zone de survol, obstacles de la Pilule, menus) lit la hauteur vivante de la fenêtre.
     readonly property real dockScale: Math.max(75, Math.min(150, Bridge.settings.dockScale ?? 100)) / 100
+    // Dock et contenu (espacements, polices, icônes d'Appearance) suivent la même échelle uiScale : figée tant qu'un panneau est ouvert.
     function sz(value) {
         return Math.max(1, Math.round(Appearance.px(value) * dockScale));
     }
@@ -194,8 +360,8 @@ Window {
         Bridge.updateSurfaces();
         reportBar();
     }
-    x: Bridge.screenX + (Bridge.screenWidth - width) / 2
-    y: Bridge.screenY + Bridge.screenHeight - height - (pinned ? 0 : Bridge.screenFullscreen ? 12 : Math.max(0, Config.border.thickness))
+    x: Bridge.screenX + (Bridge.screenWidth - windowWidth) / 2
+    y: Bridge.screenY + Bridge.screenHeight - height - (pinned ? 0 : Bridge.screenFullscreen ? 12 : Math.max(Bridge.workInsetBottom ?? 0, Config.border.thickness))
     visible: (Bridge.settings.dockVisible ?? Bridge.taskbarEnabled) && shownCore && ((!Bridge.screenFullscreen && !Bridge.dockQuiet) || Bridge.dockPeek)
     // Révélation en plein écran (Win seul) : le dock prend l'activation ; la perdre (retour au jeu) referme la révélation.
     // Activation différée : les flags (WindowDoesNotAcceptFocus) sont appliqués avant ; un activeChanged(false) avant la première activation est ignoré.
@@ -266,14 +432,16 @@ Window {
     // Boîte de rognage fixe (jamais translatée) = bornes du contour du dock ; seul le contenu à l'intérieur glisse.
     Item {
         objectName: "dockClip"
-        anchors.fill: parent
+        width: dock.visualWidth
+        height: parent.height
+        x: (parent.width - width) / 2
         clip: true
         Item {
             objectName: "dockContent"
             anchors.fill: parent
             opacity: dock.contentOpacity
             transform: Translate {
-                y: dock.offset
+                y: dock.offset + (1 - dock.intro) * dock.sz(8)
             }
             RowLayout {
                 id: dockRow
@@ -368,37 +536,75 @@ Window {
                     }
                     Item {
                         id: appsRow
-                        width: dock.dockItems.length * dock.sz(46) + (dock.pinnedCount > 0 ? dock.sz(14) : 0)
+                        width: dock.liveCount * dock.sz(46) + (dock.pinnedCount > 0 ? dock.sz(14) : 0)
                         height: dock.sz(44)
                         Repeater {
-                            model: dock.dockItems
+                            model: dockModel
                             StyledRect {
                                 id: app
-                                required property var modelData
+                                required property string appId
+                                required property bool hasWindow
+                                required property bool pinned
+                                required property bool active
+                                required property bool attention
+                                required property int count
+                                required property bool leaving
                                 required property int index
-                                objectName: "dock-app-" + modelData.id
+                                objectName: "dock-app-" + appId
                                 width: dock.sz(42)
                                 height: dock.sz(42)
                                 radius: Appearance.rounding.normal
                                 x: dock.visualIndex(index) * dock.sz(46) + (index >= dock.pinnedCount && dock.pinnedCount > 0 ? dock.sz(14) : 0)
-                                z: dock.dragId === modelData.id ? 10 : 0
-                                Behavior on x {
+                                z: dock.dragId === appId ? 10 : 0
+                                // Apparition / disparition : 0 → 1 (échelle + opacité). Valeur de départ 0 seulement si le dock est en place.
+                                property real presence: dock.ready && !dock.reduced ? 0 : 1
+                                Behavior on presence {
+                                    enabled: dock.ready && !dock.reduced
                                     Anim {
                                         duration: Appearance.anim.durations.expressiveFastEffects
-                                        easing.bezierCurve: Appearance.anim.curves.standardDecel
+                                        easing.bezierCurve: app.leaving ? Appearance.anim.curves.standardAccel : Appearance.anim.curves.emphasizedDecel
                                     }
                                 }
-                                transform: Translate {
-                                    x: dock.dragId === app.modelData.id ? dock.dragDelta + (dock.dragIndex - dock.dropIndex) * dock.sz(46) : 0
+                                opacity: presence
+                                scale: 0.6 + 0.4 * presence
+                                onPresenceChanged: if (leaving && presence <= 0.01)
+                                    Qt.callLater(() => dock.dropLeaving(app.appId))
+                                Component.onCompleted: presence = Qt.binding(() => app.leaving ? 0 : 1)
+                                // Glissement horizontal par transformation (x posé tout de suite, pas de relayout par image).
+                                property real prevX: x
+                                onXChanged: {
+                                    const delta = prevX - x;
+                                    prevX = x;
+                                    if (!dock.ready || dock.reduced || dock.dragId === appId || Math.abs(delta) < 0.5)
+                                        return;
+                                    slide.x += delta;
+                                    slideAnim.restart();
                                 }
-                                color: modelData.active ? Colours.palette.m3secondaryContainer : "transparent"
+                                Anim {
+                                    id: slideAnim
+                                    target: slide
+                                    property: "x"
+                                    to: 0
+                                    duration: Appearance.anim.durations.expressiveFastEffects
+                                    easing.bezierCurve: Appearance.anim.curves.standardDecel
+                                }
+                                transform: [
+                                    Translate {
+                                        x: dock.dragId === app.appId ? dock.dragDelta + (dock.dragIndex - dock.dropIndex) * dock.sz(46) : 0
+                                    },
+                                    Translate {
+                                        id: slide
+                                    }
+                                ]
+                                color: active ? Colours.palette.m3secondaryContainer : "transparent"
                                 StateLayer {
                                     function onClicked() {
                                         dock.previewClose();
                                         Bridge.closePanel();
-                                        Bridge.action("activate", {
-                                            id: app.modelData.id,
-                                            hwnd: app.modelData.hwnd
+                                        Bridge.action("dockApp", {
+                                            id: app.appId,
+                                            hwnd: dock.appData(app.appId)?.hwnd ?? 0,
+                                            action: "click"
                                         });
                                     }
                                 }
@@ -422,10 +628,36 @@ Window {
                                 MouseArea {
                                     anchors.fill: parent
                                     acceptedButtons: Qt.RightButton
-                                    onClicked: dock.showMenu("app", app.modelData, app)
+                                    onClicked: mouse => {
+                                        const data = dock.appData(app.appId);
+                                        if (!data)
+                                            return;
+                                        // Maj + clic droit : menu système natif de la fenêtre ; sinon menu du dock.
+                                        if ((mouse.modifiers & Qt.ShiftModifier) && (data.hwnd ?? 0) > 0) {
+                                            dock.previewClose();
+                                            Bridge.action("dockApp", {
+                                                id: app.appId,
+                                                hwnd: data.hwnd,
+                                                action: "sysmenu"
+                                            });
+                                        } else
+                                            dock.showMenu("app", data, app);
+                                    }
+                                }
+                                MouseArea {
+                                    // Clic milieu : nouvelle instance (même chemin que « Ouvrir une nouvelle fenêtre »).
+                                    anchors.fill: parent
+                                    acceptedButtons: Qt.MiddleButton
+                                    onClicked: {
+                                        dock.previewClose();
+                                        Bridge.action("dockApp", {
+                                            id: app.appId,
+                                            action: "open"
+                                        });
+                                    }
                                 }
                                 Rectangle {
-                                    visible: app.modelData.pinned && app.index === Bridge.taskbarApps.filter(a => a.pinned).length - 1
+                                    visible: app.pinned && app.index === dock.pinnedCount - 1
                                     width: 1
                                     height: dock.sz(23)
                                     anchors.right: parent.right
@@ -443,18 +675,18 @@ Window {
                                         moving = false;
                                     }
                                     onPressAndHold: {
-                                        if (app.modelData.pinned)
+                                        if (app.pinned)
                                             beginMove();
                                     }
                                     function beginMove() {
                                         dock.previewClose();
                                         moving = true;
-                                        dock.dragId = app.modelData.id;
+                                        dock.dragId = app.appId;
                                         dock.dragIndex = app.index;
                                         dock.dropIndex = app.index;
                                     }
                                     onPositionChanged: mouse => {
-                                        if (!pressed || !app.modelData.pinned)
+                                        if (!pressed || !app.pinned)
                                             return;
                                         let delta = mapToGlobal(mouse.x, mouse.y).x - startGlobal;
                                         if (!moving && Math.abs(delta) > 8)
@@ -467,6 +699,7 @@ Window {
                                     }
                                     function finish() {
                                         dock.dragId = "";
+                                        Qt.callLater(dock.syncDock);
                                         dock.dragIndex = -1;
                                         dock.dropIndex = -1;
                                         dock.dragDelta = 0;
@@ -478,16 +711,17 @@ Window {
                                         } else {
                                             dock.previewClose();
                                             Bridge.closePanel();
-                                            Bridge.action("activate", {
-                                                id: app.modelData.id,
-                                                hwnd: app.modelData.hwnd
+                                            Bridge.action("dockApp", {
+                                                id: app.appId,
+                                                hwnd: dock.appData(app.appId)?.hwnd ?? 0,
+                                                action: "click"
                                             });
                                         }
                                     }
                                 }
                                 SequentialAnimation on rotation {
                                     // Pas de tremblement en effets réduits : l'échelle des durées (0.1) en ferait une vibration à ~27 Hz.
-                                    running: dock.dragId === app.modelData.id && !(Bridge.reducedEffects || Bridge.quiet)
+                                    running: dock.dragId === app.appId && !(Bridge.reducedEffects || Bridge.quiet)
                                     loops: Animation.Infinite
                                     NumberAnimation {
                                         to: -3
@@ -503,6 +737,19 @@ Window {
                                     }
                                 }
                                 Image {
+                                    id: appIcon
+                                    // Fondu à la première image prête seulement : un changement de source ne repasse pas par 0.
+                                    property bool shownOnce: false
+                                    onStatusChanged: if (status === Image.Ready)
+                                        shownOnce = true
+                                    opacity: shownOnce || status === Image.Ready ? 1 : 0
+                                    Behavior on opacity {
+                                        enabled: !dock.reduced
+                                        Anim {
+                                            duration: Appearance.anim.durations.expressiveFastEffects
+                                            easing.bezierCurve: Appearance.anim.curves.standardDecel
+                                        }
+                                    }
                                     anchors.centerIn: parent
                                     width: dock.sz(28)
                                     height: dock.sz(28)
@@ -510,17 +757,44 @@ Window {
                                     sourceSize.height: Math.ceil(28 * dock.dockScale * Screen.devicePixelRatio)
                                     fillMode: Image.PreserveAspectFit
                                     asynchronous: true
-                                    source: Bridge.iconUrl(app.modelData.id, Bridge.iconRevision)
+                                    source: Bridge.iconUrl(app.appId, Bridge.iconRevision)
+                                }
+                                Rectangle {
+                                    // Attention (FlashWindow) : quelques pulsations puis un fond d'accent fixe, jusqu'à l'activation.
+                                    id: attentionGlow
+                                    anchors.fill: parent
+                                    radius: app.radius
+                                    color: Colours.palette.m3tertiary
+                                    visible: app.attention && !app.active
+                                    opacity: 0.35
+                                    SequentialAnimation on opacity {
+                                        running: attentionGlow.visible && !dock.reduced
+                                        SequentialAnimation {
+                                            loops: 3
+                                            NumberAnimation {
+                                                to: 0.75
+                                                duration: Appearance.anim.durations.expressiveFastEffects
+                                            }
+                                            NumberAnimation {
+                                                to: 0.15
+                                                duration: Appearance.anim.durations.expressiveFastEffects
+                                            }
+                                        }
+                                        NumberAnimation {
+                                            to: 0.35
+                                            duration: Appearance.anim.durations.expressiveFastEffects
+                                        }
+                                    }
                                 }
                                 Rectangle {
                                     anchors.bottom: parent.bottom
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     anchors.bottomMargin: 1
-                                    width: Math.round((app.modelData.active ? 15 : 4) * dock.dockScale)
+                                    width: Math.round((app.active ? 15 : 4) * dock.dockScale)
                                     height: dock.sz(3)
                                     radius: Appearance.rounding.tiny / 2
                                     color: Colours.palette.m3primary
-                                    visible: app.modelData.hwnd > 0
+                                    visible: app.hasWindow
                                 }
                             }
                         }
@@ -593,16 +867,73 @@ Window {
                     }
                 }
                 Repeater {
+                    id: barRepeater
                     model: dock.barTools
-                    DockSlot {
+                    Loader {
                         id: barSlot
                         required property var modelData
-                        itemId: modelData
-                        onMenuRequested: name => dock.showMenu(name, {}, barSlot)
+                        required property int index
+                        readonly property bool isTray: modelData === "tray"
+                        // Rang parmi les outils affichés (-1 : tray masqué).
+                        readonly property int slot: dock.shownTools.indexOf(modelData)
+                        readonly property real step: width + dockRow.spacing
+                        readonly property bool dragging: dock.barDragId === modelData
+                        sourceComponent: isTray ? trayComponent : slotComponent
+                        Layout.preferredWidth: isTray ? (item?.w ?? 0) : (item?.implicitWidth ?? 0)
+                        Layout.preferredHeight: item?.implicitHeight ?? 0
+                        visible: !isTray || (item?.w ?? 0) > 0.5
+                        z: dragging ? 2 : 0
+                        transform: Translate {
+                            x: dock.barShift(barSlot.slot, dock.barDragStep)
+                            Behavior on x {
+                                enabled: !dock.reduced && !barSlot.dragging
+                                Anim {
+                                    duration: Appearance.anim.durations.expressiveFastSpatial
+                                    easing.bezierCurve: Appearance.anim.curves.emphasizedDecel
+                                }
+                            }
+                        }
+                        Component {
+                            id: slotComponent
+                            DockSlot {
+                                itemId: barSlot.modelData
+                                onMenuRequested: name => dock.showMenu(name, {}, barSlot)
+                            }
+                        }
+                        Component {
+                            id: trayComponent
+                            DockTray {
+                                settled: dock.ready
+                                onOpenChanged: dock.trayOpen = open
+                                Component.onDestruction: dock.trayOpen = false
+                            }
+                        }
+                        // Glissement horizontal au-delà du seuil seulement : un simple clic reste un clic.
+                        DragHandler {
+                            target: null
+                            yAxis.enabled: false
+                            dragThreshold: 8
+                            enabled: barSlot.slot >= 0
+                            onActiveChanged: {
+                                if (active) {
+                                    dock.previewClose();
+                                    dock.barDragId = barSlot.modelData;
+                                    dock.barDragIndex = barSlot.slot;
+                                    dock.barDropIndex = barSlot.slot;
+                                    dock.barDragStep = barSlot.step;
+                                } else if (dock.barDragId === barSlot.modelData)
+                                    dock.commitBarMove();
+                            }
+                            onTranslationChanged: {
+                                if (!active || dock.barDragId !== barSlot.modelData)
+                                    return;
+                                dock.barDragDelta = translation.x;
+                                dock.barDropIndex = DockItems.dropIndex(dock.shownTools.map(id => barRepeater.itemAt(dock.barTools.indexOf(id))?.width ?? 0), dockRow.spacing, barSlot.slot, translation.x);
+                            }
+                        }
                     }
                 }
                 PeripheralBatteryPill {}
-                DockTray {}
                 Column {
                     Layout.leftMargin: Appearance.padding.smaller
                     Layout.rightMargin: Appearance.padding.smaller
@@ -623,7 +954,7 @@ Window {
     }
     MouseArea {
         width: Appearance.px(12)
-        anchors.right: parent.right
+        x: (dock.width + dock.visualWidth) / 2 - width
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         cursorShape: Qt.SizeHorCursor
@@ -631,7 +962,7 @@ Window {
         property real originWidth
         onPressed: mouse => {
             originX = mapToGlobal(mouse.x, mouse.y).x;
-            originWidth = dock.width;
+            originWidth = dock.targetWidth;
         }
         onPositionChanged: mouse => {
             if (pressed)
@@ -640,14 +971,14 @@ Window {
         }
         onReleased: Bridge.action("preference", {
             key: "dockWidth",
-            value: dock.width
+            value: dock.targetWidth
         })
     }
     Connections {
         target: Bridge
         function onDockChanged() {
             if (!dock.dragId)
-                dock.dockItems = Bridge.taskbarApps;
+                dock.syncDock();
         }
         function onShellEvent(event) {
             if (event === "dock")

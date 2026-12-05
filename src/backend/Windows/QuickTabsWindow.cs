@@ -34,7 +34,7 @@ internal sealed class QuickTabsWindow : GlassWindow
     {
         owner = coordinator;
         Width = 760;
-        Height = Math.Min(820, SystemParameters.WorkArea.Height - 80);
+        Height = MonitorWork.FitHeight(this, 820, 80);
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Radius = 34;
         ShowActivated = true;

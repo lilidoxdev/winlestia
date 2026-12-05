@@ -222,7 +222,7 @@ def window_results(needle, windows, limit=5, language='fr'):
             continue
         title = str(entry.get('title') or '')
         exe = str(entry.get('exe') or '')
-        if not hwnd or not title or fold(title).startswith('panneaux ·'):
+        if not hwnd or not title or fold(title).startswith(('panneaux ·', 'winlestia ·')):
             continue
         if words and all(w in fold(title + ' ' + exe) for w in words):
             ranked.append((0 if fold(title).startswith(words[0]) else 1, hwnd, title, exe))

@@ -15,8 +15,7 @@ internal sealed class ControlEditorWindow : GlassWindow
     internal ControlEditorWindow(Coordinator coordinator, bool addImmediately) : base("Winlestia — personnaliser les commandes")
     {
         owner = coordinator;
-        Width = 680;
-        Height = 760;
+        MonitorWork.FitSize(this, 680, 760, 24, 80);
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Radius = 32;
         ContentHost.Margin = new Thickness(28);
@@ -204,8 +203,7 @@ internal sealed class WindowsShortcutEditor : GlassWindow
         owner = coordinator;
         original = shortcut;
         glyph = shortcut?.Glyph ?? "\uE713";
-        Width = 620;
-        Height = 640;
+        MonitorWork.FitSize(this, 620, 640, 24, 80);
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Radius = 32;
         ContentHost.Margin = new Thickness(28);

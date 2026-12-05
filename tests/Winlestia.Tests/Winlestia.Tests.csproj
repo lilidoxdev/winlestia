@@ -41,6 +41,7 @@
     <Compile Include="../../src/sensors/SensorPick.cs" Link="Sensors/SensorPick.cs" />
     <Compile Include="../../src/sensors/Installer.cs" Link="Sensors/Installer.cs" />
     <Compile Include="../../src/sensors/Log.cs" Link="Sensors/Log.cs" />
+    <Compile Include="../../installer/WinlestiaSetup/UI/FitMath.cs" Link="Installer/FitMath.cs" />
   </ItemGroup>
   <!-- Application Files (WPF) : son XAML de styles est charge par reflexion (Styles est internal) dans FilesStylesXamlTests. -->
   <ItemGroup>

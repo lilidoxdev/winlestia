@@ -42,7 +42,7 @@ internal sealed partial class Sidebar
         }
         if (quickHost.Children.Count == 0)
         {
-            var hint = UI.Text("Clic droit sur un élément : Épingler dans Accès rapide", 11, UI.Label);
+            var hint = UI.Text(L.T("sb.hint"), 11, UI.Label);
             hint.TextWrapping = TextWrapping.Wrap;
             hint.Margin = new Thickness(M3.Sp2, M3.Pad1, M3.Sp2, M3.Pad1);
             quickHost.Children.Add(hint);
@@ -117,7 +117,7 @@ internal sealed partial class Sidebar
             SetIcon(e, e.FileIcon ??= UI.Symbol(FileMat, FileFluent, 20));
         else
             SetIcon(e, e.BaseIcon);
-        e.Pill.ToolTip = e.Kind == TargetKind.Missing ? "Introuvable : " + e.Path : e.Path;
+        e.Pill.ToolTip = e.Kind == TargetKind.Missing ? L.T("sb.missing", e.Path) : e.Path;
         Paint(e);
     }
 
@@ -151,8 +151,8 @@ internal sealed partial class Sidebar
 
     void ShowBrokenMenu(string path)
     {
-        uint id = NativeMenu.Show(Hwnd, new NativeMenu.Item?[] { new(CmdRemove, "Retirer le raccourci"), new(CmdRelocate,
-            "Retrouver la cible…") });
+        uint id = NativeMenu.Show(Hwnd, new NativeMenu.Item?[] { new(CmdRemove, L.T("sb.removeshortcut")), new(CmdRelocate,
+            L.T("sb.relocate")) });
         Perform(path, id);
     }
 
@@ -167,16 +167,16 @@ internal sealed partial class Sidebar
         var items = new List<NativeMenu.Item?>();
         if (missing)
         {
-            items.Add(new(CmdRemove, "Retirer le raccourci"));
-            items.Add(new(CmdRelocate, "Retrouver la cible…"));
+            items.Add(new(CmdRemove, L.T("sb.removeshortcut")));
+            items.Add(new(CmdRelocate, L.T("sb.relocate")));
             items.Add(null);
         }
-        items.Add(new(CmdUp, "Monter", false, i == 0));
-        items.Add(new(CmdDown, "Descendre", false, i == n - 1));
-        items.Add(new(CmdRename, "Renommer le libellé"));
+        items.Add(new(CmdUp, L.T("sb.moveup"), false, i == 0));
+        items.Add(new(CmdDown, L.T("sb.movedown"), false, i == n - 1));
+        items.Add(new(CmdRename, L.T("sb.renamelabel")));
         if (!missing)
-            items.Add(new(CmdRemove, "Retirer de l'Accès rapide"));
-        items.Add(new(CmdLocation, "Ouvrir l'emplacement", false, ParentOf(path) == null));
+            items.Add(new(CmdRemove, L.T("sb.removequick")));
+        items.Add(new(CmdLocation, L.T("sb.openlocation"), false, ParentOf(path) == null));
         Perform(path, NativeMenu.Show(Hwnd, items));
     }
 
@@ -226,7 +226,7 @@ internal sealed partial class Sidebar
             return;
         string ext = System.IO.Path.GetExtension(Key(path));
         bool file = ext.Length > 1 && ext.Skip(1).Any(char.IsLetter);
-        string title = "Retrouver la cible de « " + DefaultLabel(path) + " »";
+        string title = L.T("sb.relocate.title", DefaultLabel(path));
         string? chosen = null;
         var owner = Window.GetWindow(Root);
         if (file)

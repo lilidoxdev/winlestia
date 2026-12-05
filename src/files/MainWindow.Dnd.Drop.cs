@@ -209,13 +209,13 @@ public sealed partial class MainWindow
         }
         var own = new List<(uint, string)>();
         if (!background && sel.All(i => i.IsDir))
-            own.Add((OwnTab, "Ouvrir dans un nouvel onglet"));
+            own.Add((OwnTab, L.T("cx.opennewtab")));
         var pinTargets = background ? new List<string> { Active.Location } : sel.Select(i => i.FullPath).ToList();
-        own.Add((OwnPin, pinTargets.Count > 0 && pinTargets.All(QuickAccess.IsPinned) ? "Désépingler" : "Épingler dans Accès rapide"));
-        own.Add((OwnPath, "Copier le chemin d'accès\tCtrl+Maj+C"));
-        own.Add((OwnExplorer, "Ouvrir dans Explorer"));
+        own.Add((OwnPin, pinTargets.Count > 0 && pinTargets.All(QuickAccess.IsPinned) ? L.T("cx.unpin.short") : L.T("cx.pin")));
+        own.Add((OwnPath, L.M("cx.copypath.full", "Ctrl+Shift+C")));
+        own.Add((OwnExplorer, L.T("cx.openexplorer")));
         if (background)
-            own.Add((OwnResetSort, "Rétablir le tri par défaut"));
+            own.Add((OwnResetSort, L.T("sort.reset")));
         menu.Prepend(own);
         return new MenuSession { Items = items, Menu = menu, Sel = sel, Background = background };
     }

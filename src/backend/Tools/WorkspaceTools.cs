@@ -153,7 +153,7 @@ internal sealed class WorkspaceWindow : GlassWindow
     {
         owner = coordinator;
         Width = 600;
-        Height = Math.Min(640, SystemParameters.WorkArea.Height - 80);
+        Height = MonitorWork.FitHeight(this, 640, 80);
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Radius = 32;
         ShowActivated = true;

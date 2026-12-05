@@ -124,7 +124,7 @@ internal sealed partial class SocialService
                 _ = CheckLater(n, 0);
         var now = DateTime.UtcNow;
         foreach (var n in nets)
-            if (n.Wv != null && !n.Creating && !n.Navigating && SocialPolicy.ShouldRelease(n.Win is { IsVisible: true }, n.HiddenSince,
+            if (n.Wv != null && !n.Creating && !n.Navigating && n.Extras.Count == 0 && SocialPolicy.ShouldRelease(n.Win is { IsVisible: true }, n.HiddenSince,
                 now,
                 Store.State.SocialBackground, n.Connected))
             {

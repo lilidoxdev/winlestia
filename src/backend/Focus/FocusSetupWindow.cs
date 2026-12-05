@@ -18,7 +18,7 @@ internal sealed class FocusSetupWindow : GlassWindow
     {
         owner = coordinator;
         Width = 560;
-        Height = Math.Min(438, SystemParameters.WorkArea.Height - 80);
+        Height = MonitorWork.FitHeight(this, 438, 80);
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Radius = 32;
         ShowActivated = true;

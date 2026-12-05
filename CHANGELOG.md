@@ -2,6 +2,67 @@
 
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Les notes de chaque version sont aussi publiées sur la page GitHub Releases. Les entrées 0.9.0 et antérieures sont conservées dans la langue où elles ont été écrites.
 
+## 1.0.4 — 2026-12-05
+
+### Nouveautés
+
+- Renommage : l'exécutable s'appelle `Winlestia.exe` (avant `Panneaux.Glass.exe`), avec une nouvelle icône pour l'application, l'installateur et les raccourcis. Le Gestionnaire des tâches affiche « Winlestia » et les titres de fenêtres Qt commencent par « Winlestia · » (les filtres acceptent les deux noms).
+- Explorateur Files localisé en français, anglais, espagnol et russe (149 clés, 20 fichiers).
+
+### Dock
+
+- Animations revues : entrées, sorties, réordonnancement.
+- Clic gauche : premier plan, réduction ou lancement. Clic milieu : nouvelle instance. Maj+clic droit : menu système de la fenêtre.
+- Une application qui demande l'attention clignote trois fois, puis reste en couleur tertiaire.
+- « Exécuter en administrateur » n'apparaît que pour les applications qui le permettent.
+- Épingles reconnues par chemin et arguments, et par AUMID.
+- Zone de notification : le réglage est supprimé, elle est toujours active.
+- Pilule « Applications en arrière-plan » : trois mini-icônes, compteur « +N » et chevron. Elle ouvre un panneau horizontal au-dessus de la barre ; le dock reste visible tant qu'il est ouvert et le menu clic droit d'une application reste ouvert.
+- Icônes de la barre (Wi-Fi, volume, paramètres, alimentation…) et pilule réordonnables par glisser-déposer ; l'ordre est enregistré.
+- Croix au survol d'une icône du panneau : arrête l'application après confirmation « Arrêter <nom> ? ». Elle est absente pour les processus système, Explorer, Sécurité Windows, Winlestia, Python et les processus non arrêtables.
+- Ancien bouton « running » retiré.
+
+### Panneau notifications
+
+- Panneau du bord droit : Discord, Instagram, Snapchat, WhatsApp, Telegram et Gmail, avec un compteur de non lus par icône.
+- Tiroir d'historique : clic pour ouvrir le réseau, retrait d'une notification, « tout effacer ».
+- Réordonnancement des réseaux par appui long ou glisser vertical, comme dans le dock ; l'ordre est conservé.
+- Clic droit sur une icône : « Ouvrir une fenêtre supplémentaire », « Fermer toutes les fenêtres », « Masquer l'icône ».
+- Rail des favoris du navigateur (bord gauche) : ouvrir un favori, choisir le navigateur, masquer un favori, tout réafficher, supprimer dans le navigateur après confirmation.
+- Les fenêtres WhatsApp, Snapchat et autres tiennent dans la zone de travail : le bas n'est plus coupé.
+
+### Capture
+
+- Éditeur de capture (Ctrl+F3) reconstruit : sélection d'une fenêtre ou d'une zone, puis édition sur l'écran gelé. Outils : sélection, rectangle, ellipse, ligne, flèche, crayon, surligneur, texte, étape numérotée, pixellisation, projecteur, recadrage (raccourcis V, R, O, L, A, P, H, T, N, B, S, C). Historique d'annulation par geste, rendu identique à l'écran et à l'export en pixels physiques.
+- Export : copie vérifiée dans le presse-papiers, PNG, épingle, OCR. Code dans `src/frontend/capture_*.py` et `qml/capture/`.
+- Correction : la capture ne reste plus bloquée en modal quand la fenêtre native a disparu.
+
+### Installateur
+
+- Option « Créer un raccourci sur le bureau » (fr, en, es, de), cochée par défaut. Le choix est conservé lors d'une mise à jour ; depuis 1.0.x, elle n'est cochée que si un raccourci existait. La désinstallation retire le raccourci.
+- Mise à jour depuis 1.0.x : la tâche planifiée et le raccourci du menu Démarrer pointent vers `Winlestia.exe` ; l'ancien dossier Glass-v5 est sauvegardé.
+- La CLI est déplacée dans `Glass-v5\cli\winlestia.exe` (conflit de casse) ; la commande `winlestia` est inchangée et le PATH pointe vers `\cli`.
+- Secours Ctrl+Alt+Retour arrière : `SECOURS_BUREAU.exe` reconnaît `Winlestia.exe` et `Panneaux.Glass.exe`, et couvre `%LOCALAPPDATA%\Programs\Winlestia`.
+- Les scripts de restauration essaient `Winlestia.exe`, puis `Panneaux.Glass.exe`. Commande de restauration : `Winlestia.exe --restore-taskbar`.
+
+### Correctifs
+
+- Zone de notification : plus d'icônes en double, chaque icône est cliquable, protocole v4, réenregistrement sur `TaskbarCreated` (rapport sur Windows 25H2 avec la 1.0.3).
+- Coordonnées des menus correctes en DPI mixte.
+- Plus de petites icônes de remplacement en grille dans la barre.
+- Le menu clic droit d'une application de la zone ne disparaît plus.
+- Glisser de la pilule : la bascule se fait au milieu réel de l'icône voisine.
+- Icône pointant vers un PNG absent : écriture atomique, suppression différée de 30 s, un seul rechargement, puis icône neutre.
+- Le dock ne prend plus le premier plan ; aucune minuterie tant qu'il est caché.
+- Glisser des icônes du panneau notifications : démarrage immédiat, l'icône ne revient plus décalée en bas.
+
+### Connu
+
+- Non vérifié sur un vrai bureau : arrêt réel par la croix, ressenti du glisser, Échap pendant la confirmation.
+- Panneau notifications : compteurs figés pendant un glisser ; l'infobulle Snapchat peut rester après le lâcher.
+- L'installation depuis une 1.0.3 renommée n'a pas été confirmée à l'écran.
+- Les dossiers de données gardent le nom Panneaux ; le dossier d'installation reste Glass-v5.
+
 ## 1.0.3 — 2026-11-29
 
 ### Nouveautés
@@ -10,7 +71,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Les
 - Barre fixe pleine largeur : avec « Masquer la barre des tâches » décoché (Réglages > Docks et panneaux), le dock devient une barre qui réserve le bord bas de l'écran. En plein écran, elle redevient le dock flottant.
 - Dock : taille réglable de 75 à 150 %. Favoris : taille des pastilles de 32 à 72 px. Le panneau concerné reste affiché pendant le réglage (aperçu en direct).
 - Raccourcis : nouvel enregistreur de touches avec détection des conflits et accords à plusieurs touches (par exemple Ctrl+1+2).
-- Dock : ordre des applications stable (ordre d'apparition, indépendant du focus) ; zone de notification standard de Windows dans le dock (`standardTray`, désactivée par défaut) ; listes de raccourcis (jump lists) dans les menus des applications.
+- Dock : ordre des applications stable (ordre d'apparition, indépendant du focus) ; zone de notification standard de Windows dans le dock (toujours active) ; listes de raccourcis (jump lists) dans les menus des applications.
 - Espace de travail : les programmes lancés, portables compris, y sont ajoutés.
 - Favoris : détection des navigateurs et logos dans les réglages.
 - Panneau du haut : changement d'onglet au survol et fermeture à la sortie de la souris (deux options de Réglages > Personnalisation). En plein écran, il s'ouvre après un maintien de 0,5 s sur le bord haut.

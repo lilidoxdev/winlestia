@@ -41,7 +41,7 @@ The installer and the programs it installs are not code-signed, so Windows Smart
 
 ### If the taskbar is missing
 
-Press Ctrl+Alt+Backspace, or run `Panneaux.Glass.exe --restore-taskbar` from the `Glass-v5` folder of the install.
+Press Ctrl+Alt+Backspace, or run `Winlestia.exe --restore-taskbar` from the `Glass-v5` folder of the install.
 
 ### Uninstall
 

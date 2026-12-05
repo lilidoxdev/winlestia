@@ -1,6 +1,6 @@
 # Composants natifs précompilés
 
-Ces trois binaires accompagnent `Panneaux.Glass.exe` mais ne sont pas produits par
+Ces trois binaires accompagnent `Winlestia.exe` mais ne sont pas produits par
 `dotnet publish`. Ils sont ignorés par git (`*.exe`, `*.dll`) et restent en local :
 `installer/build.ps1` s'arrête avec un message si l'un d'eux manque. Les récupérer depuis
 `%LOCALAPPDATA%\Programs\Winlestia\Glass-v5` ou les recompiler (MSVC requis).

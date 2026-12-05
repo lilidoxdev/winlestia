@@ -68,7 +68,7 @@ internal sealed class LargeFilesWindow : GlassWindow
     internal LargeFilesWindow(Coordinator coordinator) : base("Winlestia — gros fichiers")
     {
         Width = 680;
-        Height = Math.Min(700, SystemParameters.WorkArea.Height - 80);
+        Height = MonitorWork.FitHeight(this, 700, 80);
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Radius = 32;
         ShowActivated = true;

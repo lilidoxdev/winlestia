@@ -18,8 +18,8 @@ Window {
     transientParent: null
     color: "transparent"
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint
-    width: Math.min(1120, Bridge.screenWidth - 32)
-    height: Math.min(720, Bridge.screenHeight - 40)
+    width: Math.min(Appearance.px(1120), Bridge.screenWidth - 32)
+    height: Math.min(Appearance.px(720), Bridge.screenHeight - 40)
     x: Bridge.screenX + (Bridge.screenWidth - width) / 2
     y: Bridge.screenY + (Bridge.screenHeight - height) / 2
 

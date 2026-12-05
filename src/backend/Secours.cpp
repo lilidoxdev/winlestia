@@ -38,6 +38,28 @@ static fs::path app_root() {
     fs::create_directories(root, error);
     return root;
 }
+static std::wstring lower_text(std::wstring text) {
+    std::transform(text.begin(), text.end(), text.begin(), towlower);
+    return text;
+}
+static std::vector<std::wstring> managed_roots() {
+    std::vector<std::wstring> roots{app_root().parent_path().wstring() + L"\\"};
+    PWSTR p = nullptr;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &p))) {
+        roots.push_back((fs::path(p) / L"Programs" / L"Winlestia").wstring() + L"\\");
+    }
+    CoTaskMemFree(p);
+    return roots;
+}
+static bool under_managed_root(const std::wstring& path) {
+    auto text = lower_text(path);
+    for (const auto& root : managed_roots()) {
+        if (text.rfind(lower_text(root), 0) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
 static std::string utf8(const std::wstring& text) {
     int n = WideCharToMultiByte(CP_UTF8, 0, text.data(), (int)text.size(), nullptr, 0, nullptr, nullptr);
     std::string out(n, 0);
@@ -145,7 +167,7 @@ static void stop_panels() {
     PROCESSENTRY32W entry{sizeof(entry)};
     if (Process32FirstW(snap, &entry)) {
         do {
-            if (_wcsicmp(entry.szExeFile, L"Panneaux.Workspace.exe") && _wcsicmp(entry.szExeFile, L"Panneaux.Glass.exe")) {
+            if (_wcsicmp(entry.szExeFile, L"Panneaux.Workspace.exe") && _wcsicmp(entry.szExeFile, L"Panneaux.Glass.exe") && _wcsicmp(entry.szExeFile, L"Winlestia.exe")) {
                 continue;
             }
             HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE | SYNCHRONIZE, FALSE, entry.th32ProcessID);
@@ -155,8 +177,7 @@ static void stop_panels() {
             WCHAR path[32768];
             DWORD length = 32768;
             if (QueryFullProcessImageNameW(process, 0, path, &length)) {
-                auto root = app_root().parent_path().wstring();
-                if (std::wstring(path).rfind(root + L"\\", 0) == 0 && WaitForSingleObject(process, 1000) == WAIT_TIMEOUT) {
+                if (under_managed_root(path) &&WaitForSingleObject(process, 1000) == WAIT_TIMEOUT) {
                     TerminateProcess(process, 0);
                 }
             }
@@ -171,7 +192,7 @@ static void stop_panels() {
         DWORD bytes = sizeof(value);
         if (RegQueryValueExW(run, L"Panneaux", nullptr, nullptr, (LPBYTE)value, &bytes) == ERROR_SUCCESS) {
             std::wstring previous = value;
-            if (previous.find(L"\\Panneaux\\") != std::wstring::npos) {
+            if (previous.find(L"\\Panneaux\\") != std::wstring::npos || lower_text(previous).find(L"\\programs\\winlestia\\") != std::wstring::npos) {
                 std::ofstream backup(app_root() / L"demarrage-avant-secours.txt", std::ios::binary | std::ios::trunc);
                 backup << utf8(previous);
                 RegDeleteValueW(run, L"Panneaux");

@@ -163,7 +163,7 @@ internal sealed partial class Coordinator : IDisposable
             });
             ChordMatcher.Shared.Fired = OnChord;
             QtShell.StartLock();
-            // Zone de notification : hôte actif seulement avec le réglage standardTray (la barre remplacée l'acquiert elle-même).
+            // Zone de notification standard : hôte toujours actif (la barre remplacée l'acquiert aussi, de façon comptée).
             SyncTray();
         }
         taskbar = new ShellTaskbar(this);
@@ -195,6 +195,9 @@ internal sealed partial class Coordinator : IDisposable
     {
         if (explorerCreated != 0 && (uint)msg == explorerCreated)
             ExplorerCreated();
+        // Changement de DPI seul : WM_DISPLAYCHANGE ou WM_SETTINGCHANGE/SPI_SETLOGICALDPIVALUE, même rafraîchissement regroupé.
+        if (msg == 0x007E || msg == 0x001A && wp.ToInt32() == 0x009F)
+            ScheduleDisplayRefresh();
         if (msg != 0x0312)
             return IntPtr.Zero;
         if (QtShell?.CapturingShortcut == true && wp.ToInt32() != 2)   // 2 = secours : jamais capturé
@@ -262,19 +265,12 @@ internal sealed partial class Coordinator : IDisposable
                 break;
         }
     }
-    // Démarre ou arrête l'hôte selon standardTray ; appelé au démarrage et à chaque changement du réglage (effet immédiat).
+    // Démarre l'hôte de la zone de notification (toujours actif en mode Qt).
     internal void SyncTray()
     {
         if (preview || !Program.QtMode)
             return;
-        bool want = Store.State.StandardTray;
-        if (want && coordinatorTray == null)
-            coordinatorTray = TrayHost.Acquire();
-        else if (!want && coordinatorTray != null)
-        {
-            TrayHost.Release(coordinatorTray);
-            coordinatorTray = null;
-        }
+        coordinatorTray ??= TrayHost.Acquire();
     }
     public void Dispose()
     {
@@ -293,6 +289,7 @@ internal sealed partial class Coordinator : IDisposable
         Store.Save();
         timer.Stop();
         debounce.Stop();
+        displayDebounce?.Stop();
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= DisplayChanged;
         StopPowerWatch();
         ChordMatcher.Shared.Fired = null;

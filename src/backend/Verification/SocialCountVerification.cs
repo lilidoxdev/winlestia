@@ -1,5 +1,6 @@
 // C# 12 / .NET 8. Vérifie la machine d'état du compteur social (UnreadCounter) sans WebView2 : --verify-social-count.
 using System;
+using System.Collections.Generic;
 
 namespace PanneauxGlass;
 
@@ -75,6 +76,16 @@ internal static class SocialCountVerification
         var o2 = new UnreadCounter();
         o2.OnTitle(3, t0);
         Check("reseau a titre : ouverture ne remet pas a 0", !o2.ResetOnOpen() && o2.Count == 3);
+
+        var ids = new List<string> { "discord", "instagram", "snapchat", "whatsapp" };
+        Check("ordre : aucun ordre enregistre -> ordre d'origine", string.Join(",", SocialRules.SortByOrder(ids, new List<string>()))
+            == "discord,instagram,snapchat,whatsapp");
+        Check("ordre : enregistre d'abord, inconnus et nouveaux a la fin", string.Join(",", SocialRules.SortByOrder(ids,
+            new List<string> { "whatsapp", "x", "discord" })) == "whatsapp,discord,instagram,snapchat");
+        Check("reorganisation : les masques gardent leur place", string.Join(",", SocialRules.ApplyOrder(ids, new[] { "whatsapp",
+            "discord", "instagram" })) == "whatsapp,discord,snapchat,instagram");
+        Check("reorganisation : inconnus et doublons ignores", string.Join(",", SocialRules.ApplyOrder(ids, new[] { "snapchat",
+            "zzz", "snapchat", "discord" })) == "snapchat,instagram,discord,whatsapp");
 
         Console.WriteLine(passed ? "ALL PASSED" : "FAILED");
         return passed ? 0 : 1;

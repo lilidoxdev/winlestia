@@ -36,7 +36,7 @@ internal sealed class ScreenFrameReservations : IDisposable
             this.screen = screen;
             this.edge = edge;
             this.insetOf = insetOf;
-            source = new HwndSource(new HwndSourceParameters("Panneaux · marge du cadre")
+            source = new HwndSource(new HwndSourceParameters("Winlestia · marge du cadre")
             {
                 WindowStyle = unchecked((int)0x80000000),
                 ExtendedWindowStyle = 0x08000080,
@@ -150,11 +150,19 @@ internal sealed class ScreenFrameReservations : IDisposable
     }
     // Barre fixe du dock (mode non masqué) : réservation du bord bas de l'écran du dock, pleine largeur. Sans cadre, un appbar
     // propre ; avec le cadre, c'est l'appbar bas du cadre de cet écran qui prend la plus grande des deux épaisseurs.
-    Edge? barEdge; string barScreen = ""; double barLogical;
+    // `barScreen` reste le nom demandé par le dock (jamais réécrit par la résolution) : l'écran retrouvé sous ce nom reprend la barre.
+    // `barBounds` : dernières limites connues de l'écran résolu, pour le retrouver si Windows renumérote \.\DISPLAYn après un branchement.
+    Edge? barEdge; string barScreen = ""; double barLogical; BarScreenResolver.Box? barBounds;
     static string ScreenKey(Forms.Screen screen) => screen.DeviceName;
-    Forms.Screen? BarTarget() => barLogical > 0
-        ? Forms.Screen.AllScreens.FirstOrDefault(s => ScreenKey(s) == barScreen) ?? Forms.Screen.PrimaryScreen
-        : null;
+    Forms.Screen? BarTarget()
+    {
+        if (barLogical <= 0)
+            return null;
+        var screens = Forms.Screen.AllScreens;
+        int at = BarScreenResolver.Resolve(barScreen, barBounds, screens.Select(s => (s.DeviceName,
+            new BarScreenResolver.Box(s.Bounds.Left, s.Bounds.Top, s.Bounds.Width, s.Bounds.Height), s.Primary)).ToArray());
+        return at < 0 ? null : screens[at];
+    }
     int InsetFor(Forms.Screen screen, uint edge)
     {
         double scale = TaskbarNative.Scale(screen);
@@ -180,6 +188,7 @@ internal sealed class ScreenFrameReservations : IDisposable
             DisposeBar();
             return;
         }
+        barBounds = new(target.Bounds.Left, target.Bounds.Top, target.Bounds.Width, target.Bounds.Height);
         if (barEdge != null && ScreenKey(barEdge.Screen) != ScreenKey(target))
             DisposeBar();
         try
@@ -199,6 +208,8 @@ internal sealed class ScreenFrameReservations : IDisposable
             return;
         Store.Log(logicalHeight > 0 ? $"Barre fixe du dock : réservation demandée sur « {screenName} » ({logicalHeight} px logiques, cadre "
             + (enabled ? "actif" : "coupé") + ")" : "Barre fixe du dock : réservation libérée");
+        if (screenName != barScreen)
+            barBounds = null;
         barScreen = screenName;
         barLogical = logicalHeight;
         SyncBar();
@@ -234,6 +245,7 @@ internal sealed class ScreenFrameReservations : IDisposable
             Store.Log("Barre fixe du dock : réservation libérée (barre Windows rétablie ou arrêt)");
         barLogical = 0;
         barScreen = "";
+        barBounds = null;
         SyncBar();
         RefitMaximized();
     }
@@ -301,10 +313,12 @@ internal sealed class ScreenFrameReservations : IDisposable
         {
             DisposeBar();
             SyncBar();
+            RefitMaximized();   // la barre a pu changer d'écran : les fenêtres maximisées ne passent pas sous elle
             return;
         }
         Disable(true);
         Enable();
+        RefitMaximized();
     }
     static bool Same(Native.Rect a, Native.Rect b) => a.Left == b.Left && a.Top == b.Top && a.Right == b.Right && a.Bottom == b.Bottom;
     [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
@@ -470,5 +484,35 @@ internal sealed class ScreenFrameReservations : IDisposable
             return;
         Disable();
         disposed = true;
+    }
+}
+
+// Résolution pure de l'écran de la barre fixe : le nom exact d'abord ; sinon les mêmes limites (écran renuméroté par Windows) ;
+// sinon aucun écran (jamais de repli sur l'écran principal : réserver un bord sur le mauvais écran déplacerait les fenêtres).
+// Nom vide = pas de préférence : écran principal.
+internal static class BarScreenResolver
+{
+    internal readonly record struct Box(int Left, int Top, int Width, int Height);
+    internal static int Resolve(string name, Box? lastBounds, IReadOnlyList<(string Name, Box Bounds, bool Primary)> screens)
+    {
+        if (string.IsNullOrEmpty(name))
+            return IndexWhere(screens, s => s.Primary);
+        int at = IndexWhere(screens, s => s.Name == name);
+        // Windows peut renuméroter \.\DISPLAYn : si l'écran du même nom a d'autres limites que les dernières connues alors qu'un
+        // autre écran a exactement ces limites, c'est ce dernier. Un simple changement de résolution du même moniteur reste sur le nom.
+        if (lastBounds is { } box && (at < 0 || screens[at].Bounds != box))
+        {
+            int other = IndexWhere(screens, s => s.Bounds == box);
+            if (other >= 0)
+                return other;
+        }
+        return at;
+    }
+    static int IndexWhere(IReadOnlyList<(string Name, Box Bounds, bool Primary)> screens, Func<(string Name, Box Bounds, bool Primary), bool> test)
+    {
+        for (int i = 0; i < screens.Count; i++)
+            if (test(screens[i]))
+                return i;
+        return -1;
     }
 }

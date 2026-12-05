@@ -135,16 +135,16 @@ public sealed partial class MainWindow : Window
     {
         var s = Active.Sort;
         var id = NativeMenu.Show(Hwnd, new NativeMenu.Item?[] {
-            new(1, "Nom", s.Column == SortColumn.Name), new(2,
-                                                            "Date de modification",
-                                                            s.Column == SortColumn.Modified), new(3, "Type", s.Column == SortColumn.Type),
+            new(1, L.T("sort.name"), s.Column == SortColumn.Name), new(2,
+                                                            L.T("sort.modified"),
+                                                            s.Column == SortColumn.Modified), new(3, L.T("sort.type"), s.Column == SortColumn.Type),
                                                                 new(
                                                                 4,
-                                                                "Taille",
+                                                                L.T("sort.size"),
                                                                 s.Column == SortColumn.Size),
-            null, new(5, "Croissant", s.Ascending), new(6, "Décroissant", !s.Ascending),
-            null, new(7, "Dossiers en premier", s.FoldersFirst),
-            null, new(8, "Rétablir le tri par défaut") });
+            null, new(5, L.T("sort.asc"), s.Ascending), new(6, L.T("sort.desc"), !s.Ascending),
+            null, new(7, L.T("sort.foldersfirst"), s.FoldersFirst),
+            null, new(8, L.T("sort.reset")) });
         switch (id)
         {
             case >= 1 and <= 4:

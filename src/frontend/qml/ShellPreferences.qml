@@ -13,11 +13,11 @@ Item {
 
     objectName: "shellPreferences"
 
-    readonly property bool compact: width < 720
-    readonly property real navWidth: compact ? 76 : Math.min(320, Math.max(260, width * 0.3))
+    readonly property bool compact: width < Appearance.px(720)
+    readonly property real navWidth: compact ? Appearance.px(76) : Math.min(Appearance.px(320), Math.max(Appearance.px(260), width * 0.3))
     property int current: 0
 
-    implicitHeight: Math.min(680, Bridge.screenHeight - 100)
+    implicitHeight: Math.min(Appearance.px(680), Bridge.screenHeight - Appearance.px(100))
 
     function go(index: int): void {
         current = Math.max(0, Math.min(SettingsIndex.pages.length - 1, index));
@@ -102,7 +102,7 @@ Item {
         anchors.left: parent.left
         anchors.top: parent.top
         anchors.bottom: parent.bottom
-        width: page.compact && wide ? Math.max(page.navWidth, 260) : page.navWidth
+        width: page.compact && wide ? Math.max(page.navWidth, Appearance.px(260)) : page.navWidth
         current: page.current
         compact: page.compact
         onPageChosen: index => page.go(index)

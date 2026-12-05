@@ -131,7 +131,7 @@ public sealed partial class MainWindow
             var (kind, value) = await Task.Run(() => ResolveAddress(text));
             if (kind == AddressKind.Invalid)
             {
-                Toast("Chemin introuvable : " + value);
+                Toast(L.T("addr.notfound", value));
                 addressBox.Focus();
                 return;
             }

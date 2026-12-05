@@ -378,6 +378,8 @@ ColumnLayout {
                             model: {
                                 if (layoutRow.launcher)
                                     return [page.chipBar, page.chipHidden];
+                                if (layoutRow.modelData === "tray")
+                                    return [page.chipBar];
                                 if (layoutRow.modelData === "settings")
                                     return [page.chipBar, page.chipDrawer];
                                 return [page.chipBar, page.chipDrawer, page.chipHidden];
@@ -448,22 +450,6 @@ ColumnLayout {
                 value: Bridge.settings.peripheralBattery ?? false
                 onToggled: Bridge.action("preference", {
                     key: "peripheralBattery",
-                    enabled: checked
-                })
-            }
-        }
-
-        SettingsRow {
-            rowId: "standardTray"
-            target: trayToggle
-
-            SettingsSwitch {
-                id: trayToggle
-
-                objectName: "standardTrayToggle"
-                value: Bridge.settings.standardTray ?? false
-                onToggled: Bridge.action("preference", {
-                    key: "standardTray",
                     enabled: checked
                 })
             }

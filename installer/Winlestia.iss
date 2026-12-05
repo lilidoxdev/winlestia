@@ -11,7 +11,7 @@
   #error AppVersion non defini : compiler via installer/build.ps1 (/DAppVersion lu dans Directory.Build.props).
 #endif
 #define AppPublisher   "dj"
-#define AppExe         "Panneaux.Glass.exe"
+#define AppExe         "Winlestia.exe"
 #define AppId          "{{8E2B7C41-5F1A-4F7B-9C3D-6A2E0D5B7C18}"
 #define UninstallKey   "Software\Microsoft\Windows\CurrentVersion\Uninstall\{8E2B7C41-5F1A-4F7B-9C3D-6A2E0D5B7C18}_is1"
 
@@ -156,10 +156,19 @@ Name: "terminal";   Description: "{cm:TaskTerminal}"; GroupDescription: "{cm:Tas
 ; l'ancienne version ne survit à côté des nouveaux.
 ; Preserve existing preferences/catalogue during upgrade.
 Type: filesandordirs; Name: "{app}\Caelestia-Windows"
-; winlestia.exe est desormais un fichier unique : retirer les restes de l'ancien publish multi-fichiers.
+; La commande winlestia.exe vit maintenant dans Glass-v5\cli. Restes de l'ancien emplacement (racine de Glass-v5).
+; ATTENTION : NTFS ignore la casse, donc "Glass-v5\winlestia.exe" designerait aussi le shell Winlestia.exe.
+; [InstallDelete] s'execute AVANT [Files] (le shell est recopie ensuite), mais on ne supprime volontairement
+; PAS winlestia.exe a la racine : seuls .dll / .deps.json / .runtimeconfig.json du CLI sont retires.
 Type: files; Name: "{app}\Glass-v5\winlestia.dll"
 Type: files; Name: "{app}\Glass-v5\winlestia.deps.json"
 Type: files; Name: "{app}\Glass-v5\winlestia.runtimeconfig.json"
+; Ancien nom du shell (avant 1.0.4) : Panneaux.Glass.* ne doit pas survivre a cote de Winlestia.exe.
+Type: files; Name: "{app}\Glass-v5\Panneaux.Glass.exe"
+Type: files; Name: "{app}\Glass-v5\Panneaux.Glass.dll"
+Type: files; Name: "{app}\Glass-v5\Panneaux.Glass.deps.json"
+Type: files; Name: "{app}\Glass-v5\Panneaux.Glass.runtimeconfig.json"
+Type: files; Name: "{app}\Glass-v5\Panneaux.Glass.pdb"
 ; Les anciens fonds d'écran fournis sont remplacés par les nouveaux (le dossier utilisateur %LOCALAPPDATA%\Panneaux\Wallpapers n'est jamais touché).
 Type: files; Name: "{app}\wallpapers\*"
 ; Winjets inclus : le dossier est remplacé en entier (retire les anciens horloge/calendrier/graphique-btc).
@@ -194,8 +203,8 @@ Name: "{autoprograms}\{cm:IconRestoreTaskbar}"; Filename: "{app}\Glass-v5\RETABL
 Name: "{autoprograms}\{cm:IconUninstall}"; Filename: "{uninstallexe}"; Tasks: startmenu
 
 [Registry]
-Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{olddata};{app}\Glass-v5"; Check: PathMissing() and not PathIsEmpty(); Tasks: cli
-Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{app}\Glass-v5"; Check: PathMissing() and PathIsEmpty(); Tasks: cli
+Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{olddata};{app}\Glass-v5\cli"; Check: PathMissing() and not PathIsEmpty(); Tasks: cli
+Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{app}\Glass-v5\cli"; Check: PathMissing() and PathIsEmpty(); Tasks: cli
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Panneaux"; ValueData: """{app}\Glass-v5\{#AppExe}"""; Flags: uninsdeletevalue; Tasks: autostart
 
 [Run]
@@ -487,11 +496,28 @@ begin
     WizardSelectTasks('terminal');
 end;
 
+// Retire {app}\Glass-v5<Sub> du PATH utilisateur (Sub = '' ancien emplacement, '\cli' emplacement actuel).
+procedure RemoveFromPath(Sub: String);
+var Current, Entry: String;
+    At: Integer;
+begin
+  if not RegQueryStringValue(HKCU, 'Environment', 'Path', Current) then Exit;
+  Entry := ExpandConstant('{app}\Glass-v5') + Sub;
+  At := Pos(';' + Lowercase(Entry) + ';', ';' + Lowercase(Current) + ';');
+  if At = 0 then Exit;
+  Current := ';' + Current + ';';
+  Delete(Current, At, Length(Entry) + 1);
+  Current := Copy(Current, 2, Length(Current) - 2);
+  RegWriteExpandStringValue(HKCU, 'Environment', 'Path', Current);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var Code: Integer;
 begin
   if CurStep = ssPostInstall then
   begin
+    // winlestia.exe a quitte Glass-v5 pour Glass-v5\cli : l'ancienne entree PATH ne pointe plus vers la commande.
+    RemoveFromPath('');
     SaveProfile();
     SaveLanguage();
     WriteInstallStamp();
@@ -531,7 +557,7 @@ var Current, Entry, Local, Alt: String;
 begin
   if not RegQueryStringValue(HKCU, 'Environment', 'Path', Current) then Current := '';
   Current := ';' + Lowercase(Current) + ';';
-  Entry := Lowercase(ExpandConstant('{app}\Glass-v5'));
+  Entry := Lowercase(ExpandConstant('{app}\Glass-v5\cli'));
   Result := Pos(';' + Entry + ';', Current) = 0;
   { Same folder written with %LOCALAPPDATA% }
   Local := Lowercase(ExpandConstant('{localappdata}'));
@@ -541,27 +567,14 @@ begin
   end;
 end;
 
-procedure RemoveFromPath();
-var Current, Entry: String;
-    At: Integer;
-begin
-  if not RegQueryStringValue(HKCU, 'Environment', 'Path', Current) then Exit;
-  Entry := ExpandConstant('{app}\Glass-v5');
-  At := Pos(';' + Lowercase(Entry) + ';', ';' + Lowercase(Current) + ';');
-  if At = 0 then Exit;
-  Current := ';' + Current + ';';
-  Delete(Current, At, Length(Entry) + 1);
-  Current := Copy(Current, 2, Length(Current) - 2);
-  RegWriteExpandStringValue(HKCU, 'Environment', 'Path', Current);
-end;
-
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   // Le profil et le cache restent : une réinstallation retrouve le même pseudo.
   if CurUninstallStep = usPostUninstall then
     begin
       RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Panneaux');
-      RemoveFromPath();
+      RemoveFromPath('\cli');
+      RemoveFromPath('');
     end;
 end;
 

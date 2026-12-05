@@ -7,7 +7,8 @@
   <WindowChrome.WindowChrome>
     <WindowChrome CaptionHeight="0" ResizeBorderThickness="0" GlassFrameThickness="-1" UseAeroCaptionButtons="False"/>
   </WindowChrome.WindowChrome>
-  <Grid x:Name="Chrome" Background="Transparent">
+  <Viewbox x:Name="Fit" Stretch="Uniform" StretchDirection="DownOnly">
+  <Grid x:Name="Chrome" Width="1040" Height="680" Background="Transparent">
     <Grid x:Name="BackdropSim" Visibility="Collapsed" IsHitTestVisible="False"/>
     <Grid>
       <Grid.ColumnDefinitions><ColumnDefinition Width="248"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -39,4 +40,5 @@
       </Border>
     </Grid>
   </Grid>
+  </Viewbox>
 </Window>

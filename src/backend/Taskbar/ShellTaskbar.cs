@@ -194,7 +194,7 @@ internal sealed class ShellTaskbar : IDisposable
         enabled = false;
         windowsKey?.Dispose();
         windowsKey = null;
-        // Compté : l'hôte reste actif si le réglage standardTray (Coordinator) l'utilise encore.
+        // Compté : l'hôte reste actif tant que le Coordinator l'utilise.
         TrayHost.Release(tray);
         tray = null;
         refresh.Stop();

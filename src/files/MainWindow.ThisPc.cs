@@ -17,8 +17,7 @@ public sealed partial class MainWindow
     // Ce que la page affiche (auto-test) : racine du lecteur, fraction utilisée, barre dans le rôle Error.
     internal readonly List<(string Root, double Used, bool Alert)> ThisPcCards = new();
 
-    static string Gb(long bytes) => bytes >= 1L << 40 ? (bytes / (double)(1L << 40)).ToString("0.#") + " To"
-        : (bytes / (double)(1L << 30)).ToString("0.#") + " Go";
+    static string Gb(long bytes) => L.Gb(bytes);
 
     FrameworkElement ThisPcPageView()
     {
@@ -68,7 +67,7 @@ public sealed partial class MainWindow
             var fill = new Border { CornerRadius = new CornerRadius(4), Background = UI.T(alert ? M3Role.Error : M3Role.Primary) };
             bar.Children.Add(track);
             bar.Children.Add(fill);
-            var sub = UI.Text(d.Ready && d.Total > 0 ? $"{Gb(d.Free)} libres sur {Gb(d.Total)}" : "Non disponible", 11, UI.Label);
+            var sub = UI.Text(d.Ready && d.Total > 0 ? L.T("pc.free", Gb(d.Free), Gb(d.Total)) : L.T("pc.unavailable"), 11, UI.Label);
             var texts = new StackPanel();
             texts.Children.Add(title);
             texts.Children.Add(bar);

@@ -27,7 +27,9 @@ sealed class InstallInfo
             using (var k = Registry.CurrentUser.OpenSubKey(InnoKey))
                 if (k != null) { i.Version = k.GetValue("DisplayVersion") as string ?? "";
                     i.Dir = (k.GetValue("Inno Setup: App Path") as string ?? "").TrimEnd('\\'); i.Exists = true; i.FromInno = true; }
-        var exe = Path.Combine(i.Exists && i.Dir.Length > 0 ? i.Dir : Ctx.DefaultDir, @"Glass-v5\Panneaux.Glass.exe");
+        var exe = Path.Combine(i.Exists && i.Dir.Length > 0 ? i.Dir : Ctx.DefaultDir, @"Glass-v5\Winlestia.exe");
+        // Anciennes installations : l'exécutable s'appelait Panneaux.Glass.exe.
+        if (!File.Exists(exe)) exe = Path.Combine(Path.GetDirectoryName(exe)!, "Panneaux.Glass.exe");
         if (File.Exists(exe))
         {
             if (!i.Exists) { i.Exists = true; i.Dir = Ctx.DefaultDir; }
@@ -283,7 +285,7 @@ static class Installer
 
     static string? Task(string dir)
     {
-        var exe = Path.Combine(dir, @"Glass-v5\Panneaux.Glass.exe");
+        var exe = Path.Combine(dir, @"Glass-v5\Winlestia.exe");
         Runner.Do("create scheduled task WinlestiaShell (logon, current user, no elevation)", () =>
         {
             var user = System.Security.Principal.WindowsIdentity.GetCurrent().Name;
@@ -324,7 +326,8 @@ static class Installer
 
     static string? Shortcuts(string dir)
     {
-        var exe = Path.Combine(dir, @"Glass-v5\Panneaux.Glass.exe"); var wd = Path.GetDirectoryName(exe)!;
+        var exe = Path.Combine(dir, @"Glass-v5\Winlestia.exe"); var wd = Path.GetDirectoryName(exe)!;
+        var desk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Winlestia.lnk");
         Runner.Do("create Start menu shortcuts in " + StartMenu, () =>
         {
             Sys.Shortcut(Path.Combine(StartMenu, "Winlestia.lnk"), exe, "--qt-shell --show", wd, exe + ",0");
@@ -333,12 +336,16 @@ static class Installer
             Sys.Shortcut(Path.Combine(StartMenu, Loc.T("sc.uninstall") + ".lnk"), Path.Combine(dir, @"Setup\WinlestiaSetup.exe"),
                 "--uninstall", Path.Combine(dir, "Setup"), exe + ",0");
         });
+        if (Ctx.Features.TryGetValue("desktop", out var d) && d)
+            Runner.Do("create desktop shortcut " + desk, () => Sys.Shortcut(desk, exe, "--qt-shell --show", wd, exe + ",0"));
+        else if (File.Exists(desk) && Sys.ShortcutTarget(desk).Contains("Glass-v5", StringComparison.OrdinalIgnoreCase))
+            Runner.Do("delete desktop shortcut " + desk + " (option unchecked)", () => File.Delete(desk));
         return null;
     }
 
     static string? Registry_(string dir)
     {
-        var exe = Path.Combine(dir, @"Glass-v5\Panneaux.Glass.exe");
+        var exe = Path.Combine(dir, @"Glass-v5\Winlestia.exe");
         Runner.Do("write HKCU\\" + InstallInfo.OwnKeyPath
             + " (Installed apps entry, uninstall string -> Setup\\WinlestiaSetup.exe --uninstall)", () =>
         {
@@ -348,6 +355,7 @@ static class Installer
             k.SetValue("UninstallString", "\"" + Path.Combine(dir, @"Setup\WinlestiaSetup.exe") + "\" --uninstall");
             k.SetValue("NoModify", 1, RegistryValueKind.DWord); k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
             k.SetValue("InstallDate", DateTime.Now.ToString("yyyyMMdd"));
+            k.SetValue("DesktopShortcut", Ctx.Features.TryGetValue("desktop", out var dk) && dk ? 1 : 0, RegistryValueKind.DWord);
             if (Registry.CurrentUser.OpenSubKey(InstallInfo.InnoKeyPath) != null)
             {
                 Registry.CurrentUser.DeleteSubKeyTree(InstallInfo.InnoKeyPath, false);
@@ -359,7 +367,7 @@ static class Installer
 
     public static void Launch(string dir)
     {
-        var exe = Path.Combine(dir, @"Glass-v5\Panneaux.Glass.exe");
+        var exe = Path.Combine(dir, @"Glass-v5\Winlestia.exe");
         if (Ctx.Dry) { Log.Write("[dry-run] would: start " + exe + " --qt-shell --show"); return; }
         Process.Start(new ProcessStartInfo(exe, "--qt-shell --show") {
             WorkingDirectory = Path.GetDirectoryName(exe)!, UseShellExecute = false });
@@ -414,7 +422,8 @@ static class Uninstaller
 
     static string? RestoreShell(string dir)
     {
-        var backend = Path.Combine(dir, @"Glass-v5\Panneaux.Glass.exe");
+        var backend = Path.Combine(dir, @"Glass-v5\Winlestia.exe");
+        if (!File.Exists(backend)) backend = Path.Combine(dir, @"Glass-v5\Panneaux.Glass.exe");
         if (File.Exists(backend))
             Runner.Do("run backend --restore-taskbar", () =>
             {
@@ -472,14 +481,17 @@ static class Uninstaller
                     using var w = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true);
                 w?.DeleteValue("Panneaux", false); });
         var glass = Path.Combine(Ctx.DefaultDir, "Glass-v5");
+        // winlestia.exe vit dans Glass-v5\cli (ancien emplacement : Glass-v5) : retirer les deux entrees.
+        var cli = Path.Combine(glass, "cli");
+        bool IsOurs(string s) => s.TrimEnd('\\').Equals(glass, StringComparison.OrdinalIgnoreCase)
+            || s.TrimEnd('\\').Equals(cli, StringComparison.OrdinalIgnoreCase);
         using (var env = Registry.CurrentUser.OpenSubKey("Environment"))
             if (env?.GetValue("Path", "", RegistryValueOptions.DoNotExpandEnvironmentNames) is string path
-                && path.Split(';').Any(s => s.TrimEnd('\\').Equals(glass, StringComparison.OrdinalIgnoreCase)))
-                Runner.Do("remove " + glass + " from the user PATH", () =>
+                && path.Split(';').Any(IsOurs))
+                Runner.Do("remove " + cli + " (and legacy " + glass + ") from the user PATH", () =>
                 {
                     using var w = Registry.CurrentUser.OpenSubKey("Environment", true);
-                    var kept = path.Split(';').Where(s => s.Length > 0
-                        && !s.TrimEnd('\\').Equals(glass, StringComparison.OrdinalIgnoreCase));
+                    var kept = path.Split(';').Where(s => s.Length > 0 && !IsOurs(s));
                     w!.SetValue("Path", string.Join(";", kept), RegistryValueKind.ExpandString);
                 });
         if (Ctx.O.RemoveData && Registry.CurrentUser.OpenSubKey(@"Software\Winlestia") != null)

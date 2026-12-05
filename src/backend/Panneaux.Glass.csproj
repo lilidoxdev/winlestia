@@ -3,8 +3,8 @@
     <OutputType>WinExe</OutputType><TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms><EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
     <ImplicitUsings>disable</ImplicitUsings><Nullable>enable</Nullable><StartupObject>PanneauxGlass.Program</StartupObject>
-    <AssemblyName>Panneaux.Glass</AssemblyName><ApplicationManifest>app.manifest</ApplicationManifest>
-    <ApplicationIcon>glass.ico</ApplicationIcon><Company>dj</Company><Product>Panneaux</Product>
+    <AssemblyName>Winlestia</AssemblyName><RootNamespace>Panneaux.Glass</RootNamespace><AssemblyTitle>Winlestia</AssemblyTitle><Description>Winlestia</Description><ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>winlestia.ico</ApplicationIcon><Company>dj</Company><Product>Winlestia</Product>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier><SelfContained>false</SelfContained>
     <!-- WPF consumes the PerMonitorV2 manifest; WinForms is used only for tray and file pickers. -->
     <NoWarn>$(NoWarn);WFAC010</NoWarn>

@@ -48,20 +48,17 @@ public sealed partial class MainWindow : Window
     ScrollViewer crumbScroll = null!;
     TextBox addressBox = null!;
     Sidebar sidebar = null!;
-    bool containersLogged;
+    bool containersLogged, shownOnce;
     string shownKey = "", crumbPath = "";
     readonly bool reduced = M3.ReducedEffects;
 
     internal MainWindow(string? path)
     {   // null : préchargement masqué, pas encore d'onglet
         Perf.Mark("ctor begin");
-        Title = "Winlestia Fichiers" + (path == null ? "" : " - " + path);
+        Title = L.T("app.title") + (path == null ? "" : " - " + path);
         WindowStyle = WindowStyle.None;
-        Width = 1100;
-        Height = 700;
-        MinWidth = 760;
-        MinHeight = 420;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        FitToCursorMonitor();
         FontFamily = M3.Body;
         UseLayoutRounding = true;
         SnapsToDevicePixels = true;     // crisp 1 px edges at 125 % / 150 %
@@ -181,6 +178,21 @@ public sealed partial class MainWindow : Window
 
     // Préchargement caché : crée le HWND et exécute une mesure/disposition de ListBox avec de fausses lignes pour que le premier vrai
     // Show() n'ait plus rien à compiler à la volée.
+    // Zone de travail (DIP) du moniteur où la fenêtre s'ouvre (celui du curseur) : appelée à la construction puis, pour la fenêtre
+    // préchargée, juste avant son premier Show() (une fois, sans minuterie) car le curseur a pu changer d'écran entre-temps.
+    void FitToCursorMonitor()
+    {
+        var work = PanneauxGlass.MonitorWork.For(this, true);
+        MinWidth = PanneauxGlass.MonitorWork.Fit(760, work.Width, 24);
+        MinHeight = PanneauxGlass.MonitorWork.Fit(420, work.Height, 40);
+        Width = PanneauxGlass.MonitorWork.Fit(1100, work.Width, 24);
+        Height = PanneauxGlass.MonitorWork.Fit(700, work.Height, 40);
+        // CenterScreen centrerait sur l'écran principal : placement explicite, centré dans la même zone de travail que la taille
+        // (appelée seulement à la construction et avant le premier Show()).
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        PanneauxGlass.MonitorWork.CenterOnCursorMonitor(this, Width, Height);
+    }
+
     internal void Preload()
     {
         new WindowInteropHelper(this).EnsureHandle();
@@ -188,7 +200,7 @@ public sealed partial class MainWindow : Window
         {
             var data = new List<FileItem>();
             for (int i = 0; i < 40; i++)
-                data.Add(new FileItem("f" + i, "f" + i, false, 1, DateTime.Now, "Fichier"));
+                data.Add(new FileItem("f" + i, "f" + i, false, 1, DateTime.Now, L.T("type.file")));
             list.ItemsSource = data;
             var size = new Size(Width, Height);
             root.Measure(size);
@@ -241,6 +253,11 @@ public sealed partial class MainWindow : Window
                 return;
             try
             {
+                if (!shownOnce)
+                {
+                    shownOnce = true;
+                    FitToCursorMonitor();
+                }
                 Show();
             }
             catch (InvalidOperationException ex)

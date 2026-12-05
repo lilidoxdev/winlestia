@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QApplication
 import app_state
 import panel_profile
 import warm_render
-from ui_scale import ui_scale_for_screen
+from ui_scale import clamp_multiplier, final_scale, ui_scale_for_screen
 from app_state import CONFIG, ROOT
 from bridge_actions import ActionMixin
 from bridge_assets import AssetMixin
@@ -76,6 +76,9 @@ class Bridge(
     catalogChanged = Signal()
 
     dockChanged = Signal()
+    statsChanged = Signal()
+
+    dockReadyChanged = Signal()
 
     clipboardChanged = Signal()
 
@@ -138,6 +141,7 @@ class Bridge(
     def __init__(self, args):
         super().__init__()
         self.surface_scene = None
+        self.surface_live = False
         self.lock_windows = []
         self.lockshots = LockShotProvider()
         self.args = args
@@ -201,14 +205,18 @@ class Bridge(
         self._bars_refs = 0
         self._media_refs = 0
         self._theme_revision = 0
-        self._ui_scale = self.measure_ui_scale()
+        self._auto_scale = self.measure_ui_scale()
+        self._ui_scale = final_scale(self._auto_scale, self.ui_scale_percent())
+        self._surface_scale = self._ui_scale
         self.geometryChanged.connect(self.refresh_ui_scale)
         self.screensChanged.connect(self.refresh_ui_scale)
+        self.changed.connect(self.refresh_ui_scale)
         QApplication.instance().primaryScreenChanged.connect(lambda _screen: self.refresh_ui_scale())
         QApplication.instance().screenAdded.connect(self.screen_list_changed)
         QApplication.instance().screenRemoved.connect(self.screen_list_changed)
+        self._watched_screens = set()
         for display in QApplication.screens():
-            display.geometryChanged.connect(lambda rect: self.screensChanged.emit())
+            self.watch_display(display)
         try:
             self.city = json.loads((CONFIG / 'weather.json').read_text(encoding='utf-8')).get('city', '')
         except (OSError, ValueError):
@@ -419,8 +427,16 @@ class Bridge(
 
     runningApps = Property('QVariantList', lambda s: s._state.get('runningApps', []), notify=dockChanged)
     trayIcons = Property('QVariantList', lambda s: s._state.get('trayIcons', []), notify=dockChanged)
+    # Menu natif d'une icône de notification en cours : {active, ends} (ends augmente à la fin du menu).
+    trayMenu = Property('QVariantMap', lambda s: s._state.get('trayMenu') or {}, notify=changed)
 
     taskbarApps = Property('QVariantList', lambda s: s._state.get('taskbarApps', []), notify=dockChanged)
+    # CPU / mémoire par id d'app (signal propre : change à chaque sondage, ne doit pas toucher au dock).
+    taskbarStats = Property('QVariantMap', lambda s: s._state.get('taskbarStats', {}), notify=statsChanged)
+
+    # Vrai dès le premier état complet reçu (dock : pas d'animation de mise en place avant).
+    _dock_ready = False
+    dockReady = Property(bool, lambda s: s._dock_ready, notify=dockReadyChanged)
 
     clipboardItems = Property('QVariantList', lambda s: s._state.get('clipboard', []), notify=clipboardChanged)
 
@@ -516,20 +532,73 @@ class Bridge(
 
     screenHeight = Property(int, lambda s: s._screen.geometry().height(), notify=geometryChanged)
 
-    # Échelle proportionnelle à l'écran principal (voir ui_scale.py) ; 1.0 sur l'écran de référence.
-    # Écran principal et non _screen : _screen suit le curseur, ce qui redimensionnerait les panneaux
-    # en direct au passage d'un moniteur à l'autre.
+    # Zone réservée par d'autres barres (barre Windows visible, appbars) : écart entre geometry et availableGeometry du bord haut
+    # ou bas de _screen. 0 quand la barre Windows est masquée par Winlestia (taskbarEnabled) : le shell couvre alors l'écran voulu.
+    def work_inset(self, top):
+        if self._state.get('taskbarEnabled', self.args.preview):
+            return 0
+        full, work = self._screen.geometry(), self._screen.availableGeometry()
+        return max(0, work.top() - full.top()) if top else max(0, full.bottom() - work.bottom())
+
+    workInsetTop = Property(int, lambda s: s.work_inset(True), notify=geometryChanged)
+    workInsetBottom = Property(int, lambda s: s.work_inset(False), notify=geometryChanged)
+
+    # Échelle finale = automatique (voir ui_scale.py, 1.0 sur l'écran de référence) x réglage « Taille de l'interface ».
+    # L'échelle automatique suit l'écran du curseur (_screen) mais n'est remesurée que lorsqu'aucun panneau n'est affiché
+    # (et à l'ouverture, avant l'affichage) : rien ne se redimensionne en direct sous l'utilisateur au passage d'un moniteur.
     uiScale = Property(float, lambda s: s._ui_scale, notify=uiScaleChanged)
+    # Échelle de l'écran où se trouvent réellement les surfaces persistantes (dock) : suit toujours _screen, même pendant qu'un
+    # panneau fige uiScale. Égale à uiScale quand aucun panneau n'est affiché.
+    surfaceScale = Property(float, lambda s: s._surface_scale, notify=uiScaleChanged)
+
+    @Slot(int, int, result=float)
+    def scaleForSize(self, width, height):
+        # Échelle finale d'un écran de taille logique donnée (fenêtres de verrouillage : une par écran).
+        return final_scale(ui_scale_for_screen(width, height), self.ui_scale_percent())
+
+    def watch_display(self, display):
+        # Un seul branchement par écran (au démarrage et au branchement à chaud) ; lambda sans référence à self->display.
+        if display in self._watched_screens:
+            return
+        self._watched_screens.add(display)
+        display.geometryChanged.connect(lambda rect: self.screensChanged.emit())
+        display.availableGeometryChanged.connect(lambda rect: self.geometryChanged.emit())
+        display.logicalDotsPerInchChanged.connect(lambda dpi: self.screensChanged.emit())
+
+    def ui_scale_percent(self):
+        return clamp_multiplier(self._state.get('settings', {}).get('uiScalePercent', 100))
+
+    def scale_frozen(self):
+        return self.mode != 'close' and self.top_shown()
 
     def measure_ui_scale(self):
-        screen = QApplication.primaryScreen() or self._screen
+        screen = self._screen or QApplication.primaryScreen()
         size = screen.geometry()
         return ui_scale_for_screen(size.width(), size.height())
 
-    def refresh_ui_scale(self):
-        value = self.measure_ui_scale()
-        if value != self._ui_scale:
+    def adopt_cursor_screen(self):
+        # À l'ouverture d'un panneau (avant son affichage) : l'écran du curseur devient l'écran de travail et l'échelle le suit.
+        if self.scale_frozen():
+            return
+        screen = QApplication.screenAt(QCursor.pos()) or QApplication.primaryScreen()
+        if screen is not None and screen != self._screen:
+            self._screen = screen
+            self.geometryChanged.emit()
+            self.frameChanged.emit()
+            self.changed.emit()
+        self.refresh_ui_scale(True)
+
+    def refresh_ui_scale(self, force=False):
+        # Une seule mesure par appel ; rien n'est recalculé ni émis tant que ni l'écran ni le réglage n'ont changé.
+        measured = self.measure_ui_scale()
+        percent = self.ui_scale_percent()
+        if force is True or not self.scale_frozen():
+            self._auto_scale = measured
+        value = final_scale(self._auto_scale, percent)
+        live = final_scale(measured, percent)
+        if value != self._ui_scale or live != self._surface_scale:
             self._ui_scale = value
+            self._surface_scale = live
             self.uiScaleChanged.emit()
 
     glassEnabled = Property(

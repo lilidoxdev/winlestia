@@ -24,6 +24,7 @@ internal partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        if (!Ctx.Screenshot) FitToWorkArea();
         VersionText.Text = Loc.F("version", Ctx.Version);
         if (Ctx.O.DryRun || Ctx.Demo)
         {
@@ -36,6 +37,41 @@ internal partial class MainWindow : Window
         KeyDown += (s, e) => { if (e.Key == Key.Escape && !running) OnClose(null, null!); };
         flow = FlowFor(Ctx.Mode);
         Loaded += (s, e) => { if (!Ctx.Screenshot) Go(0, false); };
+    }
+
+    // Design 1040x680 DIP. Zone de travail du moniteur sous le curseur : fenêtre réduite de façon uniforme (le Viewbox met le contenu
+    // à l'échelle) seulement si elle ne tient pas ; taille en DIP posée avant le HWND, position en pixels physiques (SetWindowPos)
+    // dès que le HWND existe, car un Left/Top en DIP avant création est converti avec un DPI qui n'est pas celui du moniteur cible.
+    // Aux grandes tailles : identique à avant (même taille, centrée).
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    struct Pt { public int X, Y; }
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    struct Rc { public int Left, Top, Right, Bottom; }
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    struct MonInfo { public int Size; public Rc Monitor, Work; public uint Flags; }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetCursorPos(out Pt p);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(Pt p, uint flags);
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetMonitorInfoW")] static extern bool GetMonitorInfo(IntPtr m, ref MonInfo i);
+    [System.Runtime.InteropServices.DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr m, int type, out uint x, out uint y);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+
+    void FitToWorkArea()
+    {
+        FitPlan plan;
+        try
+        {
+            var m = GetCursorPos(out var p) ? MonitorFromPoint(p, 2) : IntPtr.Zero;
+            var info = new MonInfo { Size = System.Runtime.InteropServices.Marshal.SizeOf<MonInfo>() };
+            if (m == IntPtr.Zero || !GetMonitorInfo(m, ref info))
+                return;
+            uint dpi = GetDpiForMonitor(m, 0, out var x, out _) == 0 ? x : 96;
+            plan = FitMath.Plan(info.Work.Left, info.Work.Top, info.Work.Right, info.Work.Bottom, dpi);
+        }
+        catch (Exception) { return; }
+        Width = plan.WidthDip; Height = plan.HeightDip;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        SourceInitialized += (s, e) => SetWindowPos(new System.Windows.Interop.WindowInteropHelper(this).Handle, IntPtr.Zero,
+            plan.X, plan.Y, plan.WidthPx, plan.HeightPx, 0x0014);   // SWP_NOZORDER | SWP_NOACTIVATE
     }
 
     // ---- déroulement ------------------------------------------------------------------------------------------------------------

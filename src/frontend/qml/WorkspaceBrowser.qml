@@ -15,7 +15,7 @@ import qs.config
 Item {
     id: browser
     objectName: "workspaceBrowser"
-    implicitHeight: Math.min(760, Bridge.screenHeight - 90)
+    implicitHeight: Math.min(Appearance.px(760), Bridge.screenHeight - Appearance.px(90))
     focus: visible
     property string scope: "apps"
     property string category: "Tout"

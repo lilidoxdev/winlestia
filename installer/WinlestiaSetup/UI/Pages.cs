@@ -365,7 +365,7 @@ static class Pages
             s.Children.Add(Ui.Bullet("", Loc.T("safety.s1"), 13));
             s.Children.Add(Ui.Bullet("", Loc.T("safety.s2"), 13));
             s.Children.Add(Ui.Bullet("", Loc.F("safety.s3",
-                @"%LOCALAPPDATA%\Programs\Winlestia\Glass-v5\Panneaux.Glass.exe --restore-taskbar"), 13));
+                @"%LOCALAPPDATA%\Programs\Winlestia\Glass-v5\Winlestia.exe --restore-taskbar"), 13));
             s.Children.Add(Ui.Bullet("", Loc.T("safety.s4"), 13));
             b.Children.Add(Ui.Card(s, 16, new Thickness(20, 16, 20, 6)));
         }

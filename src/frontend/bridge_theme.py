@@ -87,6 +87,15 @@ class ThemeMixin:
         self.sync_explorer_theme()
 
     def screen_list_changed(self, screen):
+        current = QApplication.screens()
+        self._watched_screens &= set(current)
+        for display in current:
+            self.watch_display(display)
+        if self._screen not in current and current:
+            # L'écran de travail a disparu : repli sur le principal ; le dock renvoie alors sa barre fixe (onGeometryChanged).
+            self._screen = QApplication.primaryScreen() or current[0]
+            self.geometryChanged.emit()
+            self.frameChanged.emit()
         self.screensChanged.emit()
 
     @Slot(str, int, result='QVariantMap')
@@ -121,6 +130,13 @@ class ThemeMixin:
     def updateSurfaces(self):
         if self.surface_scene:
             self.surface_scene.request()
+
+    @Slot(bool)
+    def setSurfaceLive(self, live):
+        # Pendant une animation de largeur du dock : synchro du verre natif à chaque image (sinon limitée à ~33 ms).
+        self.surface_live = bool(live)
+        if not live:
+            self.updateSurfaces()
 
     def frame_screens(self):
         result = []

@@ -32,7 +32,7 @@ internal sealed class CommandPalette : GlassWindow
         owner = coordinator;
         ShowActivated = true;
         Width = 780;
-        maxHeight = Math.Min(620, SystemParameters.WorkArea.Height - 90);
+        maxHeight = Math.Min(620, MonitorWork.For(this).Height - 90);
         Height = Math.Min(520, maxHeight);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Radius = 36;

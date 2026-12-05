@@ -81,7 +81,7 @@ Ctrl+H and Ctrl+1 to 4 work only while the dashboard window is open, and not on 
 
 ## Command line: `winlestia`
 
-Available if you ticked the PATH option at setup (otherwise run `winlestia.exe` from `%LOCALAPPDATA%\Programs\Winlestia\Glass-v5`). It talks to the running shell through a local named pipe reserved to your user account. `help` works even when the shell is not running.
+Available if you ticked the PATH option at setup (otherwise run `winlestia.exe` from `%LOCALAPPDATA%\Programs\Winlestia\Glass-v5\cli`). It talks to the running shell through a local named pipe reserved to your user account. `help` works even when the shell is not running.
 
 | Command | Does |
 |---|---|

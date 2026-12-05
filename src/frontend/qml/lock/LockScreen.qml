@@ -22,7 +22,7 @@ Window {
 
     signal closed
 
-    title: "Panneaux · Verrouillage " + (modelData?.name ?? "")
+    title: "Winlestia · Verrouillage " + (modelData?.name ?? "")
     transientParent: null
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint
     x: modelData?.x ?? 0
@@ -281,6 +281,7 @@ Window {
             width: lockContent.implicitWidth - Appearance.padding.large * 2
             height: lockContent.implicitHeight - Appearance.padding.large * 2
             screenHeight: root.height
+            screenWidth: root.width
             opacity: 0
             scale: 0
         }

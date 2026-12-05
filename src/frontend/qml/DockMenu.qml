@@ -10,13 +10,13 @@ import qs.config
 
 Window {
     id: menu
-    title: "Panneaux · Menu du dock"
+    title: "Winlestia · Menu du dock"
     transientParent: null
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint
     color: "transparent"
     width: kind === "desktop" ? 300 : kind === "running" ? 440 : 390
     height: Math.min(maxWindowHeight, body.implicitHeight + 28)
-    readonly property int maxWindowHeight: Math.min(620, Bridge.screenHeight - 120)
+    readonly property int maxWindowHeight: Math.min(Appearance.px(620), Bridge.screenHeight - Appearance.px(120))
     readonly property color panelColor: Qt.alpha(Colours.surfaceBase, .96)
     property string kind: "app"
     property var entry: ({})
@@ -114,7 +114,11 @@ Window {
     // Applications en cours + icônes de notification sans processus connu (une ligne d'arrière-plan chacune : toute application de la
     // zone de notification apparaît).
     readonly property var liveApps: {
-        const apps = Array.from(Bridge.runningApps ?? []);
+        const stats = Bridge.taskbarStats ?? {};
+        const apps = Array.from(Bridge.runningApps ?? [], a => Object.assign({}, a, {
+            cpu: stats[a.id]?.cpu ?? 0,
+            mem: stats[a.id]?.mem ?? 0
+        }));
         const owned = {};
         for (const app of apps)
             if (app.trayKey)
@@ -551,7 +555,8 @@ Window {
             icon: "stop_circle",
             stop: true
         }
-    ].filter(item => (!item.window || (entry.count ?? 0) > 0) && (!item.stop || entry.canStop))
+    ].filter(item => (!item.window || (entry.count ?? 0) > 0) && (!item.stop || entry.canStop) && (item.id !== "admin"
+        || entry.canElevate !== false))
     Rectangle {
         anchors.fill: parent
         radius: Appearance.rounding.large

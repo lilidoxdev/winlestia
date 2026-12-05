@@ -33,7 +33,7 @@ internal static class TrayProtocol
     internal const uint FlagMessage = 1, FlagIcon = 2, FlagTip = 4, FlagState = 8, FlagGuid = 0x20, FlagShowTip = 0x80;
     internal const uint StateHidden = 1;
     internal const uint WmContextMenu = 0x007B, WmRButtonDown = 0x204, WmRButtonUp = 0x205;
-    internal const uint WmLButtonDown = 0x201, WmLButtonUp = 0x202, WmLButtonDblClk = 0x203, NinSelect = 0x400;
+    internal const uint WmLButtonDown = 0x201, WmLButtonUp = 0x202, WmLButtonDblClk = 0x203, NinSelect = 0x400, NinKeySelect = 0x401;
     internal const int MinimumSize = 32;
     internal static bool TryParse(ReadOnlySpan<byte> data, out int message, out TrayIcon icon, out uint flags)
     {
@@ -61,9 +61,45 @@ internal static class TrayProtocol
             icon.Guid = new Guid(data.Slice(944, 16));
         return icon.Window != IntPtr.Zero;
     }
+    // Clé de la même icône déjà connue : GUID (NIF_GUID) s'il est posé, sinon (hWnd, uID). Une application qui recrée sa fenêtre après
+    // TaskbarCreated garde son GUID ; sans GUID, l'ancienne entrée est repérée par PID + exécutable et soit même uID et rappel, soit
+    // ancienne fenêtre morte (alive la teste) et même info-bulle : deux icônes vivantes d'une même application restent distinctes.
+    internal static bool Find(Dictionary<(long, uint), TrayIcon> icons, TrayIcon parsed, uint flags, bool collapse, out (long, uint) found,
+        Func<IntPtr, bool>? alive = null)
+    {
+        var key = (parsed.Window.ToInt64(), parsed.Id);
+        if ((flags & FlagGuid) != 0 && parsed.Guid != Guid.Empty)
+        {
+            foreach (var pair in icons)
+                if (pair.Value.Guid == parsed.Guid)
+                {
+                    found = pair.Key;
+                    return true;
+                }
+        }
+        if (icons.ContainsKey(key))
+        {
+            found = key;
+            return true;
+        }
+        if (collapse && parsed.Pid != 0 && parsed.Exe.Length > 0)
+            foreach (var pair in icons)
+            {
+                var other = pair.Value;
+                if (other.Pid == parsed.Pid && other.Guid == Guid.Empty && string.Equals(other.Exe, parsed.Exe, StringComparison.OrdinalIgnoreCase)
+                    && ((other.Id == parsed.Id && other.Callback == parsed.Callback)
+                        || (alive != null && !alive(other.Window) && parsed.Tip.Length > 0 && other.Tip == parsed.Tip)))
+                {
+                    found = pair.Key;
+                    return true;
+                }
+            }
+        found = default;
+        return false;
+    }
     // release reçoit chaque HICON copié qui n'est plus référencé (remplacé ou supprimé).
     internal static bool Apply(Dictionary<(long, uint), TrayIcon> icons, int message, TrayIcon parsed, uint flags,
-        Action<IntPtr>? release = null)
+        Action<IntPtr>? release = null, Func<IntPtr, bool>? alive = null)
     {
         var key = (parsed.Window.ToInt64(), parsed.Id);
         switch (message)
@@ -77,15 +113,37 @@ internal static class TrayProtocol
                     parsed.Icon = IntPtr.Zero;
                 parsed.State = (flags & FlagState) != 0 ? parsed.State & parsed.StateMask : 0;
                 parsed.ShowTip = (flags & FlagShowTip) != 0;
-                parsed.Version = 0;
                 parsed.IconRev = 1;
-                if (icons.TryGetValue(key, out var old) && old.Icon != IntPtr.Zero && old.Icon != parsed.Icon)
-                    release?.Invoke(old.Icon);
+                if ((flags & FlagGuid) == 0)
+                    parsed.Guid = Guid.Empty;
+                if (Find(icons, parsed, flags, true, out var oldKey, alive))
+                {
+                    var old = icons[oldKey];
+                    // Réenregistrement : la version négociée est conservée (NIM_SETVERSION n'est pas renvoyé).
+                    if (parsed.Version == 0)
+                        parsed.Version = old.Version;
+                    if (old.Icon != IntPtr.Zero && old.Icon != parsed.Icon)
+                        release?.Invoke(old.Icon);
+                    icons.Remove(oldKey);
+                }
+                if (icons.TryGetValue(key, out var clash) && clash.Icon != IntPtr.Zero && clash.Icon != parsed.Icon)
+                    release?.Invoke(clash.Icon);
                 icons[key] = parsed;
                 return true;
             case Modify:
-                if (!icons.TryGetValue(key, out var known))
+                if (!Find(icons, parsed, flags, false, out var knownKey))
                     return false;
+                var known = icons[knownKey];
+                // Même GUID, autre fenêtre ou uID (application recréée) : l'entrée suit la nouvelle fenêtre, sinon les clics visent un hWnd mort.
+                if (knownKey != key && (flags & FlagGuid) != 0 && known.Guid == parsed.Guid)
+                {
+                    icons.Remove(knownKey);
+                    known.Window = parsed.Window;
+                    known.Id = parsed.Id;
+                    if (parsed.Pid != 0)
+                        known.Pid = parsed.Pid;
+                    icons[key] = known;
+                }
                 if ((flags & FlagMessage) != 0)
                     known.Callback = parsed.Callback;
                 if ((flags & FlagIcon) != 0)
@@ -105,19 +163,23 @@ internal static class TrayProtocol
                     known.Guid = parsed.Guid;
                 return true;
             case Delete:
-                if (!icons.Remove(key, out var gone))
+                if (!Find(icons, parsed, flags, false, out var goneKey))
                     return false;
+                var gone = icons[goneKey];
+                icons.Remove(goneKey);
                 if (gone.Icon != IntPtr.Zero)
                     release?.Invoke(gone.Icon);
                 return true;
             case SetVersion:
-                if (!icons.TryGetValue(key, out var versioned))
+                if (!Find(icons, parsed, flags, false, out var versionKey))
                     return false;
-                versioned.Version = parsed.Version;
+                icons[versionKey].Version = parsed.Version;
                 return true;
         }
         return false;
     }
+    // Pose les 16 bits de poids faible de chaque coordonnée (short : un moniteur à gauche ou au-dessus donne des valeurs négatives).
+    internal static IntPtr PackPoint(int x, int y) => (IntPtr)(nint)(((uint)(ushort)(short)x) | ((uint)(ushort)(short)y << 16));
     // Le programme de l'icône est celui du dock : même PID, même exécutable, ancêtre non auxiliaire identique, ou — pour un
     // processus auxiliaire (steamwebhelper…) — même dossier d'installation.
     internal static bool Owns(TrayIcon icon, string path, uint pid = 0)
@@ -140,9 +202,10 @@ internal static class TrayProtocol
             "left" => icon.Version >= 4 ? new[] { WmLButtonDown, WmLButtonUp, NinSelect } : new[] { WmLButtonDown, WmLButtonUp },
             "double" => new[] { WmLButtonDblClk, WmLButtonUp },
             "right" => icon.Version >= 4 ? new[] { WmRButtonDown, WmRButtonUp, WmContextMenu } : new[] { WmRButtonDown, WmRButtonUp },
+            "key" => icon.Version >= 4 ? new[] { NinKeySelect } : new[] { WmLButtonDown, WmLButtonUp },
             _ => Array.Empty<uint>()
         };
-        IntPtr point = (IntPtr)(nint)(((uint)(ushort)x) | ((uint)(ushort)y << 16));
+        IntPtr point = PackPoint(x, y);
         return events.Select(e => icon.Version >= 4
             ? (icon.Callback, point, (IntPtr)(nint)((icon.Id << 16) | e))
             : (icon.Callback, (IntPtr)(nint)icon.Id, (IntPtr)(nint)e)).ToArray();
@@ -254,6 +317,7 @@ internal sealed class TrayHost : IDisposable
         try { Changed?.Invoke(); }
         catch (Exception ex) { Store.Log("Icônes de notification : " + ex.Message); }
     }
+    // Une diffusion au démarrage de l'hôte (Run) et un rejeu à +3 s ; jamais lors d'un rafraîchissement de la liste.
     static void Rebroadcast()
     {
         if (TaskbarCreated != 0)
@@ -261,7 +325,7 @@ internal sealed class TrayHost : IDisposable
     }
     void Replay()
     {
-        if (!disposed && Store.State.StandardTray)
+        if (!disposed)
             Rebroadcast();
     }
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern ushort RegisterClassEx(ref WndClass data);
@@ -275,7 +339,7 @@ internal sealed class TrayHost : IDisposable
     [DllImport("user32.dll")] static extern bool TranslateMessage(ref Msg message);
     [DllImport("user32.dll")] static extern IntPtr DispatchMessage(ref Msg message);
     [DllImport("user32.dll")] static extern void PostQuitMessage(int code);
-    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll", SetLastError = true)] static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string? name, string? title);
     [DllImport("user32.dll")] static extern bool IsWindow(IntPtr window);
     [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(uint pid);
@@ -307,7 +371,7 @@ internal sealed class TrayHost : IDisposable
         users = host != null ? 1 : 0;
         return host;
     }
-    // Compté (thread UI) : l'hôte s'arrête quand le dernier utilisateur (barre remplacée, réglage standardTray) le relâche.
+    // Compté (thread UI) : l'hôte s'arrête quand le dernier utilisateur (barre remplacée, Coordinator) le relâche.
     internal static void Release(TrayHost? host)
     {
         if (host == null || --users > 0)
@@ -392,11 +456,10 @@ internal sealed class TrayHost : IDisposable
             return;
         }
         // Les applications déjà lancées réenregistrent leurs icônes ; elles passent par notre fenêtre puis par l'explorateur.
-        // Avec standardTray, un second envoi 3 s plus tard rattrape celles qui n'étaient pas encore prêtes. Les applications élevées ne réenregistrent
+        // Un second envoi 3 s plus tard rattrape celles qui n'étaient pas encore prêtes. Les applications élevées ne réenregistrent
         // pas (UIPI) sauf si elles autorisent la diffusion ; le filtre ci-dessus ne couvre que WM_COPYDATA vers notre fenêtre.
         Rebroadcast();
-        if (Store.State.StandardTray)
-            replayTimer.Change(3000, Timeout.Infinite);
+        replayTimer.Change(3000, Timeout.Infinite);
         while (GetMessage(out var message, IntPtr.Zero, 0, 0) > 0)
         {
             TranslateMessage(ref message);
@@ -542,7 +605,7 @@ internal sealed class TrayHost : IDisposable
             lock (gate)
             {
                 changed = Prune();
-                bool applied = TrayProtocol.Apply(icons, nim, icon, flags, Free);
+                bool applied = TrayProtocol.Apply(icons, nim, icon, flags, Free, IsWindow);
                 changed |= applied;
                 if (!applied && icon.Icon != IntPtr.Zero)
                     Free(icon.Icon);
@@ -621,6 +684,18 @@ internal sealed class TrayHost : IDisposable
             return icons.Values.Where(i => IsWindow(i.Window))
                 .Select(i => new TrayInfo(i.Key, i.Tip, i.Exe, i.Pid, i.Hidden, i.IconRev, i.Icon != IntPtr.Zero)).ToArray();
     }
+    // Fenêtre propriétaire d'une icône (zéro si inconnue) ; purge immédiate des icônes mortes puis notification, après un arrêt.
+    internal IntPtr WindowOf(string key)
+    {
+        lock (gate)
+            return icons.Values.FirstOrDefault(i => i.Key == key)?.Window ?? IntPtr.Zero;
+    }
+    internal void Refresh()
+    {
+        lock (gate)
+            Prune();
+        RaiseChanged();
+    }
     // Clé de la première icône vivante du programme (vide si aucune).
     internal string KeyFor(string path, uint pid = 0)
     {
@@ -646,12 +721,23 @@ internal sealed class TrayHost : IDisposable
         bitmap.CopyPixels(pixels, stride, 0);
         string hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(pixels))[..16];
         string file = System.IO.Path.Combine(directory, "tray-" + bitmap.PixelWidth + "x" + bitmap.PixelHeight + "-" + hash + ".png");
-        if (System.IO.File.Exists(file))
+        if (new System.IO.FileInfo(file) is { Exists: true, Length: > 0 })
             return file;
         var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
         encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
-        using var stream = System.IO.File.Create(file);
-        encoder.Save(stream);
+        // Écriture dans un fichier temporaire puis renommage atomique : le nom définitif n'existe jamais à moitié écrit
+        // (une deuxième clé de même contenu ou QML ne peut pas lire un PNG tronqué).
+        string temp = file + "." + Environment.CurrentManagedThreadId + ".tmp";
+        try
+        {
+            using (var stream = System.IO.File.Create(temp))
+                encoder.Save(stream);
+            System.IO.File.Move(temp, file, true);
+        }
+        finally
+        {
+            Safe.Try(() => System.IO.File.Delete(temp));
+        }
         return file;
     }
     // Clic gauche, droit ou double : mêmes messages que l'explorateur. x, y : ancre en pixels écran.
@@ -672,12 +758,20 @@ internal sealed class TrayHost : IDisposable
         // Comme l'explorateur : l'application doit pouvoir prendre le premier plan pour que son menu reste ouvert.
         if (kind != "double")
         {
-            AllowSetForegroundWindow(icon.Pid);
+            GetWindowThreadProcessId(icon.Window, out uint targetPid);
+            AllowSetForegroundWindow(targetPid != 0 ? targetPid : icon.Pid);
             TaskbarNative.SetForegroundWindow(icon.Window);
         }
+        bool posted = true;
         foreach (var m in messages)
-            PostMessage(icon.Window, m.Message, m.WParam, m.LParam);
-        return true;
+            if (!PostMessage(icon.Window, m.Message, m.WParam, m.LParam))
+            {
+                posted = false;
+                Store.Log("Icônes de notification : PostMessage 0x" + m.Message.ToString("X") + " échoué (erreur "
+                    + Marshal.GetLastWin32Error() + ", PID " + icon.Pid + ").");
+                break;
+            }
+        return posted;
     }
     // Menu contextuel de la première icône vivante d'un programme (Ctrl+F2) ; faux si aucune icône n'est connue.
     internal bool ShowMenu(string path, int x, int y, uint pid = 0)

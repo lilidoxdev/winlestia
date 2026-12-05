@@ -47,15 +47,15 @@ JsonObject {
     }
 
     component FontSize: JsonObject {
-        // Proportionnel à l'écran (Bridge.uiScale, 1.0 sur l'écran de référence).
+        // Proportionnel à l'écran (Bridge.uiScale, 1.0 sur l'écran de référence) ; plancher propre à chaque taille pour garder la hiérarchie.
         property real scale: Bridge.uiScale ?? 1
-        property int small: Math.max(7, Math.round(11 * scale))
-        property int smaller: Math.max(7, Math.round(12 * scale))
-        property int normal: Math.max(7, Math.round(13 * scale))
-        property int larger: Math.max(7, Math.round(15 * scale))
-        property int large: Math.max(7, Math.round(18 * scale))
-        property int title: Math.max(7, Math.round(22 * scale))
-        property int extraLarge: Math.max(7, Math.round(28 * scale))
+        property int small: Math.max(9, Math.round(11 * scale))
+        property int smaller: Math.max(10, Math.round(12 * scale))
+        property int normal: Math.max(11, Math.round(13 * scale))
+        property int larger: Math.max(13, Math.round(15 * scale))
+        property int large: Math.max(15, Math.round(18 * scale))
+        property int title: Math.max(18, Math.round(22 * scale))
+        property int extraLarge: Math.max(22, Math.round(28 * scale))
     }
 
     component FontStuff: JsonObject {

@@ -175,11 +175,12 @@ class StateMixin:
             media_changed = self._state.get('media') != message['state'].get('media')
             # Les compteurs de performance changent presque à chaque sondage ; ils ont leur propre signal pour que la
             # rafale de Bridge.changed (toutes les liaisons réévaluées) ne parte que pour de vrais changements.
-            quiet = ('diagnostics', 'performance', 'sysInfo')
+            quiet = ('diagnostics', 'performance', 'sysInfo', 'taskbarStats')
             core_changed = any(
                 value != self._state.get(key) for key, value in message['state'].items() if key not in quiet
             )
             perf_changed = any(self._state.get(key) != message['state'].get(key) for key in ('performance', 'sysInfo'))
+            stats_changed = self._state.get('taskbarStats') != message['state'].get('taskbarStats')
             was_locked = bool((self._state.get('lock') or {}).get('locked'))
             now_locked = bool((message['state'].get('lock') or {}).get('locked'))
             if now_locked and not was_locked:
@@ -199,6 +200,12 @@ class StateMixin:
                 self.catalogChanged.emit()
             if dock_changed:
                 self.dockChanged.emit()
+            if stats_changed:
+                self.statsChanged.emit()
+            # Prêt seulement quand la liste des apps est arrivée : un premier état vide ferait encore grandir le dock ensuite.
+            if not self._dock_ready and message['state'].get('taskbarApps'):
+                self._dock_ready = True
+                self.dockReadyChanged.emit()
             if clipboard_changed:
                 self.clipboardChanged.emit()
             if catalog_changed and self.mode == 'palette':

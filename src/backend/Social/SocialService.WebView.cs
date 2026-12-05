@@ -218,7 +218,7 @@ internal sealed partial class SocialService
     void ReleaseEnvironmentIfIdle()
     {
         if (disposed || Store.State.SocialBackground || environment == null || nets.Any(x => x.Ctl != null || x.Creating
-            || x.CreateTask != null))
+            || x.CreateTask != null || x.Extras.Count > 0))
             return;
         environment = null;
         GC.Collect();
@@ -230,6 +230,7 @@ internal sealed partial class SocialService
     // Ferme la vue et sa fenêtre (désabonne tout, libère le contrôleur). Le profil sur disque reste sauf déconnexion.
     void CloseView(Net n)
     {
+        CloseExtras(n);
         var wv = n.Wv;
         var ctl = n.Ctl;
         var win = n.Win;

@@ -200,7 +200,7 @@ internal sealed class PinWindow : Window
         if (image != null)
         {
             ratio = image.PixelWidth / (double)Math.Max(1, image.PixelHeight);
-            double maxWidth = SystemParameters.WorkArea.Width * .46, maxHeight = SystemParameters.WorkArea.Height * .62,
+            double maxWidth = MonitorWork.For(this).Width * .46, maxHeight = MonitorWork.For(this).Height * .62,
                 height = width / ratio;
             if (height > maxHeight)
             {
@@ -361,7 +361,7 @@ internal sealed class PinWindow : Window
     }
     void Place()
     {
-        var area = SystemParameters.WorkArea;
+        var area = MonitorWork.For(this);
         double width = Width, height = Height;
         double left = note.Left is double savedLeft && double.IsFinite(savedLeft) ? savedLeft : area.Left + area.Width * .5 - width * .5;
         double top = note.Top is double savedTop && double.IsFinite(savedTop) ? savedTop : area.Top + area.Height * .28;

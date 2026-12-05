@@ -70,6 +70,8 @@ internal sealed partial class SocialService : IDisposable
         public DateTime HiddenSince = DateTime.MinValue;
         public DateTime LastNative = DateTime.MinValue, TitleChangedAt = DateTime.MinValue, NextCheck = DateTime.MinValue;
         public System.Windows.Window? Win; public CoreWebView2Controller? Ctl; public CoreWebView2? Wv;
+        // Fenêtres supplémentaires (même profil) : jamais lues par le compteur, libérées à la fermeture de la vue principale.
+        public readonly List<Extra> Extras = new();
     }
 
     readonly Net[] nets ={
@@ -108,6 +110,7 @@ internal sealed partial class SocialService : IDisposable
         s.SocialEnabled ??= new();
         s.SocialNetMuted ??= new();
         s.SocialConnected ??= new();
+        s.SocialOrder ??= new();
         s.SocialVolume = Math.Clamp(s.SocialVolume, 0, 100);
         bootUtc = DateTime.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64);
         foreach (var n in nets)
@@ -121,6 +124,7 @@ internal sealed partial class SocialService : IDisposable
 
     bool Enabled(Net n) => Store.State.SocialEnabled.TryGetValue(n.Id, out bool chosen) ? chosen : true;
     Net? Find(string id) => nets.FirstOrDefault(n => n.Id == id);
+    IEnumerable<Net> OrderedNets() => SocialRules.SortByOrder(nets.Select(n => n.Id), Store.State.SocialOrder).Select(id => Find(id)!);
 
     // ---- État pour le front ----------------------------------------------------------------------------------
     internal object Snapshot() => new
@@ -130,7 +134,7 @@ internal sealed partial class SocialService : IDisposable
         volume = Store.State.SocialVolume,
         history = history.Select(h => new { seq = h.Seq, net = h.Net, title = h.Title, body = h.Body, kind = h.Kind, at = h.At })
             .ToArray(),
-        networks = nets.Select(n => new
+        networks = OrderedNets().Select(n => new
         {
             id = n.Id,
             name = n.Name,
@@ -289,6 +293,18 @@ internal sealed partial class SocialService : IDisposable
     }
 
     static Task ClearAsync(CoreWebView2Profile profile) => profile.ClearBrowsingDataAsync();
+
+    // Ordre des logos du rail : `ids` = réseaux affichés dans leur nouvel ordre ; les réseaux masqués gardent leur place.
+    internal void Reorder(IEnumerable<string> ids)
+    {
+        var current = SocialRules.SortByOrder(nets.Select(n => n.Id), Store.State.SocialOrder);
+        var next = SocialRules.ApplyOrder(current, ids);
+        if (next.SequenceEqual(Store.State.SocialOrder))
+            return;
+        Store.State.SocialOrder = next;
+        Store.Save();
+        Changed();
+    }
 
     internal void MuteNet(string id, bool muted)
     {

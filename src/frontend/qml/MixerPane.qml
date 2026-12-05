@@ -12,7 +12,7 @@ Item {
     id: root
     property bool standalone: false
     signal dismiss
-    implicitHeight: Math.min(610, Bridge.screenHeight - 100)
+    implicitHeight: Math.min(Appearance.px(610), Bridge.screenHeight - Appearance.px(100))
     ColumnLayout {
         anchors.fill: parent
         spacing: Appearance.spacing.large

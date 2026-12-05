@@ -8,11 +8,11 @@
 
 <a href="https://discord.gg/5jXv7NRj3Q"><img src="https://img.shields.io/badge/Join%20our%20Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join the Winlestia Discord server" height="40"></a>
 
-[![Release](https://img.shields.io/github/v/release/lilidoxdev/winlestia?style=flat-square)](https://github.com/lilidoxdev/winlestia/releases/tag/v1.0.3)
+[![Release](https://img.shields.io/github/v/release/lilidoxdev/winlestia?style=flat-square)](https://github.com/lilidoxdev/winlestia/releases/tag/v1.0.4)
 [![License](https://img.shields.io/github/license/lilidoxdev/winlestia?style=flat-square)](LICENSE)
 [![Windows 11](https://img.shields.io/badge/Windows-11-0078D4?style=flat-square)](docs/INSTALL.md)
 
-[Download WinlestiaSetup.exe](https://github.com/lilidoxdev/winlestia/releases/latest) · [Release 1.0.3](https://github.com/lilidoxdev/winlestia/releases/tag/v1.0.3) · [Install guide](docs/INSTALL.md) · [Shortcuts](docs/SHORTCUTS.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Discord](https://discord.gg/5jXv7NRj3Q)
+[Download WinlestiaSetup.exe](https://github.com/lilidoxdev/winlestia/releases/latest) · [Release 1.0.4](https://github.com/lilidoxdev/winlestia/releases/tag/v1.0.4) · [Install guide](docs/INSTALL.md) · [Shortcuts](docs/SHORTCUTS.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Discord](https://discord.gg/5jXv7NRj3Q)
 
 </div>
 
@@ -43,6 +43,16 @@ The optional terminal integration applies the same palette to Command Prompt (se
 
 The images and videos in this page are motion-design illustrations made in HTML/CSS. They are not screen captures
 (see [docs/illustrations](docs/illustrations/README.md)).
+
+## What is new in 1.0.4
+
+- **Dock**: left click brings an app to the front, minimises it or launches it; middle click opens a new instance; Shift + right click opens the window's system menu. A "background apps" pill opens a horizontal tray panel above the bar. The bar icons and the pill can be reordered by drag and drop. The notification area is always on.
+- **Notifications rail (right edge)**: Discord, Instagram, Snapchat, WhatsApp, Telegram and Gmail with unread counters, a history drawer, drag to reorder and a right-click menu for extra windows.
+- **Bookmarks rail (left edge)**: open, hide or delete browser bookmarks, and choose the browser.
+- **Screen capture (Ctrl+F3)**: rebuilt editor with twelve tools (shapes, arrows, pen, highlighter, text, numbered steps, pixelate, spotlight, crop), undo history, copy, PNG, pin and OCR. Capture no longer stays modal after its window vanishes.
+- **Rename**: the executable is `Winlestia.exe`; restore the taskbar with `Winlestia.exe --restore-taskbar`. The CLI moved to `Glass-v5\cli`. The installer offers a desktop shortcut.
+
+Full list and fixes: [CHANGELOG.md](CHANGELOG.md) and [release notes](docs/RELEASE-NOTES-1.0.4.md).
 
 ## What is new in 1.0.3
 
@@ -265,7 +275,7 @@ Run `WinlestiaSetup.exe` again and choose uninstall, or use Settings > Apps > In
 
 ### Restore the Windows taskbar
 
-If the taskbar is missing: press **Ctrl+Alt+Backspace**, or run `Panneaux.Glass.exe --restore-taskbar` from the `Glass-v5` folder of the install. More options: [docs/RESTORE.md](docs/RESTORE.md).
+If the taskbar is missing: press **Ctrl+Alt+Backspace**, or run `Winlestia.exe --restore-taskbar` from the `Glass-v5` folder of the install. More options: [docs/RESTORE.md](docs/RESTORE.md).
 
 ## Usage
 
@@ -283,7 +293,7 @@ All shortcuts (reassignable in Settings), palette prefixes and the `winlestia` c
 
 ## FAQ
 
-**The Windows taskbar is missing.** Wait a few seconds (a watchdog restores it), press Ctrl+Alt+Backspace, use the Start menu shortcut "Restaurer la barre des tâches Windows", or run `Panneaux.Glass.exe --restore-taskbar` or `RETABLIR_BARRE_WINDOWS.exe` in the `Glass-v5` folder of the install. See [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+**The Windows taskbar is missing.** Wait a few seconds (a watchdog restores it), press Ctrl+Alt+Backspace, use the Start menu shortcut "Restaurer la barre des tâches Windows", or run `Winlestia.exe --restore-taskbar` or `RETABLIR_BARRE_WINDOWS.exe` in the `Glass-v5` folder of the install. See [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
 **Why does Windows warn me about the installer?** The installer and the programs it installs are not code-signed, so SmartScreen cannot show a publisher. Verify the SHA-256, then use "More info", "Run anyway". A matching checksum shows the file is the published one; it does not replace a signature.
 

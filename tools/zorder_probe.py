@@ -18,7 +18,7 @@ import sys
 import time
 from ctypes import wintypes
 
-WINLESTIA_EXES = ('panneaux.glass.exe',)
+WINLESTIA_EXES = ('winlestia.exe', 'panneaux.glass.exe')
 FRONTEND_EXES = ('pythonw.exe', 'python.exe')
 NAME_HINTS = ('panneaux', 'winlestia', 'cadre')
 HOST_CLASS = 'continuousglass'  # classe des hôtes de fond natifs (WinLestiaContinuousGlass91)

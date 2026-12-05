@@ -49,7 +49,7 @@ internal sealed class LaunchService : ILaunchService
             else
             {
                 string? directory = File.Exists(entry.Target) ? Path.GetDirectoryName(entry.Target) : null;
-                UserAppLauncher.Start(entry.Target, null, directory != null && Directory.Exists(directory) ? directory : null);
+                UserAppLauncher.Start(entry.Target, entry.Arguments.Length > 0 ? entry.Arguments : null, directory != null && Directory.Exists(directory) ? directory : null);
             }
             Done(entry);
         }

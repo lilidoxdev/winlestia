@@ -8,7 +8,7 @@ import qs.services
 import qs.config
 
 Item {
-    implicitHeight: Math.min(640, Bridge.screenHeight - 90)
+    implicitHeight: Math.min(Appearance.px(640), Bridge.screenHeight - Appearance.px(90))
     ColumnLayout {
         id: root
         spacing: Appearance.spacing.large

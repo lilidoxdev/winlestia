@@ -11,14 +11,83 @@ EdgeRail {
     id: rail
     side: "right"
     allowed: Bridge.settings.socialRailVisible ?? true
-    title: "Panneaux · " + qsTr("Réseaux sociaux")
+    title: "Winlestia · " + qsTr("Réseaux sociaux")
     objectName: "socialRail"
     contentW: 54
     chevronW: 28
     panelW: 340
     contentHeight: column.implicitHeight
-    readonly property var networks: (Bridge.social.networks ?? []).filter(n => n.enabled)
+    readonly property var serverNets: (Bridge.social.networks ?? []).filter(n => n.enabled)
+    // Ordre posé au lâcher, en attendant l'écho du backend (évite un retour en arrière visuel) ; vidé dès que le backend le confirme.
+    property var pendingOrder: []
+    readonly property var networks: pendingOrder.length === 0 ? serverNets : serverNets.slice().sort((a, b) => {
+        const ia = pendingOrder.indexOf(a.id), ib = pendingOrder.indexOf(b.id);
+        return (ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib);
+    })
+    onServerNetsChanged: {
+        if (pendingOrder.length > 0 && serverNets.map(n => n.id).join() === pendingOrder.join())
+            pendingOrder = [];
+    }
     readonly property bool globalMuted: Bridge.social.muted ?? false
+    // Réorganisation par appui long (comme les applications épinglées du dock) : index dans `networks`, décalage visuel animé.
+    property string dragId: ""
+    property int dragIndex: -1
+    property int dropIndex: -1
+    property real dragDelta: 0
+    readonly property real dragStep: Appearance.px(54) + Appearance.spacing.normal
+    // Le pointeur (bridge_pointer) ne masque pas le rail pendant un glissement ni tant que le menu contextuel est ouvert.
+    readonly property bool holdOpen: dragId !== "" || menu.visible
+    function shift(i) {
+        if (dragIndex < 0)
+            return 0;
+        if (i === dragIndex)
+            return dragDelta;
+        if (dragIndex < dropIndex && i > dragIndex && i <= dropIndex)
+            return -dragStep;
+        if (dragIndex > dropIndex && i >= dropIndex && i < dragIndex)
+            return dragStep;
+        return 0;
+    }
+    // Modèle figé pendant un glissement : un état poussé par le backend (compteurs) recréerait les délégués et
+    // détruirait la zone de pointeur qui tient le glissement (logo bloqué, décalé de la souris).
+    property var shownNets: []
+    function syncNets() {
+        if (dragId === "")
+            shownNets = networks;
+    }
+    onNetworksChanged: syncNets()
+    Component.onCompleted: syncNets()
+    function clearDrag() {
+        dragId = "";
+        dragIndex = -1;
+        dropIndex = -1;
+        dragDelta = 0;
+    }
+    function endDrag() {
+        clearDrag();
+        syncNets();
+    }
+    function commitMove() {
+        const id = dragId, from = dragIndex, to = dropIndex;
+        const ids = shownNets.map(n => n.id);
+        clearDrag();
+        if (to !== from && from >= 0 && to >= 0) {
+            ids.splice(from, 1);
+            ids.splice(to, 0, id);
+            pendingOrder = ids;
+            Bridge.action("socialReorder", {
+                ids: ids
+            });
+        }
+        syncNets();
+    }
+    Connections {
+        target: rail
+        function onShownChanged() {
+            if (!rail.shown)
+                rail.pendingOrder = [];
+        }
+    }
     // De gauche à droite : logos | tiroir d'historique | chevron | bande du cadre.
     Item {
         anchors.fill: parent
@@ -31,11 +100,42 @@ EdgeRail {
             y: (parent.height - height) / 2
             spacing: Appearance.spacing.normal
             Repeater {
-                model: rail.networks
+                model: rail.shownNets
                 Item {
                     id: logo
                     required property var modelData
+                    required property int index
                     objectName: "social-" + modelData.id
+                    z: rail.dragId === modelData.id ? 10 : 0
+                    transform: Translate {
+                        y: rail.shift(logo.index)
+                        Behavior on y {
+                            enabled: !Appearance.reducedEffects && rail.dragId !== logo.modelData.id
+                            Anim {
+                                duration: Appearance.anim.durations.expressiveFastSpatial
+                                easing.bezierCurve: Appearance.anim.curves.emphasizedDecel
+                            }
+                        }
+                    }
+                    // Tremblement du logo saisi, seulement pendant le glissement et jamais en effets réduits.
+                    SequentialAnimation on rotation {
+                        running: rail.dragId === logo.modelData.id && !Appearance.reducedEffects
+                        loops: Animation.Infinite
+                        onRunningChanged: if (!running)
+                            logo.rotation = 0
+                        NumberAnimation {
+                            to: -3
+                            duration: Appearance.anim.durations.expressiveFastEffects / 2
+                        }
+                        NumberAnimation {
+                            to: 3
+                            duration: Appearance.anim.durations.expressiveFastEffects
+                        }
+                        NumberAnimation {
+                            to: 0
+                            duration: Appearance.anim.durations.expressiveFastEffects / 2
+                        }
+                    }
                     readonly property bool muted: rail.globalMuted || (modelData.muted ?? false)
                     readonly property int count: modelData.count ?? 0
                     readonly property bool connected: modelData.connected ?? false
@@ -52,9 +152,58 @@ EdgeRail {
                         opacity: logo.connected && !logo.muted ? 1 : .55
                         source: Bridge.localUrl(Bridge.assetRoot + "/social/" + logo.modelData.id + ".svg")
                     }
+                    // Clic droit : menu rapide du logo (MouseArea séparée, la couche d'état n'accepte que le clic gauche).
+                    MouseArea {
+                        objectName: "socialMenuArea-" + logo.modelData.id
+                        anchors.fill: parent
+                        acceptedButtons: Qt.RightButton
+                        onClicked: {
+                            const p = logo.mapToGlobal(0, logo.height / 2);
+                            menu.openFor(logo.modelData.id, logo.modelData.name, p.x, p.y);
+                        }
+                    }
                     StateLayer {
+                        id: press
                         radius: width / 2
+                        preventStealing: true
+                        property real startY
+                        property bool held: false
+                        property real pressY
+                        onPressedChanged: if (pressed) {
+                            held = false;
+                            pressY = mapToGlobal(mouseX, mouseY).y;
+                        }
+                        function grab(fromY) {
+                            held = true;
+                            startY = fromY;
+                            rail.dragId = logo.modelData.id;
+                            rail.dragIndex = logo.index;
+                            rail.dropIndex = logo.index;
+                            rail.dragDelta = 0;
+                        }
+                        // Appui long (délai MouseArea par défaut, comme le dock) ou glisser vertical : saisit le logo ; un clic court garde son action.
+                        // Qt annule pressAndHold dès que le pointeur bouge pendant l'attente : le glisser démarre donc aussi au-delà du seuil.
+                        // Le logo suit le pointeur, donc Qt ne voit aucun déplacement local et l'appui long tombe quand même
+                        // en plein glisser : ne pas ressaisir (sinon le logo revient à sa place, décalé du pointeur).
+                        onPressAndHold: if (rail.dragId === "")
+                            grab(mapToGlobal(mouseX, mouseY).y)
+                        onPositionChanged: mouse => {
+                            if (!pressed)
+                                return;
+                            if (rail.dragId === "" && Math.abs(mapToGlobal(mouse.x, mouse.y).y - pressY) > Appearance.px(8))
+                                grab(pressY);
+                            if (rail.dragId !== logo.modelData.id)
+                                return;
+                            const delta = mapToGlobal(mouse.x, mouse.y).y - startY;
+                            rail.dragDelta = delta;
+                            rail.dropIndex = Math.max(0, Math.min(rail.shownNets.length - 1, rail.dragIndex + Math.round(delta / rail.dragStep)));
+                        }
+                        onReleased: if (rail.dragId === logo.modelData.id)
+                            rail.commitMove()
+                        onCanceled: rail.endDrag()
                         function onClicked() {
+                            if (held)
+                                return;
                             Bridge.action(logo.connected ? "socialOpen" : "socialLogin", {
                                 id: logo.modelData.id
                             });
@@ -65,7 +214,7 @@ EdgeRail {
                         id: hover
                     }
                     ShellToolTip {
-                        visible: hover.hovered
+                        visible: hover.hovered && rail.dragId === "" && !menu.visible
                         text: logo.modelData.name
                         delay: 500
                     }
@@ -439,12 +588,156 @@ EdgeRail {
             }
         }
     }
+    // Menu rapide d'un logo (clic droit) : même fenêtre et mêmes lignes que le menu des favoris.
+    Window {
+        id: menu
+        objectName: "socialMenu"
+        title: "Winlestia · Menu des réseaux"
+        transientParent: null
+        flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint
+        color: "transparent"
+        width: Appearance.px(310)
+        height: body.implicitHeight + 28
+        property string entryId: ""
+        property string entryTitle: ""
+        property real anchorX: 0
+        property real anchorY: 0
+        readonly property var entries: [
+            {
+                key: "new",
+                icon: "open_in_new",
+                label: qsTr("Nouvelle fenêtre")
+            },
+            {
+                key: "closeAll",
+                icon: "close",
+                label: qsTr("Fermer toutes les fenêtres")
+            },
+            {
+                key: "hide",
+                icon: "visibility_off",
+                label: qsTr("Masquer l’icône")
+            }
+        ]
+        function openFor(id, title, px, py) {
+            entryId = id;
+            entryTitle = title;
+            anchorX = px;
+            anchorY = py;
+            place();
+            visible = true;
+            Qt.callLater(menu.requestActivate);
+        }
+        // À gauche du logo (le rail est au bord droit), gardé dans l'écran.
+        function place() {
+            x = Math.max(Bridge.screenX + 8, Math.min(anchorX - width - 8, Bridge.screenX + Bridge.screenWidth - width - 8));
+            y = Math.max(Bridge.screenY + 8, Math.min(anchorY - height / 2, Bridge.screenY + Bridge.screenHeight - height - 8));
+        }
+        function run(key) {
+            if (key === "new")
+                Bridge.action("socialNewWindow", {
+                    id: entryId
+                });
+            else if (key === "closeAll")
+                Bridge.action("socialCloseWindows", {
+                    id: entryId
+                });
+            else if (key === "hide")
+                Bridge.action("socialEnable", {
+                    id: entryId,
+                    enabled: false
+                });
+            visible = false;
+        }
+        onHeightChanged: if (visible)
+            place()
+        property bool wasActive: false
+        onActiveChanged: {
+            if (active)
+                wasActive = true;
+            else if (visible) {
+                // Perte de focus (clic ailleurs, Alt-Tab) : le menu se ferme, donc holdOpen retombe.
+                wasActive = false;
+                visible = false;
+            }
+        }
+        onVisibleChanged: if (!visible)
+            wasActive = false
+        Timer {
+            objectName: "socialMenuOutside"
+            interval: 100
+            repeat: true
+            running: menu.visible && !Bridge.preview
+            onTriggered: if (Bridge.menuOutsideClick(menu.x, menu.y, menu.width, menu.height))
+                menu.visible = false
+        }
+        Shortcut {
+            sequence: "Escape"
+            enabled: menu.visible
+            onActivated: menu.visible = false
+        }
+        Rectangle {
+            anchors.fill: parent
+            radius: Appearance.rounding.large
+            color: Qt.alpha(Colours.surfaceBase, .96)
+            border.width: 1
+            border.color: Colours.palette.m3outlineVariant
+            Column {
+                id: body
+                x: 14
+                y: 14
+                width: menu.width - 28
+                spacing: Appearance.px(3)
+                StyledText {
+                    width: parent.width - 12
+                    x: 6
+                    text: menu.entryTitle
+                    font.pointSize: Appearance.font.size.small
+                    color: Colours.palette.m3onSurfaceVariant
+                    elide: Text.ElideRight
+                }
+                Repeater {
+                    model: menu.visible ? menu.entries : []
+                    StyledRect {
+                        id: entry
+                        required property var modelData
+                        objectName: "socialMenu-" + modelData.key
+                        width: body.width
+                        height: Appearance.px(38)
+                        radius: Appearance.rounding.small
+                        color: "transparent"
+                        StateLayer {
+                            function onClicked() {
+                                menu.run(entry.modelData.key);
+                            }
+                        }
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: Appearance.spacing.smaller
+                            anchors.rightMargin: Appearance.padding.smaller
+                            spacing: Appearance.spacing.smaller
+                            MaterialIcon {
+                                text: entry.modelData.icon
+                                font.pointSize: Appearance.font.size.large
+                                color: Colours.palette.m3primary
+                            }
+                            StyledText {
+                                Layout.fillWidth: true
+                                text: entry.modelData.label
+                                elide: Text.ElideRight
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     Connections {
         target: Bridge
         function onShellEvent(event) {
             if (event === "socialPeek")
                 rail.shown = true;
-            else if (event === "socialHide")
+            else if (event === "socialHide" && !rail.holdOpen)
                 rail.shown = false;
         }
     }

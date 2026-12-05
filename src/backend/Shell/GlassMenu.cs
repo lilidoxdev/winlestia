@@ -49,7 +49,7 @@ internal sealed class GlassMenu : GlassWindow
         ShowActivated = true;
         Radius = 23;
         Width = 318;
-        Height = Math.Min(58 + actions.Count * 41 + actions.Count(x => x.Separator) * 9, SystemParameters.WorkArea.Height - 40);
+        Height = Math.Min(58 + actions.Count * 41 + actions.Count(x => x.Separator) * 9, MonitorWork.For(this).Height - 40);
         ContentHost.Margin = new Thickness(9);
         ContentHost.RowDefinitions.Add(new()
         {

@@ -36,6 +36,12 @@ ColumnLayout {
     Repeater {
         model: [
             {
+                icon: "history",
+                name: qsTr("Reprendre la dernière capture"),
+                detail: qsTr("Retrouve tes annotations pendant dix minutes"),
+                mode: "resume"
+            },
+            {
                 icon: "crop_free",
                 name: qsTr("Sélectionner une zone"),
                 detail: qsTr("Dessiner, surligner, copier, enregistrer ou épingler"),
@@ -53,7 +59,7 @@ ColumnLayout {
                 detail: qsTr("Une image complète de l’écran actuel"),
                 mode: "screen"
             }
-        ]
+        ].filter(item => item.mode !== "resume" || Bridge.capture.canResume)
         StyledRect {
             id: card
             required property var modelData
@@ -63,7 +69,10 @@ ColumnLayout {
             color: Colours.palette.m3surfaceContainer
             StateLayer {
                 function onClicked() {
-                    Bridge.capture.start(card.modelData.mode);
+                    if (card.modelData.mode === "resume")
+                        Bridge.capture.resume();
+                    else
+                        Bridge.capture.start(card.modelData.mode);
                 }
             }
             RowLayout {

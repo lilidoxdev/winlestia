@@ -1,7 +1,8 @@
 ﻿# language: PowerShell, file: Install.ps1, target: Windows 11, intégration Glass réversible
 $ErrorActionPreference='Stop'
 $taskRoot=$PSScriptRoot
-$taskExecutable=Join-Path $taskRoot 'Panneaux.Glass.exe'
+$taskExecutable=Join-Path $taskRoot 'Winlestia.exe'
+if(-not (Test-Path -LiteralPath $taskExecutable)){$taskExecutable=Join-Path $taskRoot 'Panneaux.Glass.exe'}
 $taskParent=Split-Path -Parent $taskRoot
 $taskPrograms=[Environment]::GetFolderPath('Programs')
 $taskDesktop=[Environment]::GetFolderPath('Desktop')
@@ -43,7 +44,7 @@ $taskLauncher=Join-Path $taskParent 'Lancer_Panneaux.cmd'
 $taskLauncherBackup=Join-Path $taskBackup 'Lancer_Panneaux.cmd'
 if((Test-Path -LiteralPath $taskLauncher) -and -not (Test-Path -LiteralPath $taskLauncherBackup)){
     Copy-Item -LiteralPath $taskLauncher -Destination $taskLauncherBackup}
-$taskLauncherContent='@echo off'+"`r`n"+'start "" "%~dp0Glass-v5\Panneaux.Glass.exe" --show'+"`r`n"+'exit /b'+"`r`n"
+$taskLauncherContent='@echo off'+"`r`n"+'start "" "%~dp0Glass-v5\'+(Split-Path -Leaf $taskExecutable)+'" --show'+"`r`n"+'exit /b'+"`r`n"
 [IO.File]::WriteAllText($taskLauncher,$taskLauncherContent,[Text.Encoding]::ASCII)
 Set-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name Panneaux -Value ('"'+$taskExecutable+'"')
 $taskApproval='HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'

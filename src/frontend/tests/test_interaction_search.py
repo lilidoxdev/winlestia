@@ -85,7 +85,7 @@ class SearchTests(unittest.TestCase):
 class PaletteSourcesTests(unittest.TestCase):
     WINDOWS = [
         {'hwnd': 10, 'title': 'Rapport - Word', 'exe': 'WINWORD'},
-        {'hwnd': 11, 'title': 'Panneaux · Palette', 'exe': 'python'},
+        {'hwnd': 11, 'title': 'Winlestia · Palette', 'exe': 'python'},
         {'hwnd': 12, 'title': 'Notes', 'exe': 'Notepad'},
         {'hwnd': 'x', 'title': 'Bad', 'exe': ''},
     ]

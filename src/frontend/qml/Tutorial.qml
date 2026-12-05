@@ -14,7 +14,7 @@ Window {
     id: root
 
     objectName: "tutorial"
-    title: "Panneaux · Visite guidée"
+    title: "Winlestia · Visite guidée"
     transientParent: null
     color: "transparent"
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint

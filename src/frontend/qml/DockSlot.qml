@@ -10,7 +10,7 @@ IconButton {
 
     required property string itemId
 
-    // Un menu du dock (running, power) doit s'ouvrir ancré sur ce bouton.
+    // Un menu du dock (power) doit s'ouvrir ancré sur ce bouton.
     signal menuRequested(string name)
 
     readonly property string kind: DockItems.kind(itemId)
@@ -40,8 +40,6 @@ IconButton {
     objectName: {
         if (itemId === "autoTile")
             return "dockAutoTile";
-        if (itemId === "running")
-            return "dockRunning";
         return itemId === "network" ? "dockNetwork" : "dock-" + itemId;
     }
     icon: {
@@ -69,7 +67,7 @@ IconButton {
             Bridge.action("quickToggle", {
                 id: itemId
             });
-        else if (itemId === "running" || itemId === "power")
+        else if (itemId === "power")
             menuRequested(itemId);
         else if (itemId === "volume" || itemId === "network")
             Bridge.navigate("controls");

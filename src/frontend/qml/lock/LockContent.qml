@@ -8,9 +8,11 @@ RowLayout {
     id: root
 
     property real screenHeight: 1440
+    property real screenWidth: 2560
     readonly property real centerWidthBase: 600
     // Proportionnelle à l'écran (Bridge.uiScale) ; les valeurs issues d'Appearance sont déjà mises à l'échelle, seuls les littéraux l'utilisent.
-    readonly property real centerScale: Bridge.uiScale ?? 1
+    // Une fenêtre de verrouillage par écran : échelle de SON écran (littéraux uniquement ; Appearance reste celle de l'écran du curseur).
+    readonly property real centerScale: (Bridge.uiScale, Bridge.scaleForSize(screenWidth, screenHeight))
 
     function focusInput(): void {
         center.focusInput();

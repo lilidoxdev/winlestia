@@ -183,7 +183,7 @@ Item {
             y: (root.shotScreen ? root.shotScreen.virtualY : 0) + root.regionY
             width: root.regionW
             height: root.regionH
-            title: "Panneaux · Onde de choc"
+            title: "Winlestia · Onde de choc"
             color: "transparent"
             visible: false
             flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint |

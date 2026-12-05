@@ -13,7 +13,7 @@ import qs.config
 Window {
     id: root
     objectName: "windowOverview"
-    title: "Panneaux · Vue d’ensemble"
+    title: "Winlestia · Vue d’ensemble"
     transientParent: null
     color: "transparent"
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint

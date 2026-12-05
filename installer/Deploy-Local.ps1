@@ -65,7 +65,7 @@ Write-Host '-> Publish winlestia.exe' -ForegroundColor Cyan
 dotnet publish (Join-Path $root 'src\cli\winlestia.csproj') `
     -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:PublishTrimmed=true `
     -p:EnableCompressionInSingleFile=true -p:DebugType=none `
-    -o $stage --nologo
+    -o (Join-Path $stage 'cli') --nologo
 if ($LASTEXITCODE -ne 0) { throw 'Compilation de winlestia.exe echouee.' }
 Write-Host '-> Publish assistant de capteurs' -ForegroundColor Cyan
 dotnet publish (Join-Path $root 'src\sensors\Winlestia.Sensors.csproj') `

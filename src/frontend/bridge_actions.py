@@ -3,6 +3,7 @@ from __future__ import annotations
 import time
 from PySide6.QtCore import QTimer, Slot
 from custom_palette import DEFAULT
+from ui_scale import clamp_multiplier
 from win_native import kernel32, user32
 
 
@@ -73,6 +74,9 @@ class ActionMixin:
         if name == 'preference' and args.get('key') == 'dockAutoHide':
             self._state.setdefault('settings', {})['dockAutoHide'] = bool(args.get('enabled', True))
             self.changed.emit()
+        if name == 'preference' and args.get('key') == 'uiScalePercent':
+            self._state.setdefault('settings', {})['uiScalePercent'] = clamp_multiplier(args.get('value', 100))
+            self.changed.emit()
         if name == 'preference' and args.get('key') == 'dockScale':
             self._state.setdefault('settings', {})['dockScale'] = max(75, min(150, round(float(args.get('value', 100)))))
             self.changed.emit()
@@ -114,6 +118,8 @@ class ActionMixin:
     def navigate(self, mode):
         if mode == 'close' and self.recording_kind:
             self.recordShortcut(False, self.recording_kind)
+        if mode != 'close':
+            self.adopt_cursor_screen()
         self.navigation_epoch += 1
         self.client.subscription['epoch'] = self.navigation_epoch
         self.top_seen = False
@@ -126,6 +132,8 @@ class ActionMixin:
         self.mode = mode.split(':', 1)[0]
         self.navigationRequested.emit(mode)
         self.palette_lifecycle(was)
+        if mode == 'close':
+            self.refresh_ui_scale()
 
     @Slot(bool)
     def audioBarsRef(self, take):
@@ -215,6 +223,7 @@ class ActionMixin:
 
     @Slot(int)
     def openTab(self, index):
+        self.adopt_cursor_screen()
         self.navigation_epoch += 1
         self.client.subscription['epoch'] = self.navigation_epoch
         was = self.mode

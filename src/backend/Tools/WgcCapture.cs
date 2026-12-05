@@ -1,6 +1,6 @@
 // C# 12 / WgcCapture.cs / Windows 10 1903+. Capture ponctuelle Windows.Graphics.Capture de la fenêtre hôte du fond d'écran animé, pour
 // les vidéos que Media Foundation ne sait pas décoder (HEVC sans l'extension du Store).
-// CLI : Panneaux.Glass.exe --capture-frames <outDir> [count=8] [maxSize=320] [intervalMs=400] [budgetMs=4300]. Tout (session, pool de
+// CLI : Winlestia.exe --capture-frames <outDir> [count=8] [maxSize=320] [intervalMs=400] [budgetMs=4300]. Tout (session, pool de
 // frames, périphérique D3D) est fermé avant le retour.
 using System;
 using System.Diagnostics;

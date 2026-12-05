@@ -209,7 +209,7 @@ internal sealed class ClipboardWindow : GlassWindow
         owner = coordinator;
         service = clipboard;
         Width = 580;
-        Height = Math.Min(720, SystemParameters.WorkArea.Height - 80);
+        Height = MonitorWork.FitHeight(this, 720, 80);
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Radius = 34;
         ShowActivated = true;

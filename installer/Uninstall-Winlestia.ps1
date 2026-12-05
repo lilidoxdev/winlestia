@@ -55,7 +55,8 @@ public static class WinlestiaTaskbar {
 # 1. Barre des taches : le chemin de restauration du projet d'abord, explorer.exe en dernier recours.
 Step 'Restaurer la barre des taches Windows' {
     $glass = Join-Path $installRoot 'Glass-v5'
-    $backend = Join-Path $glass 'Panneaux.Glass.exe'
+    $backend = Join-Path $glass 'Winlestia.exe'
+    if (-not (Test-Path -LiteralPath $backend)) { $backend = Join-Path $glass 'Panneaux.Glass.exe' }
     $rescue = Join-Path $glass 'RETABLIR_BARRE_WINDOWS.exe'
     if (Test-Path -LiteralPath $backend) { Start-Process -FilePath $backend -ArgumentList '--restore-taskbar' -WindowStyle Hidden -Wait }
     elseif (Test-Path -LiteralPath $rescue) { Start-Process -FilePath $rescue -WindowStyle Hidden -Wait }
@@ -106,7 +107,9 @@ Step 'Retirer le dossier Glass-v5 du PATH utilisateur' {
         $alt = if ($glass.StartsWith($localRoot, [StringComparison]::OrdinalIgnoreCase)) {
             '%localappdata%' + $glass.Substring($localRoot.Length)
         } else { $glass }
-        $kept = @($current -split ';' | Where-Object { $_ -and $_.TrimEnd('\') -ne $glass -and $_.TrimEnd('\') -ne $alt })
+        # winlestia.exe vit dans Glass-v5\cli (ancien emplacement : Glass-v5) : retirer les deux entrees.
+        $drop = @($glass, $alt, (Join-Path $glass 'cli'), ($alt + '\cli'))
+        $kept = @($current -split ';' | Where-Object { $_ -and ($drop -notcontains $_.TrimEnd('\')) })
         if ($kept.Count -ne @($current -split ';' | Where-Object { $_ }).Count) {
             Set-ItemProperty -LiteralPath $key -Name Path -Value ($kept -join ';') -Type ExpandString
         }

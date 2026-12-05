@@ -11,7 +11,7 @@ namespace PanneauxGlass;
 
 internal static class WallpaperMedia
 {
-    // CLI : Panneaux.Glass.exe --extract-frames <video> <outDir> [count=8] [maxSize=320]. Écrit f0..f{n-1}.jpg, code de sortie 0 quand au
+    // CLI : Winlestia.exe --extract-frames <video> <outDir> [count=8] [maxSize=320]. Écrit f0..f{n-1}.jpg, code de sortie 0 quand au
     // moins une image a été écrite.
     internal static int ExtractFramesCli(string[] args)
     {

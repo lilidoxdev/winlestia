@@ -145,8 +145,8 @@ public sealed partial class MainWindow
             Margin = new Thickness(0, 0, M3.Sp2, 0)
         };
         (ViewMode Mode, string Glyph, string Tip)[] defs = {
-            (ViewMode.List, "☰", "Liste (Ctrl+Maj+5)"), (ViewMode.Details, "▤", "Détails (Ctrl+Maj+6)"),
-            (ViewMode.Medium, "▦", "Icônes moyennes (Ctrl+Maj+3)"), (ViewMode.Large, "▣", "Grandes icônes (Ctrl+Maj+2)") };
+            (ViewMode.List, "☰", L.Tip("view.list", "Ctrl+Shift+5")), (ViewMode.Details, "▤", L.Tip("view.details", "Ctrl+Shift+6")),
+            (ViewMode.Medium, "▦", L.Tip("view.medium", "Ctrl+Shift+3")), (ViewMode.Large, "▣", L.Tip("view.large", "Ctrl+Shift+2")) };
         foreach (var d in defs)
         {
             var b = UI.Flat(d.Glyph, 26, new CornerRadius(13));
@@ -272,11 +272,11 @@ public sealed partial class MainWindow
             if (column == "loc")
                 locGrip = new FrameworkElement[] { line, thumb };
         }
-        Cell(SortColumn.Name, "Nom", 0, 2, false, new Thickness(M3.Sp2 + 4, 0, 0, 0));
-        locHeader = Cell(null, "Emplacement", 2, 1, false, new Thickness(8, 0, 0, 0));
-        Cell(SortColumn.Modified, "Date de modification", 3, 1, false, new Thickness(8, 0, 0, 0));
-        Cell(SortColumn.Type, "Type", 4, 1, false, new Thickness(8, 0, 0, 0));
-        Cell(SortColumn.Size, "Taille", 5, 1, true, new Thickness(0, 0, 12, 0));
+        Cell(SortColumn.Name, L.T("sort.name"), 0, 2, false, new Thickness(M3.Sp2 + 4, 0, 0, 0));
+        locHeader = Cell(null, L.T("col.location"), 2, 1, false, new Thickness(8, 0, 0, 0));
+        Cell(SortColumn.Modified, L.T("sort.modified"), 3, 1, false, new Thickness(8, 0, 0, 0));
+        Cell(SortColumn.Type, L.T("sort.type"), 4, 1, false, new Thickness(8, 0, 0, 0));
+        Cell(SortColumn.Size, L.T("sort.size"), 5, 1, true, new Thickness(0, 0, 12, 0));
         Grip(2, "loc");
         Grip(3, "mod");
         Grip(4, "type");
