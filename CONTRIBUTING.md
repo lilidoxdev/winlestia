@@ -12,7 +12,7 @@ Thanks for your interest. Winlestia is a GPL-3.0 project; contributions are acce
 | `src/files` | Winlestia Files (.NET 8) |
 | `src/terminal` | Terminal integration (Clink theme scripts) |
 | `installer` | Inno Setup script and `build.ps1` |
-| `tests` | Small console test projects, one per area (`tests/WifiPolicy`, `tests/CliCommands`, ...), plus Python scripts |
+| `tests` | The xUnit project `tests/Winlestia.Tests`, small console programs (`tests/FolderIcons`, `tests/VsCodeTheme`), and Python checks (`tests/*.py`) |
 
 ## Building from source
 
@@ -39,13 +39,13 @@ src\frontend\.venv\Scripts\pip install -r src\frontend\requirements.txt
 
 ## Tests
 
-Each folder in `tests/` that has a `.csproj` is a console program that links the source files it checks and prints a result.
+The C# tests are one xUnit project, `tests/Winlestia.Tests`. CI runs everything except the desktop-session tests:
 
 ```powershell
-dotnet run --project tests\WifiPolicy
+dotnet test tests\Winlestia.Tests --filter "Category!=Desktop"
 ```
 
-Run the one that matches the code you changed rather than everything. Python checks live in `tests/*.py` and `src/frontend/tests`.
+Run the subset that matches the code you changed rather than everything, for example `dotnet test tests\Winlestia.Tests --filter "FullyQualifiedName~AtomicFileTests"`. The `Category=Desktop` tests open real windows and touch the shell, so run them by hand only; see [docs/TESTS.md](docs/TESTS.md). Each folder in `tests/` that has a `.csproj` (`FolderIcons`, `VsCodeTheme`) is a console program that links the source files it checks and prints a result. Python checks live in `tests/*.py` and `src/frontend/tests`.
 
 **Never test against your real profile.** Set `WINLESTIA_DATA_DIR` to a throwaway folder before launching the shell or a test, so preferences, logs and catalogues go there instead of `%LOCALAPPDATA%\Panneaux`:
 
