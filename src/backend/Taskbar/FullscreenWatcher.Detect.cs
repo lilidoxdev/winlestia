@@ -157,6 +157,10 @@ internal static partial class FullscreenWatcher
         return area > 0 && w * h * 2 >= area;
     }
 
+    // Vrai plein écran (jeu, vidéo) sur l'écran donné ; une fenêtre maximisée, même sans cadre (Electron), ne l'est pas.
+    internal static bool IsFullscreenOn(IntPtr hwnd, int left, int top, int right, int bottom) =>
+        IsFullscreen(hwnd, new RECT { Left = left, Top = top, Right = right, Bottom = bottom });
+
     static bool IsFullscreen(IntPtr hwnd, RECT m)
     {
         bool full;

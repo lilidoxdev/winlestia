@@ -149,6 +149,13 @@ internal sealed partial class ShellDockWindow : Window
         try
         {
             var b = screen.Bounds;
+            // Déjà placée sur cet écran : pas de QUERYPOS. Chaque requête fait recalculer à Explorer (barre masquée) une zone de
+            // travail pleine, qui notifie toutes les barres, dont celle-ci : boucle sans fin et fenêtres maximisées qui débordent.
+            if (last.Left == b.Left && last.Right == b.Right && last.Bottom == b.Bottom && last.Top == b.Bottom - 2)
+            {
+                PlacePhysical();
+                return;
+            }
             var data = TaskbarNative.Data(handle);
             data.Edge = 3;
             data.Rect = new Native.Rect { Left = b.Left, Top = b.Bottom - 2, Right = b.Right, Bottom = b.Bottom };
@@ -169,10 +176,11 @@ internal sealed partial class ShellDockWindow : Window
         var foreground = Native.GetForegroundWindow();
         covered = false;
         if (!Native.Owns(foreground) && TaskbarNative.ClassName(foreground) is not ("Progman" or "WorkerW" or "Shell_TrayWnd")
-            && TaskbarNative.GetWindowRect(foreground, out var rect))
+            && TaskbarNative.GetWindowRect(foreground, out _))
         {
             var b = screen.Bounds;
-            covered = rect.Left <= b.Left && rect.Top <= b.Top && rect.Right >= b.Right && rect.Bottom >= b.Bottom;
+            // Une fenêtre maximisée déborde de l'écran (bordures invisibles) sans être en plein écran.
+            covered = FullscreenWatcher.IsFullscreenOn(foreground, b.Left, b.Top, b.Right, b.Bottom);
         }
         if (covered && DateTime.UtcNow > forcedUntil)
             Conceal(true);

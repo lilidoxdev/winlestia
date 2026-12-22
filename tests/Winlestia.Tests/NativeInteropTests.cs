@@ -60,6 +60,8 @@ public class NativeInteropTests
         var bridge = RuntimeHelpers.GetUninitializedObject(bridgeType);
         bridgeType.GetField("dockEntries", flags).SetValue(bridge, new Dictionary<string,
             Entry> { { "a", new Entry { Id = "a", Target = Environment.ProcessPath } } });
+        var dockWindowsField = bridgeType.GetField("dockWindows", flags);
+        dockWindowsField.SetValue(bridge, Activator.CreateInstance(dockWindowsField.FieldType));
         bridgeType.GetMethod("DockAction", flags).Invoke(bridge,
             new object[] { JsonSerializer.SerializeToElement(new { id = "a", action = "reorder", index = 2 }) });
         Assert.True(string.Join(",", prefs.TaskbarPins) == "b,c,a", "reorderMovesExistingPin");

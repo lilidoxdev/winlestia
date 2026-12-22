@@ -4,6 +4,18 @@
 #include <fstream>
 #include <string>
 
+// Rend à chaque moniteur sa zone de travail complète (une réduction laissée par Winlestia ne survit pas au secours).
+static BOOL CALLBACK reset_monitor(HMONITOR monitor, HDC, LPRECT, LPARAM) {
+    MONITORINFO info{};
+    info.cbSize = sizeof(info);
+    if (GetMonitorInfoW(monitor, &info) && !EqualRect(&info.rcWork, &info.rcMonitor)) {
+        RECT full = info.rcMonitor;
+        SystemParametersInfoW(SPI_SETWORKAREA, 0, &full, SPIF_SENDCHANGE);
+    }
+    return TRUE;
+}
+static void reset_work_areas() { EnumDisplayMonitors(nullptr, nullptr, reset_monitor, 0); }
+
 static BOOL CALLBACK show_bar(HWND window, LPARAM interactive) {
     wchar_t name[128]{};
     GetClassNameW(window, name, 128);
@@ -24,6 +36,11 @@ static BOOL CALLBACK show_bar(HWND window, LPARAM interactive) {
 }
 
 int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR,int) {
+    {
+        using SetCtx = BOOL(WINAPI*)(DPI_AWARENESS_CONTEXT);
+        auto set = reinterpret_cast<SetCtx>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetProcessDpiAwarenessContext"));
+        if (!set || !set(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)) SetProcessDPIAware();
+    }
     int count = 0;
     auto args = CommandLineToArgvW(GetCommandLineW(), &count);
     const bool watch = count == 5 && wcscmp(args[1], L"--watch-parent") == 0;
@@ -63,6 +80,7 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR,int) {
         auto digit = json.find_first_of("0123", colon);
         if (digit != std::string::npos) state = json[digit] - '0';
     }
+    reset_work_areas();
     APPBARDATA bar{};
     bar.cbSize = sizeof(bar);
     bar.hWnd = FindWindowW(L"Shell_TrayWnd", nullptr);

@@ -26,13 +26,12 @@ internal sealed class ScreenFrameReservations : IDisposable
     sealed class Edge : IDisposable
     {
         readonly HwndSource source; readonly Forms.Screen screen; readonly uint edge, message;
-        readonly uint explorerRestart = TaskbarNative.RegisterWindowMessage("TaskbarCreated"); readonly Func<int> insetOf; bool placing, closed;
+        readonly uint explorerRestart = TaskbarNative.RegisterWindowMessage("TaskbarCreated"); readonly Func<int> insetOf; readonly Action settled; bool placing, closed;
         Native.Rect last;
-        // Relances de ABM_SETPOS quand Windows a effacé la zone de travail ; remis à 0 dès qu'elle reflète la réservation.
-        int repairs, lastInset = -1;
         internal Forms.Screen Screen => screen;
-        internal Edge(Forms.Screen screen, uint edge, Func<int> insetOf)
+        internal Edge(Forms.Screen screen, uint edge, Func<int> insetOf, Action settled)
         {
+            this.settled = settled;
             this.screen = screen;
             this.edge = edge;
             this.insetOf = insetOf;
@@ -61,11 +60,6 @@ internal sealed class ScreenFrameReservations : IDisposable
             try
             {
                 int inset = insetOf();
-                if (inset != lastInset)
-                {
-                    lastInset = inset;
-                    repairs = 0;   // nouvelle épaisseur demandée : nouveau budget de relances (jamais remis à 0 par SPI_SETWORKAREA)
-                }
                 var b = screen.Bounds;
                 var data = TaskbarNative.Data(source.Handle);
                 data.Edge = edge;
@@ -76,27 +70,16 @@ internal sealed class ScreenFrameReservations : IDisposable
                     Right = b.Right,
                     Bottom = b.Bottom
                 };
+                // Bord déjà en place : aucun message appbar. Un ABM_QUERYPOS fait recalculer la zone de travail par Explorer (remise
+                // à plein écran diffusée, fenêtre agrandie sans cadre étirée sur tout l'écran) : chaque synchronisation du dock relançait
+                // alors la boucle avec Explorer.
+                if (last.Right > last.Left && Same(Inset(data.Rect, inset), last))
+                    return;
                 TaskbarNative.SHAppBarMessage(2, ref data);
-                switch (edge)
-                {
-                    case 0:
-                        data.Rect.Right = data.Rect.Left + inset;
-                        break;
-                    case 1:
-                        data.Rect.Bottom = data.Rect.Top + inset;
-                        break;
-                    case 2:
-                        data.Rect.Left = data.Rect.Right - inset;
-                        break;
-                    case 3:
-                        data.Rect = DockBarGeometry.BottomRect(data.Rect, inset);
-                        break;
-                }
-                // Explorer peut réinitialiser la zone de travail (barre Windows masquée) sans toucher à la liste des appbars :
-                // si elle ne reflète plus notre réservation, ABM_SETPOS est renvoyé (3 essais au plus, sans minuterie).
-                bool stale = !Same(data.Rect, last) || (last.Right > last.Left && !DockBarGeometry.Honoured(edge, last, WorkOf())
-                    && repairs++ < 3);
-                if (stale)
+                data.Rect = Inset(data.Rect, inset);
+                // Explorer (barre Windows masquée) n'applique pas les réservations : la zone de travail est imposée directement
+                // par ScreenFrameReservations.EnforceWorkAreas (SPI_SETWORKAREA), appelé après chaque Place.
+                if (!Same(data.Rect, last))
                 {
                     TaskbarNative.SHAppBarMessage(3, ref data);
                     last = data.Rect;
@@ -104,35 +87,37 @@ internal sealed class ScreenFrameReservations : IDisposable
                         Math.Max(1, last.Bottom - last.Top), 0x14);
                     if (edge == 3)
                         Store.Log($"Réservation du bord bas {screen.DeviceName} : {last.Left},{last.Top},{last.Right},{last.Bottom} "
-                            + $"(px physiques, épaisseur {inset}, zone de travail {WorkOf().Top}..{WorkOf().Bottom})");
+                            + $"(px physiques, épaisseur {inset}, zone de travail {screen.WorkingArea.Top}..{screen.WorkingArea.Bottom})");
                 }
-                else if (last.Right > last.Left && DockBarGeometry.Honoured(edge, last, WorkOf()))
-                    repairs = 0;
             }
             finally { placing = false; }
+            settled();
         }
-        // Zone de travail vivante du moniteur de l'écran (Forms.Screen peut garder une valeur en cache).
-        Native.Rect WorkOf()
+        // Bande réservée par ce bord dans le rectangle de l'écran.
+        Native.Rect Inset(Native.Rect r, int inset)
         {
-            var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
-            var b = screen.Bounds;
-            if (GetMonitorInfoW(MonitorFromPoint(new Native.Point { X = b.Left + 10, Y = b.Top + 10 }, 2), ref info))
-                return info.Work;
-            var w = screen.WorkingArea;
-            return new Native.Rect { Left = w.Left, Top = w.Top, Right = w.Right, Bottom = w.Bottom };
+            switch (edge)
+            {
+                case 0: r.Right = r.Left + inset; break;
+                case 1: r.Bottom = r.Top + inset; break;
+                case 2: r.Left = r.Right - inset; break;
+                case 3: r = DockBarGeometry.BottomRect(r, inset); break;
+            }
+            return r;
         }
         IntPtr Hook(IntPtr h, int msg, IntPtr wp, IntPtr lp, ref bool handled)
         {
-            // WM_SETTINGCHANGE / SPI_SETWORKAREA : la zone de travail a changé, on vérifie qu'elle contient toujours la réservation.
+            // WM_SETTINGCHANGE / SPI_SETWORKAREA ou ABN_POSCHANGED : seule la zone de travail est revérifiée. Aucun message appbar
+            // ici : un ABM_QUERYPOS/SETPOS en réponse fait recalculer la zone par Explorer (plein écran, barre masquée), puis notre
+            // réécriture le relance : boucle sans fin. Le rectangle du bord ne dépend que de l'écran (Refresh / changement d'affichage).
             if ((uint)msg == message && wp.ToInt32() == 1 || msg == 0x1A && wp.ToInt32() == 0x2F)
-                source.Dispatcher.BeginInvoke(DispatcherPriority.Background, (Action)Place);
+                settled();
             else if ((uint)msg == explorerRestart && !closed)
             {
                 var data = TaskbarNative.Data(source.Handle);
                 data.Callback = message;
                 TaskbarNative.SHAppBarMessage(0, ref data);
                 last = default;
-                repairs = 0;
                 source.Dispatcher.BeginInvoke((Action)Place);
             }
             return IntPtr.Zero;
@@ -180,6 +165,7 @@ internal sealed class ScreenFrameReservations : IDisposable
     {
         if (disposed)
             return;
+        backoff.Reset();
         foreach (var edge in edges)
             edge.Refresh();
         var target = BarTarget();
@@ -194,7 +180,7 @@ internal sealed class ScreenFrameReservations : IDisposable
         try
         {
             if (barEdge == null)
-                barEdge = new Edge(target, 3, () => InsetFor(target, 3));
+                barEdge = new Edge(target, 3, () => InsetFor(target, 3), RequestEnforce);
             else
                 barEdge.Refresh();
         }
@@ -221,6 +207,13 @@ internal sealed class ScreenFrameReservations : IDisposable
     // Un coup, sans minuterie : Windows ne réajuste pas toujours les fenêtres maximisées quand la zone de travail change ;
     // celles dont le haut/bas s'écarte de la zone de travail de leur écran (au-delà des bordures invisibles) y sont recalées.
     // Plein écran (fenêtre = écran entier), réduites et nos fenêtres : ignorées.
+    // Zone de travail réelle (GetMonitorInfo) : Screen.WorkingArea est un cache WinForms que nos écritures sans diffusion ne rafraîchissent pas.
+    static System.Drawing.Rectangle RealWorkArea(Forms.Screen screen)
+    {
+        var b = screen.Bounds;
+        return WorkAreaNative.TryGet(new Native.Rect { Left = b.Left, Top = b.Top, Right = b.Right, Bottom = b.Bottom }, out var w)
+            ? System.Drawing.Rectangle.FromLTRB(w.Left, w.Top, w.Right, w.Bottom) : screen.WorkingArea;
+    }
     static void RefitMaximized()
     {
         foreach (var window in TaskbarNative.Applications())
@@ -230,12 +223,17 @@ internal sealed class ScreenFrameReservations : IDisposable
                 continue;
             var screen = Forms.Screen.FromHandle(h);
             var bounds = screen.Bounds;
-            if (rect.Left <= bounds.Left && rect.Top <= bounds.Top && rect.Right >= bounds.Right && rect.Bottom >= bounds.Bottom)
+            // Vrai plein écran : couvre l'écran SANS barre de titre. Une fenêtre maximisée classique (WS_CAPTION) déborde aussi de
+            // l'écran (bordures invisibles) quand elle a été agrandie pendant un instant de zone pleine : elle doit être recalée.
+            if (FullscreenWatcher.IsFullscreenOn(h, bounds.Left, bounds.Top, bounds.Right, bounds.Bottom))
                 continue;
-            var area = screen.WorkingArea;
+            // Zone réelle du moniteur : Screen.WorkingArea est un cache WinForms rafraîchi seulement par diffusion, or nos écritures
+            // ne diffusent pas ; le cache donnerait l'écran entier, la fenêtre y serait poussée et Explorer la croirait en plein écran.
+            if (!WorkAreaNative.TryGet(new Native.Rect { Left = bounds.Left, Top = bounds.Top, Right = bounds.Right, Bottom = bounds.Bottom }, out var area))
+                continue;
             if (Math.Abs(rect.Bottom - area.Bottom) <= 16 && Math.Abs(rect.Top - area.Top) <= 16)
                 continue;
-            TaskbarNative.SetWindowPos(h, IntPtr.Zero, area.Left, area.Top, area.Width, area.Height, 0x14);
+            TaskbarNative.SetWindowPos(h, IntPtr.Zero, area.Left, area.Top, area.Right - area.Left, area.Bottom - area.Top, 0x4014); // SWP_ASYNCWINDOWPOS : jamais bloqué par une application figée
         }
     }
     // Libère tout de suite l'espace de la barre fixe (retour de la barre Windows, arrêt du moteur).
@@ -273,10 +271,89 @@ internal sealed class ScreenFrameReservations : IDisposable
         };
         changes.Tick += (_, _) => { changes.Stop(); foreach (var h in pending.ToArray()) Constrain(h); pending.Clear(); };
     }
+    // Zone de travail système imposée à chaque écran : limites moins les réservations (cadre, barre fixe). Évènementiel : appelé après
+    // chaque Place (WM_SETTINGCHANGE/SPI_SETWORKAREA, ABN_POSCHANGED, TaskbarCreated, changement d'affichage), sans minuterie.
+    readonly WorkAreaGeometry.WriteGuard writeGuard = new(); readonly WorkAreaGeometry.Backoff backoff = new(); bool wroteWorkArea;
+    DispatcherTimer? retryTimer;
+    DispatcherTimer retry => retryTimer ??= NewRetry();
+    DispatcherTimer NewRetry()
+    {
+        var timer = new DispatcherTimer(DispatcherPriority.Background, dispatcher);
+        timer.Tick += (_, _) => { timer.Stop(); RequestEnforce(); };
+        return timer;
+    }
+    // Une seule écriture après 500 ms de calme (minuterie à un coup, relancée à chaque évènement). Explorer réagit ~270 ms après
+    // qu'une fenêtre agrandie sans cadre a couvert l'écran en remettant la zone à plein écran : écrire avant ce retour relançait
+    // la boucle (fenêtre agrandie, puis rétrécie, plusieurs fois par seconde).
+    DispatcherTimer? settleTimer;
+    void RequestEnforce()
+    {
+        if (disposed)
+            return;
+        if (settleTimer == null)
+        {
+            settleTimer = new DispatcherTimer(DispatcherPriority.Background, dispatcher) { Interval = TimeSpan.FromMilliseconds(500) };
+            settleTimer.Tick += (_, _) => { settleTimer.Stop(); EnforceWorkAreas(); };
+        }
+        settleTimer.Stop();
+        settleTimer.Start();
+    }
+    internal void EnforceWorkAreas()
+    {
+        // Barre Windows réellement affichée (pas repliée en masquage auto) : Explorer honore lui-même les appbars, on ne lui dispute rien.
+        if (disposed || TaskbarNative.ExplorerTrayShown())
+            return;
+        bool any = false, wrote = false;
+        foreach (var screen in Forms.Screen.AllScreens)
+        {
+            bool frame = enabled, bar = barEdge != null && ScreenKey(barEdge.Screen) == ScreenKey(screen);
+            var b = screen.Bounds;
+            var bounds = new Native.Rect { Left = b.Left, Top = b.Top, Right = b.Right, Bottom = b.Bottom };
+            int side = frame ? InsetFor(screen, 0) : 0;
+            var target = WorkAreaGeometry.Target(bounds, side, frame ? InsetFor(screen, 1) : 0, frame ? InsetFor(screen, 2) : 0,
+                frame || bar ? InsetFor(screen, 3) : 0);
+            any |= frame || bar;
+            if (!frame && !bar && !wroteWorkArea || !WorkAreaNative.TryGet(bounds, out var work) || !WorkAreaGeometry.NeedsWrite(work, target))
+                continue;
+            long now = Environment.TickCount64, wait = writeGuard.RetryAfterMs(now);
+            if (!backoff.ShouldWrite(now, out var gaveUp))
+            {
+                if (gaveUp)
+                    Store.Log($"Zone de travail {screen.DeviceName} : remise à zéro répétée par un autre processus, imposition suspendue");
+                continue;
+            }
+            if (wait > 0)
+            {
+                // Rafale bornée : un seul réessai armé pour la fin de la fenêtre, puis la minuterie s'arrête (aucune au repos).
+                if (!retry.IsEnabled)
+                {
+                    retry.Interval = TimeSpan.FromMilliseconds(wait + 20);
+                    retry.Start();
+                }
+                continue;
+            }
+            if (WorkAreaNative.Set(target))
+            {
+                writeGuard.Record(now);
+                backoff.Wrote(now);
+                wroteWorkArea = true;
+            }
+            Store.Log($"Zone de travail {screen.DeviceName} : {work.Left},{work.Top},{work.Right},{work.Bottom} -> "
+                + $"{target.Left},{target.Top},{target.Right},{target.Bottom}");
+            wrote = true;
+        }
+        // Windows ne recale pas les fenêtres maximisées sur une nouvelle zone : sans ce recalage, une fenêtre agrandie pendant un
+        // retour éclair à la zone pleine resterait sur tout l'écran (et Explorer la traiterait en plein écran : nouveau retour).
+        if (wrote)
+            RefitMaximized();
+        if (!any)
+            wroteWorkArea = false;
+    }
     internal void Enable(bool constrainWindows = true)
     {
         if (enabled || disposed)
             return;
+        backoff.Reset();
         enabled = true;
         try
         {
@@ -285,8 +362,9 @@ internal sealed class ScreenFrameReservations : IDisposable
                 for (uint edge = 0; edge < 4; edge++)
                 {
                     uint side = edge;   // copie : la lambda ne doit pas capturer la variable de boucle
-                    edges.Add(new Edge(screen, side, () => InsetFor(screen, side)));
+                    edges.Add(new Edge(screen, side, () => InsetFor(screen, side), RequestEnforce));
                 }
+            RequestEnforce();
             if (!constrainWindows)
                 return;
             fullscreenCheck.Start();
@@ -316,7 +394,7 @@ internal sealed class ScreenFrameReservations : IDisposable
             RefitMaximized();   // la barre a pu changer d'écran : les fenêtres maximisées ne passent pas sous elle
             return;
         }
-        Disable(true);
+        Disable(true, true);
         Enable();
         RefitMaximized();
     }
@@ -364,7 +442,7 @@ internal sealed class ScreenFrameReservations : IDisposable
         if (!TaskbarNative.GetWindowRect(h, out var rect))
             return;
         var screen = Forms.Screen.FromHandle(h);
-        var area = screen.WorkingArea;
+        var area = RealWorkArea(screen);
         int radius = (int)Math.Round(26 * TaskbarNative.Scale(screen));
         int left = Math.Max(0, area.Left - rect.Left), top = Math.Max(0, area.Top - rect.Top), right = Math.Min(rect.Right - rect.Left,
             area.Right - rect.Left), bottom = Math.Min(rect.Bottom - rect.Top, area.Bottom - rect.Top);
@@ -432,7 +510,7 @@ internal sealed class ScreenFrameReservations : IDisposable
         if (GetClientRect(h, out var client) && ClientToScreen(h, ref origin) && origin.X <= bounds.Left + 1 && origin.Y <= bounds.Top + 1
             && origin.X + client.Right >= bounds.Right - 1 && origin.Y + client.Bottom >= bounds.Bottom - 1)
             return;
-        var area = screen.WorkingArea;
+        var area = RealWorkArea(screen);
         int w = Math.Min(rect.Right - rect.Left, area.Width), height = Math.Min(rect.Bottom - rect.Top, area.Height);
         if (w < 40 || height < 40)
             return;
@@ -447,7 +525,9 @@ internal sealed class ScreenFrameReservations : IDisposable
         TaskbarNative.SetWindowPos(h, IntPtr.Zero, x, y, w, height, 0x14);
     }
     // keepBar : le cadre est coupé mais la barre fixe du dock garde sa réservation (cycle normal du pipe). Par défaut tout est libéré.
-    internal void Disable(bool keepBar = false)
+    internal void Disable(bool keepBar = false) => Disable(keepBar, false);
+    // `rebuild` : Enable suit immédiatement (changement d'affichage) ; pas de retour aux limites complètes entre les deux.
+    void Disable(bool keepBar, bool rebuild)
     {
         // Déjà coupé et barre gérée par SetDockBar : rien à resynchroniser (évite un ABM_QUERYPOS à chaque message du pipe).
         if (keepBar && !enabled)
@@ -469,6 +549,20 @@ internal sealed class ScreenFrameReservations : IDisposable
             SyncBar();
         else
             ReleaseBar();
+        retryTimer?.Stop();
+        if (!enabled && barEdge == null)
+        {
+            // Plus aucune réservation : retour aux limites complètes, hors garde (jamais bloqué par la limite de rafale).
+            if (!rebuild && wroteWorkArea && !TaskbarNative.ExplorerTrayShown())
+            {
+                Store.Log("Zone de travail : retour aux limites complètes (cadre coupé) — " + string.Join(" < ", new System.Diagnostics.StackTrace(1, false).GetFrames().Take(4).Select(f => f.GetMethod()?.Name)));
+                WorkAreaNative.ResetAll();
+            }
+            if (!rebuild)
+                wroteWorkArea = false;
+        }
+        else
+            EnforceWorkAreas();   // une réservation reste (barre fixe) : les autres écrans reprennent leurs limites complètes
         foreach (var item in adjusted)
             if (Native.IsWindow(item.Key) && !IsZoomed(item.Key) && TaskbarNative.GetWindowRect(item.Key, out var rect) && Same(rect,
                 item.Value.placed))

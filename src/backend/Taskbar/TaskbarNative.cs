@@ -300,6 +300,17 @@ internal static class TaskbarNative
     }
     // Barre principale de l'explorateur : jamais la fenêtre "Shell_TrayWnd" de TrayHost, même classe, même processus que nous.
     internal static IntPtr ExplorerTray() => ExplorerBars().FirstOrDefault(h => ClassName(h) == "Shell_TrayWnd");
+    // Barre de l'explorateur réellement à l'écran : une barre masquée automatiquement reste « visible » mais repliée
+    // hors écran (2 px), et n'occupe alors aucune zone de travail.
+    internal static bool ExplorerTrayShown()
+    {
+        var tray = ExplorerTray();
+        if (tray == IntPtr.Zero || !IsWindowVisible(tray) || !GetWindowRect(tray, out var r))
+            return false;
+        var b = Forms.Screen.FromHandle(tray).Bounds;
+        int w = Math.Min(r.Right, b.Right) - Math.Max(r.Left, b.Left), h = Math.Min(r.Bottom, b.Bottom) - Math.Max(r.Top, b.Top);
+        return w > 8 && h > 8;
+    }
     internal static double Scale(Forms.Screen screen)
     {
         try
@@ -342,13 +353,17 @@ internal static class TaskbarNative
     }
     internal static void Restore(Lease? lease)
     {
-        if (lease == null)
-            return;
-        var data = Data(ExplorerTray());
-        data.Param = new IntPtr(lease.State);
-        SHAppBarMessage(10, ref data);
-        foreach (var bar in ExplorerBars())
-            ShowWindow(bar, 5);
+        if (lease != null)
+        {
+            var data = Data(ExplorerTray());
+            data.Param = new IntPtr(lease.State);
+            SHAppBarMessage(10, ref data);
+            foreach (var bar in ExplorerBars())
+                ShowWindow(bar, 5);
+        }
+        // Barre affichée d'abord (le moteur de zone de travail la voit visible et s'abstient), puis aucune zone réduite ne survit ;
+        // aussi sans bail lisible (chemin du garde).
+        WorkAreaNative.ResetAll();
     }
     internal static Lease? ReadLease(string path)
     {

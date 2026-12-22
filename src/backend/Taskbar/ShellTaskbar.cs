@@ -86,7 +86,7 @@ internal sealed class ShellTaskbar : IDisposable
             if (owner.QtShell == null)
                 foreach (var bar in bars)
                     bar.Register();
-            windowsKey = new WindowsDockKey(RevealDock);
+            SyncWindowsKey();
             foreach (var bar in bars)
                 bar.Conceal(true);
             hooks.Add(TaskbarNative.SetWinEventHook(3, 3, IntPtr.Zero, callback, 0, 0, 0));
@@ -164,15 +164,35 @@ internal sealed class ShellTaskbar : IDisposable
         }
     }
     internal void Refresh() => Update(true);
-    internal void RevealDock()
+    // Le hook de la touche Windows vit hors d'Enable/Disable : il suit la préférence WinKeyTarget (shell Qt) ou la barre remplacée.
+    // Copie de la cible lue par le thread du hook : il ne touche jamais à Store.State.
+    volatile string winKeyTarget = WinKeyTarget.None;
+    internal void SyncWindowsKey()
     {
-        if (!enabled)
+        winKeyTarget = WinKeyTarget.Normalize(Store.State.WinKeyTarget);
+        bool want = !disposed && (enabled || (owner.QtShell != null && WinKeyTarget.Normalize(Store.State.WinKeyTarget) != WinKeyTarget.None));
+        if (want == (windowsKey != null))
             return;
-        if (owner.QtShell != null)
+        if (!want)
         {
-            owner.QtShell.Send("dock");
+            windowsKey?.Dispose();
+            windowsKey = null;
             return;
         }
+        try { windowsKey = new WindowsDockKey(RevealDock, () => WinKeyTarget.PassThrough(winKeyTarget, FullscreenWatcher.Current.Length > 0)); }
+        catch (Exception ex) { Store.Log("Touche Windows : " + ex.Message); }
+    }
+    internal void RevealDock()
+    {
+        if (owner.QtShell != null)
+        {
+            string? command = WinKeyTarget.Route(Store.State.WinKeyTarget, FullscreenWatcher.Current.Length > 0);
+            if (command != null)
+                owner.QtShell.Send(command);
+            return;
+        }
+        if (!enabled)
+            return;
         Native.GetCursorPos(out var mouse);
         var target = Forms.Screen.FromPoint(new System.Drawing.Point(mouse.X, mouse.Y));
         foreach (var bar in bars)
@@ -192,8 +212,7 @@ internal sealed class ShellTaskbar : IDisposable
     internal void Disable()
     {
         enabled = false;
-        windowsKey?.Dispose();
-        windowsKey = null;
+        SyncWindowsKey();
         // Compté : l'hôte reste actif tant que le Coordinator l'utilise.
         TrayHost.Release(tray);
         tray = null;

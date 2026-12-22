@@ -121,9 +121,12 @@ internal sealed class WindowsDockKey : IDisposable
     int pendingReveals, disposed;
     long lastWin;                // Environment.TickCount64 du dernier événement Win
     Timer? recheck;              // armé seulement tant qu'un moniteur est en plein écran
-    internal WindowsDockKey(Action action)
+    readonly byte[] winPress = new byte[2];   // thread du hook uniquement : voie prise par l'appui en cours de chaque touche Windows
+    readonly Func<bool>? passThrough;   // vrai : la touche Windows seule reste au système (cible "none")
+    internal WindowsDockKey(Action action, Func<bool>? passThrough = null)
     {
         reveal = action;
+        this.passThrough = passThrough;
         callback = Handle;
         var ready = new ManualResetEventSlim(false);
         thread = new Thread(() => Loop(ready)) { IsBackground = true, Name = "WindowsDockKey" };
@@ -221,6 +224,19 @@ internal sealed class WindowsDockKey : IDisposable
         {
             string chordId = chord.Id;
             dispatcher.BeginInvoke(DispatcherPriority.Input, () => ChordMatcher.Shared.Fired?.Invoke(chordId));
+        }
+        if (key.Key is 0x5B or 0x5C)
+        {
+            // État par appui (thread du hook) : 0 aucun, 1 laissé au système, 2 traité par la politique. L'appui et son relâchement
+            // suivent la même voie même si la cible change entre les deux, pour ne jamais laisser Windows enfoncée.
+            int slot = key.Key == 0x5B ? 0 : 1;
+            bool up = kind is 0x101 or 0x105;
+            byte state = winPress[slot];
+            if (state == 0)
+                state = passThrough?.Invoke() == true ? (byte)1 : (byte)2;
+            winPress[slot] = up ? (byte)0 : state;
+            if (state == 1)
+                return CallNextHookEx(hook, code, message, data);
         }
         var result = policy.Feed((byte)key.Key, kind is 0x101 or 0x105);
         if (result.Down != 0)
