@@ -40,14 +40,17 @@ internal static class Installer
 
     internal static int Install(bool driver)
     {
-        // Aucune écriture de journal avant la copie dans Program Files (dossier encore non protégé).
+        // Avant la copie dans Program Files (dossier encore non protégé), le journal va dans %ProgramData%\Winlestia (voir Log.cs).
         Log.Suspended = true;
         bool reboot = false;
         if (driver && !DriverInstalled())
         {
             int code = InstallDriver(out reboot);
             if (code != 0)
+            {
+                Log.Write("Pilote : échec, code de sortie " + code);
                 return code;
+            }
         }
         try
         {
@@ -56,7 +59,10 @@ internal static class Installer
             Log.Suspended = false;
             Log.Write("Installation" + (driver ? " avec pilote" : ""));
             if (!CreateTask())
+            {
+                Log.Write("Tâche planifiée non créée : code de sortie 30");
                 return 30;
+            }
             int run = Schtasks("/Run /TN " + TaskName, out _);
             if (run != 0)
             {

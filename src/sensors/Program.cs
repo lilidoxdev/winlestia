@@ -17,8 +17,16 @@ internal static class Program
         string mode = args.FirstOrDefault()?.ToLowerInvariant() ?? "";
         if (mode is not ("run" or "install" or "uninstall"))
             return 1;
+        // Exception non rattrapée (hors du try ci-dessous) : tracée avant la fin du processus, y compris avant la copie.
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Write("Exception non gérée : "
+            + (e.ExceptionObject is Exception x ? Log.Describe(x) + " " + x.Message : "inconnue"));
         if (!IsElevated())
+        {
+            Log.Write("Mode " + mode + " : pas élevé (code " + NotElevated + ")");
             return NotElevated;
+        }
+        if (mode == "install")
+            Log.Write("Mode install, runtime " + Environment.Version + ", dossier " + AppContext.BaseDirectory);
         try
         {
             return mode switch

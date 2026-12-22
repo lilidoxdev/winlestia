@@ -165,7 +165,8 @@ internal sealed class SensorService(Action changed)
     readonly object gate = new();
     readonly Freshness checkedAt = new(() => Environment.TickCount64, 10000);
     string state = "absent"; bool driver, outdated, available;
-    string result = ""; int busy, refreshing;
+    // Code de la dernière tentative : code de sortie de l'assistant, 1223 (refus UAC), -1 exe absent, -2 délai, -3 exception.
+    string result = ""; int busy, refreshing, resultCode;
 
     static string InstalledExe => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Winlestia",
         "Sensors", "Winlestia.Sensors.exe");
@@ -241,7 +242,8 @@ internal sealed class SensorService(Action changed)
                 driver,
                 outdated,
                 available,
-                result = Volatile.Read(ref busy) == 1 ? "busy" : result
+                result = Volatile.Read(ref busy) == 1 ? "busy" : result,
+                code = resultCode
             };
     }
 
@@ -256,10 +258,15 @@ internal sealed class SensorService(Action changed)
         Task.Run(async () =>
         {
             string outcome;
+            int code = 0;
             try
             {
                 if (!File.Exists(ShippedExe))
+                {
+                    Store.Log("Capteurs: assistant livré introuvable (" + ShippedExe + ")");
                     outcome = "failed";
+                    code = -1;
+                }
                 else
                 {
                     var info = new ProcessStartInfo(ShippedExe, arguments)
@@ -271,22 +278,45 @@ internal sealed class SensorService(Action changed)
                     };
                     using var p = Process.Start(info);
                     if (p == null)
+                    {
+                        Store.Log("Capteurs: l'assistant n'a pas démarré (" + arguments + ")");
                         outcome = "failed";
+                        code = -3;
+                    }
                     else
                     {
                         // Attente bornée (10 min) : « busy » ne peut jamais rester coincé.
-                        outcome = p.WaitForExit(600000) ? SensorLogic.ResultFor(p.ExitCode) : "failed";
+                        if (p.WaitForExit(600000))
+                        {
+                            code = p.ExitCode;
+                            outcome = SensorLogic.ResultFor(code);
+                        }
+                        else
+                        {
+                            outcome = "failed";
+                            code = -2;
+                        }
+                        Store.Log("Capteurs: « " + arguments + " » terminé, code " + code + " -> " + outcome);
                     }
                 }
             }
-            catch (Win32Exception ex) when (ex.NativeErrorCode == 1223) { outcome = "declined"; }
-            catch (Exception ex) { Store.Log("Capteurs: " + ex.Message); outcome = "failed"; }
+            catch (Win32Exception ex) when (ex.NativeErrorCode == 1223) { outcome = "declined"; code = 1223; Store.Log("Capteurs: autorisation refusée (Win32 1223)"); }
+            catch (Win32Exception ex)
+            {
+                Store.Log("Capteurs: Win32 " + ex.NativeErrorCode + " 0x" + ex.HResult.ToString("X8") + " : " + ex.Message);
+                outcome = "failed";
+                code = ex.NativeErrorCode;
+            }
+            catch (Exception ex) { Store.Log("Capteurs: " + ex.GetType().Name + " 0x" + ex.HResult.ToString("X8") + " : " + ex.Message); outcome = "failed"; code = -3; }
             try
             {
                 // Laisse à la tâche lancée par l'assistant le temps de répondre avant de relire l'état.
                 await Task.Delay(1500);
                 lock (gate)
+                {
                     result = outcome;
+                    resultCode = code;
+                }
                 Refresh();
             }
             finally
