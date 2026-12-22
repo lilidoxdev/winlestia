@@ -36,6 +36,7 @@ internal static class Program
     [STAThread]
     internal static int Main(string[] args)
     {
+        Store.Log("démarrage pid=" + Environment.ProcessId + " args=" + string.Join(' ', args));
         var options = ParseOptions(args);
         // Reprise de la barre des tâches : doit rester avant tout le reste et ne dépendre d'aucun état de démarrage ultérieur,
         // car on l'appelle justement quand le shell est cassé.
@@ -152,7 +153,7 @@ internal static class Program
             return Verification.Web();
         if (args.Contains("--restore"))
         {
-            Process.Start(new ProcessStartInfo(Path.Combine(Store.Root, "SECOURS_BUREAU.exe")) { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(Path.Combine(Store.Root, "SECOURS_BUREAU.exe"), RescueLanguage.Argument()) { UseShellExecute = true });
             return 0;
         }
         return null;

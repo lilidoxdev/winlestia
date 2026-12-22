@@ -20,10 +20,33 @@ ColumnLayout {
     readonly property string sensorsState: sensors.state ?? "absent"
     readonly property string sensorsResult: sensors.result ?? ""
     readonly property bool sensorsOutdated: sensors.outdated ?? false
+    readonly property var update: Bridge.settings.update ?? {}
+    readonly property string updateStatus: update.status ?? "idle"
+    readonly property string updateVersion: update.version ?? ""
+    readonly property bool updateInstalling: update.installing ?? false
+    property bool updateConfirming: false
+    readonly property string updateHint: {
+        if (updateInstalling)
+            return qsTr("Téléchargement de l'installateur…");
+        switch (updateStatus) {
+        case "checking":
+            return qsTr("Recherche en cours…");
+        case "upToDate":
+            return qsTr("Winlestia est à jour");
+        case "available":
+            return qsTr("Version %1 disponible").arg(updateVersion);
+        case "error":
+            return qsTr("Mise à jour impossible : vérifiez la connexion");
+        }
+        return SettingsIndex.desc("update");
+    }
+    readonly property int sensorsCode: sensors.code ?? 0
     readonly property bool sensorsBusy: sensorsResult === "busy"
     property bool sensorsConsenting: false
 
     readonly property string sensorsActionLabel: {
+        if (!sensorsAvailable)
+            return "";
         if (sensorsState === "absent" || sensorsState === "noDriver")
             return qsTr("Installer");
         if (sensorsOutdated)
@@ -37,12 +60,14 @@ ColumnLayout {
         case "busy":
             return qsTr("Installation en cours…");
         case "declined":
-            return qsTr("Autorisation refusée");
+            return qsTr("Autorisation refusée") + " (" + sensorsCode + ")";
         case "failed":
-            return qsTr("Échec de l'installation");
+            return qsTr("Échec de l'installation") + " (" + sensorsCode + ")";
         case "reboot":
             return qsTr("Redémarrage de Windows requis pour terminer");
         }
+        if (!sensorsAvailable)
+            return qsTr("Capteur indisponible : l'assistant n'est pas livré avec cette installation");
         switch (sensorsState) {
         case "noDriver":
             return qsTr("Pilote PawnIO manquant");
@@ -183,7 +208,6 @@ ColumnLayout {
     SettingsSection {
         sectionId: "sensors"
         label: qsTr("Capteur de température")
-        shown: page.sensorsAvailable
 
         SettingsRow {
             rowId: "sensorsStatus"
@@ -211,7 +235,7 @@ ColumnLayout {
 
                 IconTextButton {
                     objectName: "sensorsRemoveButton"
-                    visible: page.sensorsState !== "absent"
+                    visible: page.sensorsAvailable && page.sensorsState !== "absent"
                     enabled: !page.sensorsBusy
                     text: qsTr("Retirer")
                     icon: "delete"
@@ -283,12 +307,21 @@ ColumnLayout {
                 }
             }
 
-            IconTextButton {
-                objectName: "restoreTaskbarButton"
-                text: qsTr("Rétablir")
-                icon: "desktop_windows"
-                type: IconTextButton.Tonal
-                onClicked: Bridge.action("restoreTaskbar", {})
+            target: hideTaskbar
+
+            SettingsSwitch {
+                id: hideTaskbar
+
+                objectName: "hideTaskbarToggle"
+                value: Bridge.settings.replaceTaskbar ?? true
+                onToggled: {
+                    Bridge.action("preference", {
+                        key: "replaceTaskbar",
+                        enabled: checked
+                    });
+                    // L'interrupteur ne montre que l'état enregistré : si le secours de la barre n'a pas démarré, il revient à faux.
+                    checked = Qt.binding(() => value);
+                }
             }
         }
     }
@@ -312,6 +345,71 @@ ColumnLayout {
                 font.pointSize: Appearance.font.size.small
                 font.weight: Font.Medium
                 color: Colours.palette.m3primary
+            }
+        }
+
+        SettingsRow {
+            rowId: "update"
+            preview: Component {
+                PagePreview {
+                    kind: "about"
+                }
+            }
+            hint: page.updateHint
+            hintColor: page.updateStatus === "error" ? Colours.palette.m3error : page.updateStatus === "available" ? Colours.palette.m3primary : Colours.palette.m3outline
+
+            IconTextButton {
+                objectName: "updateCheckButton"
+                enabled: page.updateStatus !== "checking" && !page.updateInstalling
+                text: page.updateStatus === "available" ? qsTr("Version %1 disponible — Télécharger et installer").arg(page.updateVersion) : qsTr("Rechercher des mises à jour")
+                icon: page.updateStatus === "available" ? "download" : "refresh"
+                type: IconTextButton.Tonal
+                onClicked: {
+                    if (page.updateStatus === "available")
+                        page.updateConfirming = true;
+                    else
+                        Bridge.action("checkUpdate", {});
+                }
+            }
+        }
+
+        SettingsRow {
+            rowId: "updateConfirm"
+            preview: Component {
+                PagePreview {
+                    kind: "about"
+                }
+            }
+            title: qsTr("Installer la mise à jour ?")
+            hint: qsTr("Winlestia va télécharger l'installateur de la version %1 depuis GitHub, puis le lancer. Windows vous demandera une autorisation.").arg(page.updateVersion)
+            below: true
+            shown: page.updateConfirming && page.updateStatus === "available" && !page.updateInstalling
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Appearance.spacing.small
+
+                Item {
+                    Layout.fillWidth: true
+                }
+
+                IconTextButton {
+                    objectName: "updateCancelButton"
+                    text: qsTr("Annuler")
+                    icon: "close"
+                    type: IconTextButton.Tonal
+                    onClicked: page.updateConfirming = false
+                }
+
+                IconTextButton {
+                    objectName: "updateConfirmButton"
+                    text: qsTr("Installer")
+                    icon: "check"
+                    onClicked: {
+                        page.updateConfirming = false;
+                        Bridge.action("installUpdate", {});
+                    }
+                }
             }
         }
 

@@ -275,8 +275,9 @@ class PointerMixin:
                 return
             ctypes.windll.kernel32.CloseHandle(handle)
         point = QCursor.pos()
-        screen = QApplication.screenAt(point) or QApplication.primaryScreen()
-        if screen != self._screen:
+        screen = QApplication.screenAt(point) or QApplication.primaryScreen()  # écran sous le curseur : bord, plein écran, peek
+        # L'écran de travail (barre, dock, tableau de bord) reste figé tant qu'un panneau est ouvert (cf. scale_frozen).
+        if screen != self._screen and not self.scale_frozen():
             self._screen = screen
             self.geometryChanged.emit()
             self.frameChanged.emit()

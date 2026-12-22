@@ -41,4 +41,13 @@ internal sealed record BridgeParts(
     SocialService Social,
     BookmarksService Bookmarks,
     string Directory,
-    global::PanneauxGlass.Winjets.WinjetsService? Winjets = null);
+    global::PanneauxGlass.Winjets.WinjetsService? Winjets = null,
+    global::PanneauxGlass.Music.IAudioCapture? MusicCapture = null,
+    System.Net.Http.HttpMessageHandler? MusicHttp = null);
+
+// Banc de test : aucune requête ne sort, toute tentative échoue comme un réseau coupé.
+internal sealed class OfflineHandler : System.Net.Http.HttpMessageHandler
+{
+    protected override System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request,
+        System.Threading.CancellationToken cancellationToken) => throw new System.Net.Http.HttpRequestException("hors ligne (test)");
+}

@@ -14,7 +14,7 @@ public class BridgeHandlerTests
     });
 
     [Fact]
-    public void RealTableRegistersExactlyTheSchemaActions() => Assert.Equal(140, QtShellBridge.ActionNames.Count);
+    public void RealTableRegistersExactlyTheSchemaActions() => Assert.Equal(158, QtShellBridge.ActionNames.Count);
 
     [Fact]
     public void UnknownCommandLeavesTheStateReply() => With(r =>
@@ -59,6 +59,7 @@ public class BridgeHandlerTests
     [Theory]
     [InlineData("{\"section\":\"social\"}", "settings,settings:social")]
     [InlineData("{\"section\":\"bookmarks\"}", "settings,settings:bookmarks")]
+    [InlineData("{\"section\":\"winjets\"}", "settings,settings:winjets")]
     [InlineData("{}", "settings")]
     [InlineData("{\"section\":\"autre\"}", "settings")]
     public void SettingsSignalFollowsTheSection(string args, string expected) => With(r =>
@@ -130,6 +131,14 @@ public class BridgeHandlerTests
         r.Pump();
         Assert.Equal(new[] { expected }, r.Owner.Calls);
         Assert.False(r.Bridge.DialogOpen);
+    });
+
+    [Fact]
+    public void HideWindowsTaskbarSwitchGoesThroughThePreferenceAction() => With(r =>
+    {
+        r.Run("preference", "{\"key\":\"replaceTaskbar\",\"enabled\":false}");
+        r.Run("preference", "{\"key\":\"replaceTaskbar\",\"enabled\":true}");
+        Assert.Equal(new[] { "SetTaskbar:False", "SetTaskbar:True" }, r.Owner.Calls);
     });
 
     [Fact]

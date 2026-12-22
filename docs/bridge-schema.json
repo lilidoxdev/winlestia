@@ -113,6 +113,14 @@
       "args": {},
       "required": []
     },
+    "checkUpdate": {
+      "args": {},
+      "required": []
+    },
+    "installUpdate": {
+      "args": {},
+      "required": []
+    },
     "captureExport": {
       "args": {
         "path": "string"
@@ -339,6 +347,71 @@
       },
       "required": []
     },
+    "linkOpenInbox": {
+      "args": {},
+      "required": []
+    },
+    "linkPairAccept": {
+      "args": {
+        "deviceId": "string"
+      },
+      "required": []
+    },
+    "linkPairReject": {
+      "args": {
+        "deviceId": "string"
+      },
+      "required": []
+    },
+    "linkPairRequest": {
+      "args": {
+        "deviceId": "string"
+      },
+      "required": []
+    },
+    "linkPing": {
+      "args": {
+        "deviceId": "string"
+      },
+      "required": []
+    },
+    "linkSendFiles": {
+      "args": {
+        "deviceId": "string",
+        "paths": "array<string>"
+      },
+      "required": []
+    },
+    "linkSetEnabled": {
+      "args": {
+        "enabled": "boolean"
+      },
+      "required": []
+    },
+    "linkStatus": {
+      "args": {},
+      "required": []
+    },
+    "linkTransferCancel": {
+      "args": {},
+      "required": []
+    },
+    "linkTransferDismiss": {
+      "args": {},
+      "required": []
+    },
+    "linkTrustedRemove": {
+      "args": {
+        "deviceId": "string"
+      },
+      "required": []
+    },
+    "linkUnpair": {
+      "args": {
+        "deviceId": "string"
+      },
+      "required": []
+    },
     "locate": {
       "args": {},
       "required": []
@@ -401,11 +474,27 @@
       },
       "required": []
     },
+    "musicCancel": {
+      "args": {},
+      "required": []
+    },
+    "musicClearHistory": {
+      "args": {},
+      "required": []
+    },
+    "musicRecognize": {
+      "args": {},
+      "required": []
+    },
     "openBluetooth": {
       "args": {},
       "required": []
     },
     "openFiles": {
+      "args": {},
+      "required": []
+    },
+    "openRecycleBin": {
       "args": {},
       "required": []
     },
@@ -436,7 +525,9 @@
       "required": []
     },
     "peripheralsRefresh": {
-      "args": {},
+      "args": {
+        "hold": "boolean"
+      },
       "required": []
     },
     "preference": {
@@ -929,6 +1020,15 @@
     "bookmarksRailVisible": {
       "enabled": "boolean"
     },
+    "link.deviceName": {
+      "value": "string"
+    },
+    "link.enabled": {
+      "enabled": "boolean"
+    },
+    "link.inbox": {
+      "value": "string"
+    },
     "clipboardHistory": {
       "enabled": "boolean"
     },
@@ -957,6 +1057,9 @@
       "enabled": "boolean"
     },
     "dockAutoHide": {
+      "enabled": "boolean"
+    },
+    "dockFloating": {
       "enabled": "boolean"
     },
     "dockScale": {
@@ -995,6 +1098,15 @@
     "motion": {
       "value": "number"
     },
+    "music.auddKey": {
+      "value": "string"
+    },
+    "music.enabled": {
+      "enabled": "boolean"
+    },
+    "music.service": {
+      "value": "string"
+    },
     "osd": {
       "enabled": "boolean"
     },
@@ -1015,6 +1127,9 @@
     },
     "quietFullscreen": {
       "enabled": "boolean"
+    },
+    "winKeyTarget": {
+      "value": "string"
     },
     "reducedEffects": {
       "enabled": "boolean"
@@ -1062,6 +1177,8 @@
     "quickTabs",
     "social",
     "bookmarks",
+    "link",
+    "music",
     "settings",
     "clipboard",
     "diagnostics",
@@ -1117,22 +1234,29 @@
     "close",
     "bookmarks",
     "social",
+    "link",
     "files",
     "lyrics",
     "quick",
     "lock",
     "sensors",
+    "update",
+    "music",
+    "music-open",
     "dock",
     "dictation:start",
     "dictation:stop",
     "dictation:keycancel",
-    "desktop.explorerRestarted"
+    "desktop.explorerRestarted",
+    "recycled",
+    "recycleEmptied"
   ],
   "clientOnlyEvents": [
     "mixer"
   ],
   "eventPrefixes": [
     "workspace:",
+    "settings:",
     "osd:volume:",
     "osd:brightness:",
     "shortcut-key:",

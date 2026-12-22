@@ -22,7 +22,7 @@ Item {
     readonly property Item page: loader.item
 
     function component(i: int): Component {
-        return [personalisation, docks, shortcuts, media, apps, files, general, winjets, lockPage][i];
+        return [personalisation, docks, shortcuts, media, apps, files, general, winjets, lockPage, linkPage][i];
     }
 
     function find(root: Item, id: string): Item {
@@ -129,6 +129,10 @@ Item {
     Component {
         id: lockPage
         PageLock {}
+    }
+    Component {
+        id: linkPage
+        PageLink {}
     }
 
     SequentialAnimation {

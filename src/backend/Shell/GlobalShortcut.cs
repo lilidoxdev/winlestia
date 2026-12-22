@@ -76,7 +76,7 @@ internal sealed class GlobalShortcut : IDisposable
     }
     internal GlobalShortcut(IntPtr hwnd, ShortcutPreferences preferences, ShortcutPreferences? palette = null,
         ShortcutPreferences? pin = null, ShortcutPreferences? capture = null, ShortcutPreferences? wallpaper = null,
-        ShortcutPreferences? settings = null, ShortcutPreferences? lockKeys = null)
+        ShortcutPreferences? settings = null, ShortcutPreferences? lockKeys = null, ShortcutPreferences? music = null)
     {
         window = hwnd;
         legacy = Reg(window, 1, 0x4003, 0x20);
@@ -93,6 +93,8 @@ internal sealed class GlobalShortcut : IDisposable
             Store.Log("Raccourci des paramètres · " + Label(settings.Modifiers, settings.Key) + " refusé : " + settingsFailure);
         if (lockKeys != null && !Chord("lock", lockKeys) && !TrySetLock(lockKeys.Modifiers, lockKeys.Key, out var lockFailure))
             Store.Log("Raccourci de verrouillage · " + Label(lockKeys.Modifiers, lockKeys.Key) + " refusé : " + lockFailure);
+        if (music != null && !Chord("music", music) && !TrySetMusic(music.Modifiers, music.Key, out var musicFailure))
+            Store.Log("Raccourci de reconnaissance musicale · " + Label(music.Modifiers, music.Key) + " refusé : " + musicFailure);
         if (wallpaper != null && !Chord("wallpaper", wallpaper) && !TrySetWallpaper(wallpaper.Modifiers, wallpaper.Key, out var failure))
         {
             Store.Log("Sélecteur de fonds d’écran · " + Label(wallpaper.Modifiers, wallpaper.Key) + " refusé : " + failure
@@ -156,6 +158,11 @@ internal sealed class GlobalShortcut : IDisposable
                     Unreg(window, lockId);
                 lockId = 0;
                 break;
+            case "music":
+                if (musicId != 0)
+                    Unreg(window, musicId);
+                musicId = 0;
+                break;
         }
     }
     // Enregistrement d'un raccourci en cours : toutes les liaisons RegisterHotKey sont libérées pour que l'interface reçoive les
@@ -196,6 +203,8 @@ internal sealed class GlobalShortcut : IDisposable
             yield return (settingsId, settingsModifiers | 0x4000, settingsKey);
         if (lockId != 0)
             yield return (lockId, lockModifiers | 0x4000, lockKey);
+        if (musicId != 0)
+            yield return (musicId, musicModifiers | 0x4000, musicKey);
         if (overviewId != 0 && overviewKeys.Length > 0)
             yield return (overviewId, overviewKeys[0].m | 0x4000, overviewKeys[0].k);
     }
@@ -236,6 +245,7 @@ internal sealed class GlobalShortcut : IDisposable
         => settingsId != 0,
         "overview" => overviewId != 0,
         "lock" => lockId != 0,
+        "music" => musicId != 0,
         _ => true
     }; internal bool WallpaperRegistered => wallpaperId != 0;
     internal uint WallpaperModifiers => wallpaperModifiers; internal uint WallpaperKey => wallpaperKey; internal bool WallpaperActive
@@ -276,6 +286,34 @@ internal sealed class GlobalShortcut : IDisposable
         wallpaperModifiers = nextModifiers;
         wallpaperKey = nextKey;
         WallpaperError = "";
+        return true;
+    }
+    // Reconnaissance musicale : liaisons 18/19, même mécanique que le verrouillage.
+    int musicId; uint musicModifiers, musicKey;
+    internal bool MatchesMusic(int id) => id == musicId && musicId != 0;
+    internal bool TrySetMusic(uint nextModifiers, uint nextKey, out string error)
+    {
+        error = "";
+        if (!ValidWallpaper(nextModifiers, nextKey))
+        {
+            error = "Cette combinaison n’est pas utilisable.";
+            return false;
+        }
+        if (musicId != 0 && nextModifiers == musicModifiers && nextKey == musicKey)
+            return true;
+        int candidate = musicId == 18 ? 19 : 18;
+        if (!Reg(window, candidate, nextModifiers | 0x4000, nextKey))
+        {
+            int code = LastCode;
+            error = code == 1409 ? "Cette combinaison est déjà utilisée par une autre application."
+                : "Windows refuse cette combinaison (" + code + ").";
+            return false;
+        }
+        if (musicId != 0)
+            Unreg(window, musicId);
+        musicId = candidate;
+        musicModifiers = nextModifiers;
+        musicKey = nextKey;
         return true;
     }
     // Verrouillage de l'écran : liaisons 16/17, même mécanique que les réglages.
@@ -359,6 +397,8 @@ internal sealed class GlobalShortcut : IDisposable
                 return TrySetSettings(nextModifiers, nextKey, out error);
             case "lock":
                 return TrySetLock(nextModifiers, nextKey, out error);
+            case "music":
+                return TrySetMusic(nextModifiers, nextKey, out error);
             default:
                 error = "Ce raccourci n’est pas modifiable.";
                 return false;
@@ -561,6 +601,8 @@ internal sealed class GlobalShortcut : IDisposable
             Unreg(window, overviewId);
         if (lockId != 0)
             Unreg(window, lockId);
+        if (musicId != 0)
+            Unreg(window, musicId);
         if (legacy)
             Unreg(window, 1);
         if (rescue)

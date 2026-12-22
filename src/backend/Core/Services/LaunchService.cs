@@ -142,6 +142,6 @@ internal sealed class LaunchService : ILaunchService
             message("Le secours indépendant est absent.\nDocuments\\SECOURS_BUREAU.exe peut également être utilisé.");
             return;
         }
-        Process.Start(new ProcessStartInfo(executable) { UseShellExecute = true });
+        Process.Start(new ProcessStartInfo(executable, RescueLanguage.Argument()) { UseShellExecute = true });
     }
 }

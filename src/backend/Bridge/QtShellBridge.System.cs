@@ -34,6 +34,7 @@ internal sealed partial class QtShellBridge
         public void SwitchDesktop(int target, int relative) => VirtualDesktops.SwitchTo(target, relative);
 
         public void EmptyRecycleBin() => RecycleActions.Empty();
+        public void OpenRecycleBin() => RecycleActions.Open();
         public void OpenFilesHandler() => FilesDefaultHandler.Open();
         public void SetClipboardText(string text) => System.Windows.Clipboard.SetText(text);
         public void Shutdown() => System.Windows.Application.Current.Shutdown();

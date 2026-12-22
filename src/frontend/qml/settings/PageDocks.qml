@@ -142,6 +142,23 @@ ColumnLayout {
             }
         }
 
+        SettingsRow {
+            rowId: "dockFloating"
+            target: floatingDock
+
+            SettingsSwitch {
+                id: floatingDock
+
+                objectName: "dockFloatingToggle"
+                enabled: !(Bridge.settings.dockAutoHide ?? true)
+                value: Bridge.settings.dockFloating ?? false
+                onToggled: Bridge.action("preference", {
+                    key: "dockFloating",
+                    enabled: checked
+                })
+            }
+        }
+
         SettingsSliderRow {
             id: iconRow
 

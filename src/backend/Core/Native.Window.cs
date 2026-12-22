@@ -70,8 +70,8 @@ internal static partial class Native
         string helper = Path.Combine(Store.Root, "SECOURS_BUREAU.exe");
         if (!File.Exists(helper))
             throw new FileNotFoundException("Le composant natif du Bureau est absent.");
-        using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(helper, hidden ? "--hide --silent"
-            : "--show-only --silent")
+        using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(helper, (hidden ? "--hide --silent " : "--show-only --silent ")
+            + RescueLanguage.Argument())
         {
             UseShellExecute = false,
             CreateNoWindow = true

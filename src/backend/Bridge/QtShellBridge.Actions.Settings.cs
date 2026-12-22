@@ -122,10 +122,9 @@ internal sealed partial class QtShellBridge
     void OnSettings(BridgeCall c)
     {
         Send("settings");
-        if (Text(c.Args, "section") == "social")
-            Send("settings:social");
-        else if (Text(c.Args, "section") == "bookmarks")
-            Send("settings:bookmarks");
+        string section = Text(c.Args, "section");
+        if (section is "social" or "bookmarks" or "winjets")
+            Send("settings:" + section);
     }
 
     [BridgeAction("wallpaperPicker")]
@@ -201,9 +200,37 @@ internal sealed partial class QtShellBridge
             case "lyrics":
                 Store.State.Lyrics = Flag(c.Args, "enabled");
                 break;
+            case "music.enabled":
+                Store.State.MusicEnabled = Flag(c.Args, "enabled");
+                if (!Store.State.MusicEnabled)
+                    music.Cancel();
+                Send("music");
+                break;
+            case "music.service":
+                Store.State.MusicService = Text(c.Args, "value") == "audd" ? "audd" : "shazam";
+                Send("music");
+                break;
+            case "music.auddKey":
+                {
+                    // Jamais journalisée : la clé passe directement au chiffrement DPAPI.
+                    string key = Text(c.Args, "value").Trim();
+                    if (key.Length > 256)
+                    {
+                        c.Notice = "Clé AudD trop longue : vérifie ce que tu as collé.";
+                        break;
+                    }
+                    Store.State.MusicAuddKey = key.Length > 0 ? global::PanneauxGlass.Music.MusicSecret.Protect(key) : "";
+                    c.Notice = key.Length > 0 ? "Clé AudD enregistrée" : "Clé AudD effacée";
+                    Send("music");
+                    break;
+                }
             case "quietFullscreen":
                 Store.State.QuietFullscreen = Flag(c.Args, "enabled");
                 ApplyQuiet();
+                break;
+            case "winKeyTarget":
+                Store.State.WinKeyTarget = global::PanneauxGlass.WinKeyTarget.Normalize(Text(c.Args, "value"));
+                owner.SyncWindowsKey();
                 break;
             case "desktopIndicator":
                 Store.State.DesktopIndicator = Flag(c.Args, "enabled");
@@ -214,6 +241,24 @@ internal sealed partial class QtShellBridge
             case "autoCloseOnLeave":
                 Store.State.AutoCloseOnLeave = Flag(c.Args, "enabled");
                 break;
+            case "link.enabled":
+                Store.State.LinkEnabled = Flag(c.Args, "enabled") || Flag(c.Args, "value");
+                link.SetEnabled(Store.State.LinkEnabled);
+                break;
+            case "link.deviceName":
+                {
+                    string name = Text(c.Args, "value").Trim();
+                    Store.State.LinkDeviceName = name.Length <= 64 ? name : name[..64];
+                    link.Restart();
+                    break;
+                }
+            case "link.inbox":
+                {
+                    string inbox = Text(c.Args, "value").Trim();
+                    Store.State.LinkInbox = inbox.Length <= 260 ? inbox : "";
+                    link.Restart();
+                    break;
+                }
             case "peripheralBattery":
                 Store.State.PeripheralBatteryEnabled = Flag(c.Args, "enabled");
                 UpdatePeripherals();
@@ -284,6 +329,9 @@ internal sealed partial class QtShellBridge
                 break;
             case "dockAutoHide":
                 Store.State.DockAutoHide = Flag(c.Args, "enabled");
+                break;
+            case "dockFloating":
+                Store.State.DockFloating = Flag(c.Args, "enabled");
                 break;
             case "dockScale":
                 Store.State.DockScale = (int)Math.Round(Math.Clamp(Number(c.Args, "value"), 75, 150));

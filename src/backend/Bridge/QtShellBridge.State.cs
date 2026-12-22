@@ -45,6 +45,8 @@ internal sealed partial class QtShellBridge
             quickTabs = Store.State.QuickTabs.Select(t => new { id = t.Id, name = t.Name }).ToArray(),
             social = social.Snapshot(),
             bookmarks = bookmarks.Snapshot(),
+            link = link.Snapshot(),
+            music = music.Snapshot(),
             quick = QuickSnapshot(),
             peripherals = PeripheralsState(),
             @lock = Lock.Snapshot(),
@@ -52,9 +54,13 @@ internal sealed partial class QtShellBridge
             {
                 @lock = Lock.SettingsSnapshot(),
                 sensors = SensorsSnapshot(),
+                update = UpdateSnapshot(),
                 dockBar = Store.State.DockBar.ToArray(),
                 dockDrawer = Store.State.DockDrawer.ToArray(),
+                recycleFull = RecycleActions.IsFull(),
                 dataFolder = Store.DataDir,
+                link = new { enabled = Store.State.LinkEnabled, deviceName = Store.State.LinkDeviceName, inbox = Store.State.LinkInbox },
+                music = new { enabled = Store.State.MusicEnabled, service = Store.State.MusicService, hasAuddKey = (Store.State.MusicAuddKey ?? "").Length > 0 },
                 version = (System.Reflection
                     .Assembly
                     .GetExecutingAssembly()
@@ -73,6 +79,7 @@ internal sealed partial class QtShellBridge
                 pill = Store.State.Pill,
                 lyrics = Store.State.Lyrics,
                 quietFullscreen = Store.State.QuietFullscreen,
+                winKeyTarget = PanneauxGlass.WinKeyTarget.Normalize(Store.State.WinKeyTarget),
                 desktopIndicator = Store.State.DesktopIndicator,
                 hoverTabs = Store.State.HoverTabs,
                 autoCloseOnLeave = Store.State.AutoCloseOnLeave,
@@ -112,6 +119,7 @@ internal sealed partial class QtShellBridge
                 dockScale = Store.State.DockScale,
                 uiScalePercent = Store.State.UiScalePercent,
                 dockAutoHide = Store.State.DockAutoHide,
+                dockFloating = Store.State.DockFloating,
                 socialRailVisible = Store.State.SocialRailVisible,
                 clipboardImages = Store.State.ClipboardImages,
                 clipboardLimit = Store.State.ClipboardLimit,

@@ -155,6 +155,42 @@ class RefreshOrderTests(unittest.TestCase):
         self.assertTrue(calls)
 
 
+class WorkScreenFrozenTests(unittest.TestCase):
+    def poll(self, frozen):
+        a, b = Screen('A'), Screen('B')
+        for s in (a, b):
+            s.geometry = lambda: SimpleNamespace(top=lambda: 0, center=lambda: SimpleNamespace(x=lambda: 500))
+        host = Host(())
+        host._screen = a
+        host.geometryChanged = Signal()
+        host.changed = Signal()
+        host.poll_file_drag = lambda: None
+        host.modal = False
+        host.top = SimpleNamespace(isVisible=lambda: False)
+        host.args = SimpleNamespace(backend_pid=0)
+        host.edge_policy = SimpleNamespace(away_since=0)
+        host.quiet_slow = lambda: True
+        host.top_shown = lambda: False
+        host.scale_frozen = lambda: frozen
+        host._state = {}
+        host._backend_fullscreen = False
+        host.fullscreen = lambda s=None: False
+        pt = SimpleNamespace(x=lambda: 500, y=lambda: 300)
+        with mock.patch.object(bridge_pointer.QCursor, 'pos', return_value=pt), mock.patch.object(
+            bridge_pointer.QApplication, 'screenAt', return_value=b
+        ), mock.patch.object(bridge_pointer.QApplication, 'screens', return_value=[a, b]):
+            host._poll_pointer()
+        return host, a, b
+
+    def test_open_panel_keeps_work_screen(self):
+        host, a, _ = self.poll(True)
+        self.assertIs(host._screen, a)
+
+    def test_closed_panel_follows_cursor(self):
+        host, _, b = self.poll(False)
+        self.assertIs(host._screen, b)
+
+
 class PointerPaceTests(unittest.TestCase):
     def pace(self, y):
         host = Host(('A',))

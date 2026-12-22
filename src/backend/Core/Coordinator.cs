@@ -106,7 +106,7 @@ internal sealed partial class Coordinator : IDisposable
         source = HwndSource.FromHwnd(hwnd);
         var global = hotkeys = new GlobalShortcut(hwnd, Store.State.Shortcut, Store.State.PaletteShortcut, Store.State.PinShortcut,
             Store.State.CaptureShortcut, Store.State.WallpaperShortcut, Store.State.SettingsShortcut,
-            Store.State.LockShortcut);
+            Store.State.LockShortcut, Store.State.MusicShortcut);
         Keys = new ShortcutBindings(global, BuildRail, RefreshPaletteLabels);
         foreach (var model in Store.State.Boards)
             Boards.Add(new BoardWindow(this, model));
@@ -168,6 +168,8 @@ internal sealed partial class Coordinator : IDisposable
         }
         taskbar = new ShellTaskbar(this);
         StartTaskbar();
+        if (!preview)
+            taskbar.SyncWindowsKey();
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += DisplayChanged;
         Microsoft.Win32.SystemEvents.PowerModeChanged += PowerModeChanged;
         if (preview)
@@ -232,6 +234,9 @@ internal sealed partial class Coordinator : IDisposable
         {
             case HotkeyAction.Lock:
                 QtShell?.LockNow();
+                break;
+            case HotkeyAction.Music:
+                QtShell?.MusicShortcut();
                 break;
             case HotkeyAction.Rescue:
                 Rescue();

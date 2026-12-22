@@ -238,6 +238,10 @@ Window {
     // Barre fixe (dockAutoHide désactivé) : pleine largeur, jamais masquée, réserve le bord bas (appbar côté backend).
     // En plein écran elle redevient le dock flottant révélé à la demande.
     readonly property bool pinned: Bridge.dockStatic && !Bridge.screenFullscreen && !Bridge.dockQuiet
+    // Option dockFloating : le dock fixe garde sa largeur de contenu, arrondi et centré, avec la marge basse du dock flottant (flat = barre pleine largeur).
+    readonly property bool flat: pinned && !Bridge.dockFloating
+    readonly property real bottomGap: Bridge.screenFullscreen ? 12 : Math.max(Bridge.workInsetBottom ?? 0, Config.border.thickness)
+    onFlatChanged: reportBar()
     onPinnedChanged: {
         if (pinned)
             shown = true;
@@ -246,7 +250,7 @@ Window {
     }
     function reportBar() {
         // Barre fixe posée au ras du bord d'écran (recouvre la bande du cadre) : réservation = hauteur visible exacte.
-        Bridge.reportDockBar(pinned ? height : 0);
+        Bridge.reportDockBar(pinned ? height + (flat ? 0 : bottomGap) : 0);
     }
     // Effets allégés : pas de glissement, juste un court fondu d'opacité (le décalage reste 0, donc le contour ne bouge pas non plus).
     property bool reduced: Appearance.reducedEffects
@@ -317,7 +321,7 @@ Window {
     // Largeur voulue = contenu réel (icônes épinglées + en cours incluses) ; plafonnée à l'écran, la liste d'applis défile alors.
     readonly property real sideMargins: 2 * (Bridge.frameEnabled && !Bridge.screenFullscreen ? 34 : Appearance.spacing.large)
     readonly property real wantedWidth: Math.max(customWidth > 0 ? Math.max(Math.round(Appearance.px(560)), customWidth) : Math.round(Appearance.px(560)), dockRow.implicitWidth + sideMargins)
-    readonly property real targetWidth: pinned ? Bridge.screenWidth : Math.min(Bridge.screenWidth - 24, wantedWidth)
+    readonly property real targetWidth: flat ? Bridge.screenWidth : Math.min(Bridge.screenWidth - 24, wantedWidth)
     // La fenêtre ne s'anime jamais : elle saute à la largeur finale quand elle grandit et garde sa largeur tant que le rétrécissement
     // visuel dure. Seule la pilule (visualWidth : fond verre natif via panelWidth + rognage du contenu) s'anime, centrée dans la fenêtre.
     property real visualWidth: targetWidth
@@ -335,7 +339,7 @@ Window {
     }
     onVisualWidthChanged: Bridge.updateSurfaces()
     Behavior on visualWidth {
-        enabled: dock.ready && dock.visible && !Appearance.reducedEffects && !dock.pinned
+        enabled: dock.ready && dock.visible && !Appearance.reducedEffects && !dock.flat
         Anim {
             id: widthAnim
             duration: Appearance.anim.durations.expressiveFastSpatial
@@ -355,13 +359,13 @@ Window {
     function sz(value) {
         return Math.max(1, Math.round(Appearance.px(value) * dockScale));
     }
-    height: pinned ? sz(48) : sz(68)
+    height: flat ? sz(48) : sz(68)
     onHeightChanged: {
         Bridge.updateSurfaces();
         reportBar();
     }
     x: Bridge.screenX + (Bridge.screenWidth - windowWidth) / 2
-    y: Bridge.screenY + Bridge.screenHeight - height - (pinned ? 0 : Bridge.screenFullscreen ? 12 : Math.max(Bridge.workInsetBottom ?? 0, Config.border.thickness))
+    y: Bridge.screenY + Bridge.screenHeight - height - (flat ? 0 : bottomGap)
     visible: (Bridge.settings.dockVisible ?? Bridge.taskbarEnabled) && shownCore && ((!Bridge.screenFullscreen && !Bridge.dockQuiet) || Bridge.dockPeek)
     // Révélation en plein écran (Win seul) : le dock prend l'activation ; la perdre (retour au jeu) referme la révélation.
     // Activation différée : les flags (WindowDoesNotAcceptFocus) sont appliqués avant ; un activeChanged(false) avant la première activation est ignoré.
@@ -446,8 +450,8 @@ Window {
             RowLayout {
                 id: dockRow
                 anchors.fill: parent
-                anchors.topMargin: dock.pinned ? 0 : Appearance.padding.smaller
-                anchors.bottomMargin: dock.pinned ? 0 : Appearance.padding.smaller
+                anchors.topMargin: dock.flat ? 0 : Appearance.padding.smaller
+                anchors.bottomMargin: dock.flat ? 0 : Appearance.padding.smaller
                 anchors.leftMargin: Bridge.frameEnabled && !Bridge.screenFullscreen ? 34 : Appearance.spacing.large
                 anchors.rightMargin: Bridge.frameEnabled && !Bridge.screenFullscreen ? 34 : Appearance.spacing.large
                 spacing: Appearance.padding.small
@@ -484,10 +488,61 @@ Window {
                 }
                 IconButton {
                     objectName: "dockRecycle"
+                    id: recycleButton
                     visible: dock.launcherShown("recycle")
-                    icon: "delete"
+                    icon: Bridge.settings.recycleFull ? "delete_forever" : "delete"
                     type: IconButton.Text
-                    onClicked: Bridge.action("emptyRecycleBin", {})
+                    // Retour visuel bref (accent de la palette) après un envoi à la Corbeille ; un seul Timer one-shot, rien au repos.
+                    checked: recycleFlash
+                    property bool recycleFlash: false
+                    Accessible.name: qsTr("Corbeille")
+                    onClicked: Bridge.action("openRecycleBin", {})
+                    Timer {
+                        id: recycleFlashTimer
+                        interval: 900
+                        repeat: false
+                        onTriggered: recycleButton.recycleFlash = false
+                    }
+                    Connections {
+                        target: Bridge
+                        function onShellEvent(event) {
+                            if (event === "recycled") {
+                                recycleButton.recycleFlash = true;
+                                recycleFlashTimer.restart();
+                            }
+                        }
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        acceptedButtons: Qt.RightButton
+                        onClicked: dock.showMenu("recycle", {
+                            name: qsTr("Corbeille")
+                        }, recycleButton)
+                    }
+                    // Fichiers glissés depuis l'Explorateur ou Fichiers : envoyés à la Corbeille (action recycleFiles, confirmations Windows).
+                    DropArea {
+                        anchors.fill: parent
+                        onDropped: drop => {
+                            const paths = [];
+                            for (const url of drop.urls) {
+                                const text = String(url);
+                                if (text.startsWith("file:"))
+                                    paths.push(decodeURIComponent(text.replace(/^file:\/\/\//, "")));
+                            }
+                            if (paths.length > 0)
+                                Bridge.action("recycleFiles", {
+                                    paths: paths
+                                });
+                        }
+                    }
+                    HoverHandler {
+                        id: recycleHover
+                    }
+                    ShellToolTip {
+                        visible: recycleHover.hovered
+                        delay: 400
+                        text: qsTr("Ouvrir la Corbeille")
+                    }
                 }
                 IconButton {
                     objectName: "dockFiles"
@@ -519,7 +574,7 @@ Window {
                     Layout.fillWidth: true
                     implicitWidth: appsRow.width
                     // Barre pleine largeur : les applications sont centrées dans l'espace libre (le tiroir/zone système reste à droite).
-                    leftMargin: dock.pinned ? Math.max(0, (width - appsRow.width) / 2) : 0
+                    leftMargin: dock.flat ? Math.max(0, (width - appsRow.width) / 2) : 0
                     implicitHeight: dock.sz(44)
                     contentWidth: appsRow.width
                     clip: true
@@ -973,6 +1028,49 @@ Window {
             key: "dockWidth",
             value: dock.targetWidth
         })
+    }
+    // Winlestia Link : des fichiers déposés sur le dock partent vers le téléphone appairé et joignable. Rien tant qu'il n'y en a pas.
+    DropArea {
+        id: linkDrop
+        objectName: "dockLinkDrop"
+        anchors.fill: parent
+        enabled: Bridge.link.canSend
+        onEntered: drag => {
+            drag.accepted = drag.hasUrls && Bridge.linkTools.hasLocalFiles(drag.urls);
+        }
+        onDropped: drop => {
+            if (drop.hasUrls && Bridge.linkTools.sendFiles(Bridge.link.sendTarget.id, drop.urls))
+                drop.acceptProposedAction();
+        }
+
+        Rectangle {
+            objectName: "dockLinkChip"
+            anchors.centerIn: parent
+            visible: linkDrop.containsDrag
+            width: Math.min(parent.width - Appearance.padding.large * 2, chipRow.implicitWidth + Appearance.padding.large * 2)
+            height: chipRow.implicitHeight + Appearance.padding.normal * 2
+            radius: Appearance.rounding.full
+            color: Colours.palette.m3primaryContainer
+
+            Row {
+                id: chipRow
+                anchors.centerIn: parent
+                spacing: Appearance.spacing.small
+
+                MaterialIcon {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "send_to_mobile"
+                    color: Colours.palette.m3onPrimaryContainer
+                }
+
+                StyledText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: qsTr("Envoyer à %1").arg(Bridge.link.sendTarget.name ?? "")
+                    color: Colours.palette.m3onPrimaryContainer
+                    elide: Text.ElideRight
+                }
+            }
+        }
     }
     Connections {
         target: Bridge

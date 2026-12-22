@@ -380,7 +380,7 @@ Window {
     Shockwave {
         id: shockwave
         shell: window
-        enabled: Bridge.settings.shockwave ?? true
+        wanted: Bridge.settings.shockwave ?? true
     }
     function openMode(mode) {
         // Un second événement palette sur la palette déjà ouverte la ferme (même chemin que Échap).
@@ -416,12 +416,14 @@ Window {
             }
             mode = "dashboard";
         }
-        if (mode === "dashboard" || mode === "media" || mode === "performance" || mode === "access") {
+        if (mode === "dashboard" || mode === "media" || mode === "music" || mode === "performance" || mode === "access") {
             extraOpen = false;
             pageMode = "dashboard";
             // Les modes explicites choisissent leur onglet ; une ouverture simple ou une bascule garde le dernier onglet de la session.
             if (mode === "media")
                 drawer.dashState.currentTab = 1;
+            else if (mode === "music")
+                drawer.dashState.currentTab = 0;
             else if (mode === "performance")
                 drawer.dashState.currentTab = 2;
             else if (mode === "access")
@@ -922,6 +924,11 @@ Window {
     Dock {
         id: bottomDock
         objectName: "bottomDock"
+    }
+    // Carte Winlestia Link : fenêtre chargée seulement tant qu'une demande attend une réponse ou qu'une réception est affichée.
+    Loader {
+        active: (Bridge.link.pendingPair !== null && Bridge.link.pendingPair !== undefined) || Bridge.link.hasIncoming === true
+        sourceComponent: LinkPairPrompt {}
     }
     SocialRail {
         id: socialRail

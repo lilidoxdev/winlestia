@@ -101,6 +101,7 @@ internal sealed class StubSystem : IAudioPort, IWifiPort, IDesktopPort, IWallpap
     public void SwitchDesktop(int target, int relative) => Log("SwitchDesktop:" + target + ":" + relative);
 
     public void EmptyRecycleBin() => Log("EmptyRecycleBin");
+    public void OpenRecycleBin() => Log("OpenRecycleBin");
     public void OpenFilesHandler() => Log("OpenFilesHandler");
     public void SetClipboardText(string text) => Log("SetClipboardText:" + text);
     public string? PickFolder()

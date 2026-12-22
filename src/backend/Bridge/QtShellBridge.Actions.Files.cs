@@ -83,7 +83,19 @@ internal sealed partial class QtShellBridge
     [BridgeAction("emptyRecycleBin")]
     void OnEmptyRecycleBin(BridgeCall c)
     {
-        shellPort.EmptyRecycleBin();
+        // Confirmation native de Windows (aucun flag de suppression silencieuse) : l'appel peut attendre l'utilisateur, hors du fil du pipe.
+        _ = Task.Run(() =>
+        {
+            shellPort.EmptyRecycleBin();
+            RecycleActions.Invalidate();
+            Send("recycleEmptied");
+        });
+    }
+
+    [BridgeAction("openRecycleBin")]
+    void OnOpenRecycleBin(BridgeCall c)
+    {
+        shellPort.OpenRecycleBin();
     }
 
     [BridgeAction("desktopSwitch")]
@@ -110,7 +122,10 @@ internal sealed partial class QtShellBridge
     void OnRecycleFiles(BridgeCall c)
     {
         if (c.Args.TryGetProperty("paths", out var paths) && paths.ValueKind == JsonValueKind.Array)
-            RecycleActions.Recycle(paths.EnumerateArray().Select(p => p.GetString() ?? "").ToArray());
+        {
+            if (RecycleActions.Recycle(paths.EnumerateArray().Select(p => p.GetString() ?? "").ToArray()) > 0)
+                Send("recycled");   // retour visuel de l'icône Corbeille du dock
+        }
     }
 
     [BridgeAction("dockApp")]

@@ -242,8 +242,12 @@ class StateMixin:
             if event == 'files':
                 self.action('fileResults', {})
                 continue
-            if event in ('quick', 'lock', 'sensors'):
+            if event in ('quick', 'lock', 'sensors', 'update', 'music'):
                 self.action('state', {})  # radios, micro, éveil : rafraîchit Bridge.quick sans attendre le prochain sondage
+                continue
+            if event == 'music-open':  # raccourci de reconnaissance musicale : tableau de bord, carte Média
+                open_trace.begin('event ' + event)
+                self.navigate('music')
                 continue
             if event == 'lyrics':
                 self.lyrics_event()
@@ -251,6 +255,8 @@ class StateMixin:
             if event.startswith('dictation:'):
                 self.dictation_event(event)
                 continue
+            if event in ('recycled', 'recycleEmptied'):
+                self.action('state', {})  # Corbeille pleine/vide : l'icône du dock suit ; l'évènement continue vers QML
             if event == 'dock':
                 self.force_dock = time.monotonic() + 3
                 if self.dock_peek_toggle() in ('off', 'ignored'):

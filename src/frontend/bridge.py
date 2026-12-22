@@ -19,6 +19,7 @@ from bridge_actions import ActionMixin
 from bridge_assets import AssetMixin
 from bridge_client import PipeClient
 from bridge_dictation import DictationMixin
+from bridge_link import LinkBridge, link_state
 from bridge_lyrics import LyricsMixin
 from bridge_palette import PaletteMixin
 from bridge_pointer import PointerMixin
@@ -222,12 +223,19 @@ class Bridge(
         except (OSError, ValueError):
             self.city = ''
         self._winjets = WinjetsBridge(self)
+        self._link_tools = LinkBridge(self)
         self.init_tutorial()
         self.changed.connect(self.tutorial_check)
         self.frameChanged.connect(self.tutorial_check)
 
     # Winjets : géométrie, expressions et actions (bridge_winjets.py), lues par qml/winjets/ et la page Réglages.
     winjets = Property(QObject, lambda s: s._winjets, constant=True)
+
+    # Winlestia Link : état poussé `link` normalisé (bridge_link.link_state) et actions locales (sélecteurs, envoi).
+    link = Property('QVariantMap', lambda s: link_state(s._state.get('link')), notify=changed)
+    linkTools = Property(QObject, lambda s: s._link_tools, constant=True)
+    # Reconnaissance musicale : état poussé `music` (écoute, résultat, historique), lu par la carte Média du tableau de bord.
+    music = Property('QVariantMap', lambda s: s._state.get('music') or {}, notify=changed)
 
     languageMode = Property(str, lambda s: app_state.TRANSLATOR.mode, notify=changed)
 
@@ -487,6 +495,10 @@ class Bridge(
         and bool(s._state.get('taskbarEnabled', s.args.preview))
         and not bool(s._state.get('settings', {}).get('dockAutoHide', True)),
         notify=changed,
+    )
+    # Barre fixe en dock arrondi flottant (dockFloating) : largeur de contenu, centré, marge basse, toujours visible.
+    dockFloating = Property(
+        bool, lambda s: s.dockStatic and bool(s._state.get('settings', {}).get('dockFloating', False)), notify=changed
     )
     dockVisible = Property(bool, lambda s: bool(s._state.get('settings', {}).get('dockVisible', True)), notify=changed)
 

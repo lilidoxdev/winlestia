@@ -12,6 +12,7 @@ internal sealed partial class Coordinator : IBridgeOwner
     global::PanneauxGlass.Winjets.WinjetsService? IBridgeOwner.Winjets => winjets;
 
     void IBridgeOwner.SyncTray() => SyncTray();
+    void IBridgeOwner.SyncWindowsKey() => controller.Dispatcher.BeginInvoke(() => taskbar?.SyncWindowsKey());
     void IBridgeOwner.SetTheme(string id) => SetTheme(id);
     void IBridgeOwner.SetTaskbar(bool enabled) => SetTaskbar(enabled);
     void IBridgeOwner.SuspendTaskbar() => SuspendTaskbar();

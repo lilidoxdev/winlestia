@@ -74,6 +74,9 @@ class ActionMixin:
         if name == 'preference' and args.get('key') == 'dockAutoHide':
             self._state.setdefault('settings', {})['dockAutoHide'] = bool(args.get('enabled', True))
             self.changed.emit()
+        if name == 'preference' and args.get('key') == 'dockFloating':
+            self._state.setdefault('settings', {})['dockFloating'] = bool(args.get('enabled', False))
+            self.changed.emit()
         if name == 'preference' and args.get('key') == 'uiScalePercent':
             self._state.setdefault('settings', {})['uiScalePercent'] = clamp_multiplier(args.get('value', 100))
             self.changed.emit()

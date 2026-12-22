@@ -69,6 +69,7 @@ internal interface IDisplayPort
 internal interface IShellPort
 {
     void EmptyRecycleBin();
+    void OpenRecycleBin();
     void OpenFilesHandler();
     void SetClipboardText(string text);
     string? PickFolder();

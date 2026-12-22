@@ -17,6 +17,14 @@ public class DockBarTests
     }
 
     [Fact]
+    public void FloatingDockDefaultsToOffAndRoundTrips()
+    {
+        Assert.False(new Preferences().DockFloating);
+        Assert.False(JsonSerializer.Deserialize<Preferences>("{\"DockAutoHide\":false}")!.DockFloating);
+        Assert.True(JsonSerializer.Deserialize<Preferences>("{\"DockFloating\":true}")!.DockFloating);
+    }
+
+    [Fact]
     public void BarInsetScalesAndIgnoresNonPositiveHeights()
     {
         Assert.Equal(0, DockBarGeometry.BarInset(0, 1.5));

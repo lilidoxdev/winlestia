@@ -27,7 +27,7 @@ public class BridgeSystemTests
         // 128 -> 135 : bluetoothDevice, openBluetooth, peripheralKind, peripheralVisibility, peripheralsRefresh (périphériques),
         // locate (position à la demande), uninstall (désinstallation depuis le shell).
         // 135 -> 136 : trayClick (clic natif sur une icône de notification).
-        Assert.Equal(140,QtShellBridge.ActionNames.Count);
+        Assert.Equal(158,QtShellBridge.ActionNames.Count);
         Assert.Equal(QtShellBridge.ActionNames.Count, QtShellBridge.ActionNames.Distinct().Count());
     }
 
@@ -133,7 +133,14 @@ public class BridgeSystemTests
     public void EmptyRecycleBinGoesThroughTheSystemSeam() => With(r =>
     {
         r.Run("emptyRecycleBin");
-        Assert.Equal(new[] { "EmptyRecycleBin" }, r.Sys.Calls);
+        Assert.True(r.Sys.WaitFor("EmptyRecycleBin"));
+    });
+
+    [Fact]
+    public void OpenRecycleBinGoesThroughTheSystemSeam() => With(r =>
+    {
+        r.Run("openRecycleBin");
+        Assert.Equal(new[] { "OpenRecycleBin" }, r.Sys.Calls);
     });
 
     [Fact]

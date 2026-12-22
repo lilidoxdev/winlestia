@@ -70,6 +70,10 @@ internal sealed partial class QtShellBridge : IDisposable
     readonly SocialService social;
     readonly global::PanneauxGlass.Winjets.WinjetsService? winjets;
     readonly BookmarksService bookmarks;
+    // Winlestia Link : aucune socket tant que link.enabled est faux ; notifications via le ballon de la zone de notification.
+    readonly global::PanneauxGlass.Link.LinkService link;
+    // Reconnaissance musicale : capture et réseau uniquement à la demande.
+    readonly global::PanneauxGlass.Music.MusicService music;
     readonly OutsideDismiss dismissal;
     readonly string root, cache;
     Process? frontend;
@@ -158,6 +162,8 @@ internal sealed partial class QtShellBridge : IDisposable
         bars = parts.Bars;
         social = parts.Social;
         bookmarks = parts.Bookmarks;
+        link = NewLink(parts.Directory);
+        music = NewMusic(parts.Directory, parts.MusicCapture ?? new global::PanneauxGlass.Music.SilentCapture(), parts.MusicHttp ?? new OfflineHandler());
         winjets = parts.Winjets;
         dictation = null!;
         dismissal = null!;
@@ -235,6 +241,9 @@ internal sealed partial class QtShellBridge : IDisposable
         _ = social.Start();
         bookmarks = new BookmarksService(dispatcher, () => Send("bookmarks"));
         bookmarks.Start();
+        link = NewLink(Store.DataDir);
+        music = NewMusic(Store.DataDir, null, null);
+        link.SetEnabled(Store.State.LinkEnabled);
         networkChanged = () =>
         {
             if (!disposed)
@@ -292,8 +301,17 @@ internal sealed partial class QtShellBridge : IDisposable
             AttachFrontendJob(process);
             Store.Log("Frontend lancé · t+" + (int)(DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds + " ms");
             // Sans console, une trace Python disparaîtrait : on la garde dans glass.log.
+            lock (stderrTail)
+                stderrTail.Clear();
             process.ErrorDataReceived += (_, line) =>
             {
+                if (!string.IsNullOrWhiteSpace(line.Data))
+                    lock (stderrTail)
+                    {
+                        stderrTail.Enqueue(line.Data);
+                        while (stderrTail.Count > 40)
+                            stderrTail.Dequeue();
+                    }
                 if (!disposed && !string.IsNullOrWhiteSpace(line.Data))
                     Store.Log("Qt · "
                 + line.Data);
@@ -310,6 +328,9 @@ internal sealed partial class QtShellBridge : IDisposable
             throw;
         }
     }
+
+    // Les ~40 dernières lignes de stderr du frontend, relues dans glass.log lors d'un arrêt inattendu.
+    readonly Queue<string> stderrTail = new();
 
     // Arrête puis libère un processus du frontend ; sans effet (et sans exception) s'il est déjà libéré. L'appelant met son champ à null.
     static void StopProcess(Process? process)
@@ -340,6 +361,20 @@ internal sealed partial class QtShellBridge : IDisposable
         if (disposed || !ReferenceEquals(frontend, process))
             return;
         bool crashed = !active && (DateTime.UtcNow - launched).TotalSeconds < 10;
+        // Diagnostic : code de sortie, durée de vie, connexion et fin de stderr (le frontend peut mourir sans rien écrire dans son journal).
+        try
+        {
+            Store.Log($"Frontend terminé · code=0x{process.ExitCode:X8} · durée={(DateTime.UtcNow - launched).TotalSeconds:F1} s · connecté={(Volatile.Read(ref firstReply) == 1 ? "oui" : "non")}");
+            string[] tail;
+            lock (stderrTail)
+                tail = stderrTail.ToArray();
+            if (tail.Length > 0)
+                Store.Log("Frontend · dernières lignes stderr :" + Environment.NewLine + string.Join(Environment.NewLine, tail));
+        }
+        catch (Exception ex)
+        {
+            Store.Log("Frontend terminé · diagnostic indisponible : " + ex.Message);
+        }
         Store.Log((crashed ? "Le moteur Qt n'a pas démarré." : "Le moteur Qt s'est arrêté.") + " La barre Windows est rétablie.");
         dockPreview.Close();
         tiler.SetEnabled(false);
@@ -433,6 +468,8 @@ internal sealed partial class QtShellBridge : IDisposable
         dockPreview.Dispose();
         social.Dispose();
         bookmarks.Dispose();
+        link.Dispose();
+        music.Dispose();
         explorer.Dispose();
         dismissal.Dispose();
         cli?.Dispose();

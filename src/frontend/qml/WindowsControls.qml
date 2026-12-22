@@ -222,8 +222,11 @@ Item {
                         Layout.fillWidth: true
                         type: IconTextButton.Tonal
                         icon: "desktop_windows"
-                        text: qsTr("Barre Windows")
-                        onClicked: Bridge.action("restoreTaskbar", {})
+                        text: (Bridge.settings.replaceTaskbar ?? Bridge.taskbarEnabled) ? qsTr("Barre Windows") : qsTr("Masquer la barre Windows")
+                        onClicked: (Bridge.settings.replaceTaskbar ?? Bridge.taskbarEnabled) ? Bridge.action("restoreTaskbar", {}) : Bridge.action("preference", {
+                            key: "replaceTaskbar",
+                            enabled: true
+                        })
                     }
                     IconTextButton {
                         objectName: "ccQuit"

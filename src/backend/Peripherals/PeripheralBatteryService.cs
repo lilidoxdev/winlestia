@@ -17,7 +17,7 @@ internal sealed class PeripheralBatteryService : IDisposable
     readonly Action? changed;
     readonly object gate = new();
     Timer? timer;
-    bool active, scanning, rescan, disposed;
+    bool active, requested, held, scanning, rescan, disposed;
     volatile IReadOnlyList<PeripheralCandidate> candidates = Array.Empty<PeripheralCandidate>();
 
     public PeripheralBatteryService(Action? changed = null, Func<Task<List<PeripheralCandidate>>>? scan = null)
@@ -36,11 +36,22 @@ internal sealed class PeripheralBatteryService : IDisposable
         }
     }
 
-    public void SetActive(bool on)
+    // Dock affiché : sondage lent.
+    public void SetActive(bool on) => Apply(on, null);
+
+    // Un Winjet vivant lit `system.peripherals` : même cycle lent que le dock, même dock masqué (aucun second minuteur).
+    public void SetHeld(bool on) => Apply(null, on);
+
+    void Apply(bool? dock, bool? hold)
     {
         lock (gate)
         {
-            if (disposed || on == active)
+            if (disposed)
+                return;
+            requested = dock ?? requested;
+            held = hold ?? held;
+            bool on = requested || held;
+            if (on == active)
                 return;
             active = on;
             if (!on)

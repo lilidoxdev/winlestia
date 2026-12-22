@@ -5,7 +5,7 @@ namespace PanneauxGlass;
 
 internal enum HotkeyAction
 {
-    None, Rescue, Palette, Settings, Wallpaper, Pin, Capture, Toggle, Overview, Lock
+    None, Rescue, Palette, Settings, Wallpaper, Pin, Capture, Toggle, Overview, Lock, Music
 }
 
 // Règle pure : quand les réglages sont ouverts, Palette, Capture et Toggle sont ignorés ; les autres actions passent toujours.
@@ -27,6 +27,7 @@ internal static class ShortcutActions
         "capture" => HotkeyAction.Capture,
         "pin" => HotkeyAction.Pin,
         "lock" => HotkeyAction.Lock,
+        "music" => HotkeyAction.Music,
         _ => HotkeyAction.None
     };
 }
@@ -179,6 +180,7 @@ internal sealed class ShortcutBindings : IShortcutBindings
         => id == RescueId ? HotkeyAction.Rescue
             : Global.MatchesPalette(id) ? HotkeyAction.Palette
             : Global.MatchesLock(id) ? HotkeyAction.Lock
+            : Global.MatchesMusic(id) ? HotkeyAction.Music
             : Global.MatchesSettings(id) ? HotkeyAction.Settings
             : Global.MatchesWallpaper(id) ? HotkeyAction.Wallpaper
             : Global.MatchesOverview(id) ? HotkeyAction.Overview

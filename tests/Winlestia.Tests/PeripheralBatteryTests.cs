@@ -220,4 +220,26 @@ public class PeripheralBatteryTests
         Assert.False(service.Active);
         Assert.Equal(1, scans);
     }
+
+    [Fact]
+    public async Task HoldRunsServiceWithoutDockAndReleaseStopsIt()
+    {
+        int scans = 0;
+        using var changed = new SemaphoreSlim(0);
+        using var service = new PeripheralBatteryService(() => changed.Release(), () =>
+        {
+            Interlocked.Increment(ref scans);
+            return Task.FromResult(new List<PeripheralCandidate> { C("bt:1", "A") });
+        });
+        service.SetHeld(true);   // un Winjet vivant lit system.peripherals, dock masqué
+        Assert.True(await changed.WaitAsync(5000));
+        Assert.True(service.Active);
+        Assert.Single(service.Candidates);
+        service.SetActive(true);
+        service.SetActive(false);   // le dock se masque : la retenue du Winjet garde le sondage
+        Assert.True(service.Active);
+        service.SetHeld(false);
+        Assert.False(service.Active);
+        Assert.Equal(1, scans);
+    }
 }

@@ -32,7 +32,7 @@ public class ShortcutBindingsTests
             GlobalShortcut.TestUnregister = (w, id) => Registered.Remove(id);
             var p = Store.State;
             var global = new GlobalShortcut(IntPtr.Zero, p.Shortcut, p.PaletteShortcut, p.PinShortcut, p.CaptureShortcut,
-                p.WallpaperShortcut, p.SettingsShortcut, p.LockShortcut);
+                p.WallpaperShortcut, p.SettingsShortcut, p.LockShortcut, p.MusicShortcut);
             Bindings = new ShortcutBindings(global, () => RailRebuilds++, () => LabelRefreshes++);
         }
 
@@ -121,10 +121,10 @@ public class ShortcutBindingsTests
         Assert.True(rig.Bindings.SetCaptureShortcut(3, 0x4E, out string error), error);
         Assert.Equal(1, rig.LabelRefreshes);
         Assert.Equal(0, rig.RailRebuilds);
-        Assert.True(rig.Bindings.SetShortcut(3, 0x4D, "home", out error), error);
+        Assert.True(rig.Bindings.SetShortcut(3, 0x4A, "home", out error), error);
         Assert.Equal(1, rig.RailRebuilds);
         Assert.Equal(1, rig.LabelRefreshes);
-        Assert.Equal((3u, 0x4Du), (Store.State.Shortcut.Modifiers, Store.State.Shortcut.Key));
+        Assert.Equal((3u, 0x4Au), (Store.State.Shortcut.Modifiers, Store.State.Shortcut.Key));
     }
 
     [Fact]

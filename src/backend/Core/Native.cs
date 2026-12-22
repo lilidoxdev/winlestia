@@ -137,6 +137,7 @@ internal static partial class Native
     [DllImport("user32.dll")] static extern IntPtr GetWindowLongPtrW(IntPtr hwnd, int index);
     [DllImport("user32.dll")] static extern IntPtr SetWindowLongPtrW(IntPtr hwnd, int index, IntPtr value);
     // WS_EX_TRANSPARENT fait de la feuille une image et non une cible : chaque clic atteint les panneaux dessous.
+    internal static long Style(IntPtr hwnd) => hwnd == IntPtr.Zero ? 0 : GetWindowLongPtrW(hwnd, -16).ToInt64();
     internal static long ExtendedStyle(IntPtr hwnd) => hwnd == IntPtr.Zero ? 0 : GetWindowLongPtrW(hwnd, -20).ToInt64();
     internal static void ClickThrough(IntPtr hwnd, bool through)
     {

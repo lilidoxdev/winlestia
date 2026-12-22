@@ -184,6 +184,7 @@ internal static class ShortcutCatalog
             "la première combinaison.",9,0x09,"Win+Alt+Tab",Keys(9,0x09,0x56)),
         new("capture","Outils","Capturer l’écran","global",true,"",2,0x72,"",Array.Empty<(uint,uint)>()),
         new("pin","Outils","Épingler au premier plan","global",true,"",2,0x77,"",Array.Empty<(uint,uint)>()),
+        new("music","Outils","Reconnaître la musique","global",true,"",3,0x4D,"",Array.Empty<(uint,uint)>()),
         new("dictation","Outils","Dictée (touche maintenue)","global",false,
             "Se règle dans Médias et audio › Dictée (touche maintenue).",0,
             0,"",Array.Empty<(uint,uint)>()),
@@ -251,6 +252,7 @@ internal sealed class ShortcutManager
             "pin" => p.PinShortcut,
             "settings" => p.SettingsShortcut,
             "lock" => p.LockShortcut,
+            "music" => p.MusicShortcut,
             _ => null
         };
     }
@@ -388,6 +390,9 @@ internal sealed class ShortcutManager
                 break;
             case "lock":
                 p.LockShortcut = Made();
+                break;
+            case "music":
+                p.MusicShortcut = Made();
                 break;
         }
         save();

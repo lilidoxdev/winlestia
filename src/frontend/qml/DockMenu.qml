@@ -848,6 +848,37 @@ Window {
                     }
                 }
                 StyledRect {
+                    visible: menu.kind === "recycle"
+                    objectName: "recycleEmptyRow"
+                    width: body.width
+                    height: visible ? 40 : 0
+                    radius: Appearance.rounding.small
+                    color: "transparent"
+                    StateLayer {
+                        function onClicked() {
+                            menu.visible = false;
+                            Bridge.action("emptyRecycleBin", {});
+                        }
+                    }
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: Appearance.spacing.normal
+                        anchors.rightMargin: Appearance.spacing.smaller
+                        spacing: Appearance.spacing.normal
+                        MaterialIcon {
+                            text: "delete_forever"
+                            font.pointSize: Appearance.font.size.large
+                            color: Colours.palette.m3error
+                        }
+                        StyledText {
+                            Layout.fillWidth: true
+                            text: qsTr("Vider la Corbeille…")
+                            font.pointSize: Appearance.font.size.normal
+                            elide: Text.ElideRight
+                        }
+                    }
+                }
+                StyledRect {
                     visible: menu.kind === "desktop"
                     objectName: "desktopCloseRow"
                     width: body.width

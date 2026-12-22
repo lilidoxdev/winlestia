@@ -13,12 +13,27 @@ internal sealed partial class QtShellBridge
     PeripheralBatteryService Peripherals => peripheralService ??= new PeripheralBatteryService(
         () => _ = dispatcher.BeginInvoke((Action)(() => { if (!disposed) Send("quick"); })));
 
-    // Sondage lent seulement tant que le dock est affiché ET la fonction active ; sinon plus aucun minuteur.
+    // Winjet vivant qui lit `system.peripherals` (décompte tenu côté frontend, un seul hold/release par frontend).
+    bool peripheralsHeld;
+
+    // Le frontend parti ou reconnecté ne rend plus ses prises : on les lâche ici (appelé depuis le fil du dispatcher).
+    void ReleasePeripheralsHold()
+    {
+        peripheralsHeld = false;
+        if (peripheralService != null)
+            Peripherals.SetHeld(false);
+    }
+
+    // Sondage lent seulement tant que le dock est affiché OU qu'un Winjet le retient, ET la fonction active ; sinon plus aucun minuteur.
     void UpdatePeripherals()
     {
-        bool want = Store.State.PeripheralBatteryEnabled && dockVisible;
-        if (want || peripheralService != null)
+        bool enabled = Store.State.PeripheralBatteryEnabled;
+        bool want = enabled && dockVisible, held = enabled && peripheralsHeld;
+        if (want || held || peripheralService != null)
+        {
             Peripherals.SetActive(want);
+            Peripherals.SetHeld(held);
+        }
     }
 
     // Lecture du cache uniquement : jamais d'appel système dans State().
@@ -123,7 +138,19 @@ internal sealed partial class QtShellBridge
     }
 
     [BridgeAction("peripheralsRefresh")]
-    void OnPeripheralsRefresh(BridgeCall c) => Peripherals.RefreshNow(force: true);
+    void OnPeripheralsRefresh(BridgeCall c)
+    {
+        // `hold` (facultatif) : un Winjet prend (true) ou rend (false) le sondage ; la prise rafraîchit aussitôt.
+        if (c.Args.TryGetProperty("hold", out var hold) && hold.ValueKind is System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False)
+        {
+            peripheralsHeld = hold.GetBoolean();
+            UpdatePeripherals();
+            if (peripheralsHeld && Store.State.PeripheralBatteryEnabled)
+                Peripherals.RefreshNow(force: true);
+            return;
+        }
+        Peripherals.RefreshNow(force: true);
+    }
 
     [BridgeAction("openBluetooth")]
     void OnOpenBluetooth(BridgeCall c)

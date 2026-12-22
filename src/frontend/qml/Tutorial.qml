@@ -133,7 +133,7 @@ Window {
             id: "dock",
             icon: "dock_to_bottom",
             title: qsTr("Le dock"),
-            body: qsTr("La barre d’applications en bas de l’écran. Elle se cache toute seule : amenez le pointeur en bas, ou appuyez sur la touche Windows."),
+            body: qsTr("La barre d’applications en bas de l’écran. Elle se cache toute seule : amenez le pointeur en bas pour la faire apparaître."),
             combos: ["Win"],
             target: "dock",
             needs: "dock",

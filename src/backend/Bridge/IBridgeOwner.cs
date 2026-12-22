@@ -33,6 +33,8 @@ internal interface IBridgeOwner
     void SetTheme(string id);
     void SetTaskbar(bool enabled);
     void SyncTray();
+    // Cible de la touche Windows modifiée : le hook est (dés)installé selon la préférence.
+    void SyncWindowsKey() { }
     void SuspendTaskbar();
     void RestoreDesktopIcons();
     void ApplyClipboardSettings();

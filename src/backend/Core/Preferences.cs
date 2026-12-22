@@ -43,7 +43,14 @@ public sealed class Preferences
     public bool Osd { get; set; } = true;
     public bool Pill { get; set; } = true;
     public bool Lyrics { get; set; } = true;
+    // Reconnaissance musicale : service "shazam" (défaut) ou "audd" ; la clé AudD est stockée chiffrée par DPAPI (base64).
+    public bool MusicEnabled { get; set; } = true;
+    public string MusicService { get; set; } = "shazam";
+    public string MusicAuddKey { get; set; } = "";
+    public ShortcutPreferences MusicShortcut { get; set; } = new() { Modifiers = 3, Key = 0x4D };
     public bool QuietFullscreen { get; set; } = true;
+    // Touche Windows seule : dashboard (défaut), dock, palette, clipboard, settings, tools, audio, mixer, capture ou none (menu Démarrer natif).
+    public string WinKeyTarget { get; set; } = "dashboard";
     public bool DesktopIndicator { get; set; } = true;
     // Survol d'un onglet du panneau du haut : bascule la page sans clic.
     public bool HoverTabs { get; set; } = true;
@@ -83,6 +90,8 @@ public sealed class Preferences
     // true = dock flottant centré qui se masque seul (comportement historique) ; false = barre fixe pleine largeur qui réserve
     // sa place. Absent d'un ancien fichier -> true. La barre Windows reste masquée dans les deux cas (ReplaceTaskbar).
     public bool DockAutoHide { get; set; } = true;
+    // true (et DockAutoHide false) = dock fixe arrondi et flottant à largeur de contenu, toujours visible, au lieu de la barre pleine largeur.
+    public bool DockFloating { get; set; }
     public bool SocialRailVisible { get; set; } = true;
     // Win+Alt+S : ouvre la page de réglages
     public ShortcutPreferences SettingsShortcut { get; set; } = new() { Modifiers = 9, Key = 0x53 };
@@ -141,6 +150,10 @@ public sealed class Preferences
     public bool SocialBackground { get; set; } = true;
     public bool DictationEnabled { get; set; } = false;
     public int DictationKey { get; set; } = 0xA5;
+    // Winlestia Link (association téléphone) : éteint par défaut, aucune socket tant qu'il l'est.
+    public bool LinkEnabled { get; set; } = false;
+    public string LinkDeviceName { get; set; } = "";
+    public string LinkInbox { get; set; } = "";
     public string Scratch { get; set; } = "";
     public bool SocialMuted { get; set; } = false;
     public bool SocialSound { get; set; } = true;
@@ -216,6 +229,8 @@ public sealed class Preferences
             HomeScope = "Tous";
         if (DictationKey is < 1 or > 254)
             DictationKey = 0xA5;
+        LinkDeviceName = LinkDeviceName is { Length: <= 64 } n ? n : "";
+        LinkInbox = LinkInbox is { Length: <= 260 } i ? i : "";
         Scratch ??= "";
         if (Scratch.Length > 20000)
             Scratch = Scratch[..20000];
@@ -312,6 +327,18 @@ public sealed class Preferences
         {
             LockShortcut.Modifiers = 3;
             LockShortcut.Key = 0x4C;
+        }
+        MusicService = MusicService == "audd" ? "audd" : "shazam";
+        MusicAuddKey ??= "";
+        MusicShortcut ??= new()
+        {
+            Modifiers = 3,
+            Key = 0x4D
+        };
+        if (!GlobalShortcut.ValidWallpaper(MusicShortcut.Modifiers, MusicShortcut.Key))
+        {
+            MusicShortcut.Modifiers = 3;
+            MusicShortcut.Key = 0x4D;
         }
         WallpaperShortcut ??= new()
         {

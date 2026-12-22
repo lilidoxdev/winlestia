@@ -78,6 +78,9 @@ Cas spéciaux traités avant le `switch` : `dictation` (renvoie `{"dictation": {
 | `fileSearch` | gen:number, term:string | term |
 | `icon` | id:string | - |
 | `launch` | id:string | - |
+| `linkTransferCancel` | - | - |
+| `linkTransferDismiss` | - | - |
+| `linkTrustedRemove` | deviceId:string | - |
 | `locate` | - | - |
 | `lockNow` | - | - |
 | `lockSetPassword` | current:string, password:string | - |
@@ -91,6 +94,7 @@ Cas spéciaux traités avant le `switch` : `dictation` (renvoie `{"dictation": {
 | `microphone` | - | - |
 | `move` | board:string, id:string | - |
 | `openFiles` | - | - |
+| `openRecycleBin` | - | - |
 | `overviewAct` | action:string, hwnd:string | - |
 | `overviewWindows` | - | - |
 | `palette` | - | - |
@@ -102,7 +106,7 @@ Cas spéciaux traités avant le `switch` : `dictation` (renvoie `{"dictation": {
 | `openBluetooth` | - | - |
 | `peripheralKind` | id:string, kind:string (`auto` retire la surcharge) | - |
 | `peripheralVisibility` | id:string, visible:boolean | - |
-| `peripheralsRefresh` | - | - |
+| `peripheralsRefresh` | hold?:boolean (true retient le sondage pour un Winjet et rafraîchit, false le rend) | - |
 | `radio` | kind:string | - |
 | `raiseMedia` | - | - |
 | `recycleFiles` | paths:array<string> | - |
@@ -164,7 +168,7 @@ Cas spéciaux traités avant le `switch` : `dictation` (renvoie `{"dictation": {
 
 ### Clés de `preference`
 
-`args.key` choisit la préférence ; `enabled` (booléen) ou `value` (nombre / chaîne) porte la valeur. Clés : `accentBorders`, `activeBorderOnly`, `autoCloseOnLeave`, `autoTile`, `autostart`, `bookmarksIconSize`, `bookmarksRailVisible`, `clipboardHistory`, `clipboardImages`, `clipboardLimit`, `customGlassOpacity`, `desktopIndicator`, `desktopLogo`, `dictationEnabled`, `dictationKey`, `dockDrawerOpen`, `dockScale` (75..150 %, défaut 100), `dockVisible`, `dockAutoHide`, `dockWidth`, `explorerTheme`, `filesDefaultHandler`, `filesPreload`, `frameThickness`, `glassOpacity`, `hoverTabs`, `iconSize`, `lyrics`, `motion`, `osd`, `peripheralBattery`, `pill`, `pillEdge` (`top|right|bottom|left`), `pillPos` (0..1 le long du bord ; défaut `right`/`1` = coin bas droit), `quietFullscreen`, `reducedEffects`, `replaceTaskbar`, `screenFrame`, `socialBackground`, `socialRailVisible`, `taskbar`, `tileExclusionRemove`, `topActivationMargin`. Le détail des champs par clé est dans le schéma (`preferenceKeys`).
+`args.key` choisit la préférence ; `enabled` (booléen) ou `value` (nombre / chaîne) porte la valeur. Clés : `accentBorders`, `activeBorderOnly`, `autoCloseOnLeave`, `autoTile`, `autostart`, `bookmarksIconSize`, `bookmarksRailVisible`, `clipboardHistory`, `clipboardImages`, `clipboardLimit`, `customGlassOpacity`, `desktopIndicator`, `desktopLogo`, `dictationEnabled`, `dictationKey`, `dockDrawerOpen`, `dockScale` (75..150 %, défaut 100), `dockVisible`, `dockAutoHide`, `dockFloating`, `dockWidth`, `explorerTheme`, `filesDefaultHandler`, `filesPreload`, `frameThickness`, `glassOpacity`, `hoverTabs`, `iconSize`, `lyrics`, `motion`, `osd`, `peripheralBattery`, `pill`, `pillEdge` (`top|right|bottom|left`), `pillPos` (0..1 le long du bord ; défaut `right`/`1` = coin bas droit), `quietFullscreen`, `reducedEffects`, `replaceTaskbar`, `screenFrame`, `socialBackground`, `socialRailVisible`, `taskbar`, `tileExclusionRemove`, `topActivationMargin`. Le détail des champs par clé est dans le schéma (`preferenceKeys`).
 
 ## Réponse générale (serveur -> client)
 

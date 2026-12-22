@@ -1,6 +1,6 @@
 """Point d'entrée applicatif : arguments, QApplication, chargement du QML et modes de vérification."""
 from __future__ import annotations
-import argparse, ctypes, json, os, sys, threading, time
+import argparse, ctypes, faulthandler, json, os, sys, threading, time
 from PySide6.QtCore import QMetaObject, QObject, QTimer, QUrl, Qt, qInstallMessageHandler
 from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import QApplication
@@ -17,6 +17,7 @@ from bridge import Bridge
 from shock_shot import ShockShot
 
 WARM_WINDOW_DELAY_MS = 250
+_CRASH_LOG = None
 
 
 def install_exception_hooks(log_path=None):
@@ -27,8 +28,7 @@ def install_exception_hooks(log_path=None):
 
     def write(label, exc_type, exc, tb):
         try:
-            with open(path, 'a', encoding='utf-8') as stream:
-                stream.write(f'{time.strftime("%H:%M:%S")} {label}: ' + ''.join(traceback.format_exception(exc_type, exc, tb)))
+            app_state.append_log(f'{time.strftime("%H:%M:%S")} {label}: ' + ''.join(traceback.format_exception(exc_type, exc, tb)), path)
         except Exception:
             pass
 
@@ -47,7 +47,27 @@ def install_exception_hooks(log_path=None):
     return previous_sys, previous_thread
 
 
+def enable_crash_log():
+    """Trace native (faulthandler) et ligne de démarrage dans frontend.log ; le fichier reste ouvert pendant toute la vie du processus."""
+    global _CRASH_LOG
+    try:
+        CONFIG.mkdir(parents=True, exist_ok=True)
+        app_state.rotate_log(CONFIG / 'frontend.log')
+        _CRASH_LOG = open(CONFIG / 'frontend.log', 'a', encoding='utf-8', buffering=1)
+        _CRASH_LOG.write(f'{time.strftime("%H:%M:%S")} démarrage frontend pid={os.getpid()} python={sys.version.split()[0]}\n')
+        _CRASH_LOG.flush()
+        faulthandler.enable(file=_CRASH_LOG, all_threads=True)
+    except Exception:
+        pass
+
+
+def log_frontend(message):
+    """Ajoute une ligne horodatée à frontend.log (silencieux en cas d'échec)."""
+    app_state.append_log(f'{time.strftime("%H:%M:%S")} {message}\n', CONFIG / 'frontend.log')
+
+
 def main():
+    enable_crash_log()
     parser = argparse.ArgumentParser()
     parser.add_argument('--pipe', default='PanneauxCaelestia')
     parser.add_argument('--backend-pid', type=int, default=0)
@@ -88,6 +108,7 @@ def main():
                 k32.WaitForSingleObject(handle, 0xFFFFFFFF)
             QMetaObject.invokeMethod(app, 'quit', Qt.QueuedConnection)
             time.sleep(3)
+            log_frontend(f'os._exit(0) : processus backend {args.backend_pid} terminé, arrêt du frontend')
             os._exit(0)
 
         threading.Thread(target=watch_backend, name='backend-watch', daemon=True).start()

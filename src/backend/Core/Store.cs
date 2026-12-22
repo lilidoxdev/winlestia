@@ -72,7 +72,15 @@ public static class Store
         }
         catch (Exception)
         {
-            // Le journal ne peut pas se journaliser lui-même.
+            // Le journal ne peut pas se journaliser lui-même : dernier recours, un fichier dans %TEMP%.
+            try
+            {
+                File.AppendAllText(Path.Combine(Path.GetTempPath(), "winlestia-fallback.log"),
+                    DateTimeOffset.Now.ToString("O") + " " + text + Environment.NewLine, Encoding.UTF8);
+            }
+            catch (Exception)
+            {
+            }
         }
     }
     public static T Read<T>(string path) where T : new()

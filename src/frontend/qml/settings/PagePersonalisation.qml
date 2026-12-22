@@ -470,6 +470,48 @@ ColumnLayout {
                 })
             }
         }
+
+        SettingsRow {
+            rowId: "winKeyTarget"
+            below: true
+
+            SettingsOptionList {
+                Layout.fillWidth: true
+                namePrefix: "winKeyTarget-"
+                model: [
+                    {
+                        label: qsTr("Tableau de bord"),
+                        value: "dashboard",
+                        icon: "dashboard"
+                    },
+                    {
+                        label: qsTr("Dock"),
+                        value: "dock",
+                        icon: "dock_to_bottom"
+                    },
+                    {
+                        label: qsTr("Palette de commandes"),
+                        value: "palette",
+                        icon: "search"
+                    },
+                    {
+                        label: qsTr("Presse-papiers"),
+                        value: "clipboard",
+                        icon: "content_paste"
+                    },
+                    {
+                        label: qsTr("Aucune action (menu Démarrer de Windows)"),
+                        value: "none",
+                        icon: "block"
+                    }
+                ]
+                current: Bridge.settings.winKeyTarget ?? "dashboard"
+                onChosen: v => Bridge.action("preference", {
+                        key: "winKeyTarget",
+                        value: v
+                    })
+            }
+        }
     }
 
     SettingsSection {

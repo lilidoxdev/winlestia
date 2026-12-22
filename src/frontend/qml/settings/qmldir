@@ -24,3 +24,4 @@ SettingsStepper SettingsStepper.qml
 SettingsSwitch SettingsSwitch.qml
 PagePreview PagePreview.qml
 SystemPreview SystemPreview.qml
+PageLink PageLink.qml

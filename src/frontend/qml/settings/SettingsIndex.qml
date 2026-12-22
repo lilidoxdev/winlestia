@@ -70,6 +70,13 @@ QtObject {
             group: 3,
             title: qsTr("Verrouillage"),
             subtitle: qsTr("Mot de passe, verrouillage automatique, raccourci")
+        },
+        {
+            id: "link",
+            icon: "smartphone",
+            group: 3,
+            title: qsTr("Winlestia Link"),
+            subtitle: qsTr("Téléphone, fichiers reçus, appareils appairés")
         }
     ]
 
@@ -199,6 +206,14 @@ QtObject {
             kw: "plein ecran jeu video quiet fullscreen osd"
         },
         {
+            id: "winKeyTarget",
+            page: 0,
+            section: qsTr("Bureau"),
+            label: qsTr("Touche Windows"),
+            desc: qsTr("Choisis ce que fait un appui sur la touche Windows seule. Les raccourcis avec Windows ne changent pas."),
+            kw: "touche windows win start demarrer dashboard tableau de bord dock palette key"
+        },
+        {
             id: "hoverTabs",
             page: 0,
             section: qsTr("Panneau du haut"),
@@ -277,6 +292,14 @@ QtObject {
             label: qsTr("Masquer la barre des tâches"),
             desc: qsTr("Activé : le dock flottant se masque tout seul. Désactivé : barre fixe sur toute la largeur, qui réserve sa place."),
             kw: "taskbar barre dock cacher masquer hide auto fixe static"
+        },
+        {
+            id: "dockFloating",
+            page: 1,
+            section: qsTr("Barre des tâches"),
+            label: qsTr("Dock arrondi flottant"),
+            desc: qsTr("Avec la barre fixe : un dock arrondi, centré et toujours visible, à la largeur de son contenu, au lieu de la barre pleine largeur."),
+            kw: "dock flottant arrondi floating rounded barre fixe toujours visible"
         },
         {
             id: "iconSize",
@@ -359,6 +382,41 @@ QtObject {
             desc: qsTr("Maintenez la touche pour dicter (français, anglais, espagnol, détection auto)"),
             kw: "touche maintenue push to talk altgr",
             anchor: "dictationEnabled"
+        },
+        {
+            id: "musicEnabled",
+            page: 3,
+            section: qsTr("Reconnaissance musicale"),
+            label: qsTr("Reconnaître la musique"),
+            desc: qsTr("Bouton dans la carte Média et raccourci global (Ctrl+Alt+M par défaut) : écoute le son du PC une dizaine de secondes et identifie le morceau"),
+            kw: "shazam musique chanson titre identifier reconnaitre ecouter morceau"
+        },
+        {
+            id: "musicService",
+            page: 3,
+            section: qsTr("Reconnaissance musicale"),
+            label: qsTr("Service de reconnaissance"),
+            desc: qsTr("Shazam par défaut, ou AudD avec ta propre clé. Seule l’empreinte (ou l’extrait pour AudD) est envoyée."),
+            kw: "shazam audd service api",
+            anchor: "musicEnabled"
+        },
+        {
+            id: "musicAuddKey",
+            page: 3,
+            section: qsTr("Reconnaissance musicale"),
+            label: qsTr("Clé AudD"),
+            desc: qsTr("Clé personnelle de l’API AudD, chiffrée pour ta session Windows"),
+            kw: "audd cle api token jeton",
+            anchor: "musicEnabled"
+        },
+        {
+            id: "musicClearHistory",
+            page: 3,
+            section: qsTr("Reconnaissance musicale"),
+            label: qsTr("Historique des morceaux"),
+            desc: qsTr("Les derniers morceaux reconnus, gardés sur ce PC"),
+            kw: "historique effacer morceaux reconnus",
+            anchor: "musicEnabled"
         },
         {
             id: "bookmarksBrowser",
@@ -484,6 +542,30 @@ QtObject {
             kw: "rapide memoire preload"
         },
         {
+            id: "linkEnabled",
+            page: 9,
+            section: qsTr("Winlestia Link"),
+            label: qsTr("Activer Winlestia Link"),
+            desc: qsTr("Android : app KDE Connect · iPhone : app LocalSend. Rien n’écoute le réseau tant que c’est désactivé"),
+            kw: "telephone phone android iphone kde connect localsend link"
+        },
+        {
+            id: "linkName",
+            page: 9,
+            section: qsTr("Winlestia Link"),
+            label: qsTr("Nom de cet ordinateur"),
+            desc: qsTr("Nom affiché sur le téléphone"),
+            kw: "nom appareil device name"
+        },
+        {
+            id: "linkInbox",
+            page: 9,
+            section: qsTr("Winlestia Link"),
+            label: qsTr("Dossier de réception"),
+            desc: qsTr("Les fichiers reçus du téléphone y sont enregistrés"),
+            kw: "dossier fichiers recus inbox"
+        },
+        {
             id: "language",
             page: 6,
             section: qsTr("Langue"),
@@ -527,8 +609,8 @@ QtObject {
             id: "restore",
             page: 6,
             section: qsTr("Restauration"),
-            label: qsTr("Rétablir la barre Windows"),
-            desc: qsTr("Réaffiche la barre des tâches de Windows"),
+            label: qsTr("Masquer la barre des tâches Windows"),
+            desc: qsTr("Désactivé, la barre Windows revient. Activé, Winlestia la masque de nouveau."),
             kw: "secours rescue taskbar restaurer urgence ctrl alt retour arriere"
         },
         {
@@ -538,6 +620,14 @@ QtObject {
             label: qsTr("À propos de Winlestia"),
             desc: qsTr("Version et dossier des données"),
             kw: "version dossier donnees data folder about"
+        },
+        {
+            id: "update",
+            page: 6,
+            section: qsTr("À propos"),
+            label: qsTr("Mises à jour"),
+            desc: qsTr("Vérifie les versions publiées sur GitHub, uniquement quand vous cliquez"),
+            kw: "mise a jour update upgrade version telecharger installer github"
         },
         {
             id: "tutorial",

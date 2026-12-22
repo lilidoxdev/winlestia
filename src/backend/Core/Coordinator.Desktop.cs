@@ -111,12 +111,25 @@ internal sealed partial class Coordinator
         if (Program.QtMode)
         {
             var qtMenu = new Forms.ContextMenuStrip();
-            qtMenu.Items.Add("Ouvrir le tableau de bord", null, (_, _) => QtShell?.Send("toggle"));
-            qtMenu.Items.Add("Paramètres de Winlestia", null, (_, _) => QtShell?.Send("settings"));
-            qtMenu.Items.Add("Contrôles Windows", null, (_, _) => QtShell?.Send("controls"));
+            var labelled = new (Forms.ToolStripItem Item, string Key)[]
+            {
+                (qtMenu.Items.Add("", null, (_, _) => QtShell?.Send("toggle")), "dashboard"),
+                (qtMenu.Items.Add("", null, (_, _) => QtShell?.Send("settings")), "settings"),
+                (qtMenu.Items.Add("", null, (_, _) => QtShell?.Send("controls")), "controls"),
+            };
             qtMenu.Items.Add(new Forms.ToolStripSeparator());
-            qtMenu.Items.Add("Retrouver le Bureau organisé", null, (_, _) => Rescue());
-            qtMenu.Items.Add("Quitter", null, (_, _) => Application.Current.Shutdown());
+            // Action inverse selon l'état : barre Windows masquée -> la rétablir ; rétablie -> la masquer de nouveau.
+            var taskbarItem = qtMenu.Items.Add("", null, (_, _) => SetTaskbar(!Store.State.ReplaceTaskbar));
+            var rescueItem = qtMenu.Items.Add("", null, (_, _) => Rescue());
+            var quitItem = qtMenu.Items.Add("", null, (_, _) => Application.Current.Shutdown());
+            qtMenu.Opening += (_, _) =>
+            {
+                foreach (var (item, key) in labelled)
+                    item.Text = TrayStrings.Get(key);
+                taskbarItem.Text = TrayStrings.Get(Store.State.ReplaceTaskbar ? "taskbarRestore" : "taskbarHide");
+                rescueItem.Text = TrayStrings.Get("rescue");
+                quitItem.Text = TrayStrings.Get("quit");
+            };
             tray.SetMenu(qtMenu);
         }
         tray.RightClicked += () =>
