@@ -118,7 +118,6 @@ def _write(line):
     try:
         import app_state
 
-        with (app_state.CONFIG / 'frontend.log').open('a', encoding='utf-8') as stream:
-            stream.write(f'{time.strftime("%H:%M:%S")} profile: {line}\n')
+        app_state.append_log(f'{time.strftime("%H:%M:%S")} profile: {line}\n')
     except Exception:
         pass

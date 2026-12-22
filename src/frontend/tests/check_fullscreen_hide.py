@@ -1,6 +1,10 @@
 """Offscreen check: Dock.qml and EdgeRail.qml are hidden while Bridge.screenFullscreen is true and come back afterwards (stub Bridge).
 Usage: python -I check_fullscreen_hide.py     (QT_QPA_PLATFORM=offscreen is forced)"""
 
+# Données jetables, avant tout import du frontend (-I retire le dossier du script de sys.path).
+import os as _os, sys as _sys  # noqa: E401
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import _isolate  # noqa: E402,F401
 import os, sys, ast, time
 
 os.environ['QT_QPA_PLATFORM'] = 'offscreen'
@@ -34,12 +38,14 @@ class Stub(QObject):
     changed = Signal()
     dockChanged = Signal()
     shellEvent = Signal(str)
+    geometryChanged = Signal()
 
     def __init__(self):
         super().__init__()
         self.reduced = False
         self.kind = 'wifi'
         self.log = []
+        self.peek = False
 
     dark = Property(bool, lambda s: PAL['dark'], notify=changed)
     adaptivePalette = Property('QVariantMap', lambda s: PAL['p'], notify=changed)
@@ -50,6 +56,12 @@ class Stub(QObject):
     taskbarApps = Property('QVariantList', lambda s: [], notify=dockChanged)
     runningApps = Property('QVariantList', lambda s: [], notify=dockChanged)
     settings = Property('QVariantMap', lambda s: {'motionScale': 1}, notify=changed)
+    dockStatic = Property(bool, lambda s: False, constant=True)
+    dockQuiet = Property(bool, lambda s: False, constant=True)
+    dockPeek = Property(bool, lambda s: s.peek, notify=fsChanged)
+    dockFloating = Property(bool, lambda s: True, constant=True)
+    workInsetBottom = Property(int, lambda s: 0, constant=True)
+    link = Property('QVariantMap', lambda s: {'canSend': False, 'sendTarget': {}}, constant=True)
     screenX = Property(int, lambda s: 0, constant=True)
     screenY = Property(int, lambda s: 0, constant=True)
     screenWidth = Property(int, lambda s: 1280, constant=True)
@@ -67,6 +79,14 @@ class Stub(QObject):
     @Slot()
     def updateSurfaces(self):
         pass
+
+    @Slot(float)
+    def reportDockBar(self, height):
+        pass
+
+    @Slot(QObject)
+    def focusLockWindow(self, window):
+        self.log.append(('focus', window.objectName()))
 
     @Slot(str, 'QVariant')
     def action(self, n, p=None):
@@ -124,10 +144,20 @@ for name in ('Dock', 'EdgeRail'):
     stub.fsChanged.emit()
     pump(200)
     check(name + ' hidden on fullscreen monitor', w.property('visible') is False, w.property('visible'))
+    if name == 'Dock':  # la touche Windows révèle le dock sur un écran en plein écran, puis le referme
+        for peek in (True, False):
+            stub.peek = peek
+            stub.fsChanged.emit()
+            pump(200)
+            check(f'Dock visible == {peek} with dockPeek={peek} in fullscreen', w.property('visible') is peek, w.property('visible'))
+            if peek:
+                check('Dock takes focus when peeking', any(e[0] == 'focus' for e in stub.log), stub.log[-3:])
     stub.fs = False
     stub.fsChanged.emit()
     pump(200)
     check(name + ' restored after fullscreen exit', w.property('visible') is True, w.property('visible'))
     w.setProperty('visible', False)
+warn = [m for m in MSGS if 'Dock.qml' in m or 'EdgeRail.qml' in m or 'ReferenceError' in m or 'TypeError' in m]
+check('no QML warnings from Dock.qml / EdgeRail.qml', not warn, warn[:3])
 print('TOTAL %d/%d' % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)

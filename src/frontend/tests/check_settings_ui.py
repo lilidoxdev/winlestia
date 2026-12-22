@@ -2,6 +2,10 @@
 # Charge sans aucun avertissement QML, visite chaque page en 1280x800 et 640x720 en fr/en/es (un PNG par page),
 # vérifie que chaque entrée de SettingsIndex a une ligne vivante sur sa page, et qu'une recherche navigue.
 # Usage: python check_settings_ui.py [OUT_DIR]
+# Données jetables, avant tout import du frontend (-I retire le dossier du script de sys.path).
+import os as _os, sys as _sys  # noqa: E401
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import _isolate  # noqa: E402,F401
 import os, sys, json, tempfile
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
@@ -291,7 +295,7 @@ def run():
             yield 700
             # PySide se bloque quand un QTranslator Python est appelé depuis les threads du chargeur QML pendant que loadData bloque :
             # compiler d'abord chaque page sans traducteur, puis installer le traducteur et retraduire sur le thread principal.
-            for page in range(9):
+            for page in range(10):
                 root.setProperty('pageTo', -1)
                 root.setProperty('pageTo', page)
                 yield 350
@@ -302,7 +306,7 @@ def run():
             entries = root.property('entryIds')
             entries = entries.toVariant() if hasattr(entries, 'toVariant') else entries
             seen = set()
-            for page in range(9):
+            for page in range(10):
                 root.setProperty('pageTo', page)
                 yield 700
                 if OUT:

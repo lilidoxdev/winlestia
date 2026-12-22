@@ -1,8 +1,13 @@
 # Vérification hors écran de SocialRail.qml + de l'onglet « Réseaux sociaux » des réglages avec un vrai Bridge alimenté par un faux état
 # `social`.
+# Données jetables, avant tout import du frontend (-I retire le dossier du script de sys.path).
+import os as _os, sys as _sys  # noqa: E401
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import _isolate  # noqa: E402,F401
 import os, sys, json, queue
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+os.environ['WINLESTIA_UI_SCREEN'] = '2560x1440'  # échelle de référence 1.0 : les cotes vérifiées sont celles du dessin
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -13,6 +18,8 @@ from PySide6.QtWidgets import QApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtTest import QTest
 from frontend import Bridge, ROOT
+import app_state, tempfile  # noqa: E401
+from localization import Translator
 
 app = QApplication([])
 app.setQuitOnLastWindowClosed(False)
@@ -27,6 +34,7 @@ qInstallMessageHandler(
 )
 for font in (ROOT / 'assets/fonts').glob('*.ttf'):
     QFontDatabase.addApplicationFont(str(font))
+app_state.TRANSLATOR = Translator(tempfile.mkdtemp(prefix='wl-lang-'))
 bridge = Bridge(SimpleNamespace(pipe='WinLestiaSocialTest', backend_pid=0, preview=True))
 bridge.pointer.stop()
 bridge.city = ''
@@ -460,7 +468,8 @@ def run():
     def prefs():
         # settings tab
         qml = ('import QtQuick\nimport QtQuick.Window\n'
-               'Window{width:900;height:700;visible:true;ShellPreferences{objectName:"prefs";anchors.fill:parent;tab:4}}')
+               'Window{width:900;height:700;visible:true;ShellPreferences{objectName:"prefs";anchors.fill:parent;'
+           'Component.onCompleted:openSection("social")}}')
         global prefs_engine
         prefs_engine = QQmlApplicationEngine()
         prefs_engine.addImportPath(str(ROOT / 'qml'))

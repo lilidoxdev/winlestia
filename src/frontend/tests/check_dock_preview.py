@@ -4,6 +4,10 @@ Checks: (1) hide animation: fixed clip box, nothing drawn above the contour line
 fully transparent once offset >= 0.6*height, nothing outside the window; (2) Effets alleges: offset stays 0, fade only;
 (3) network icon for wifi / ethernet / none (+ the 'lan' ligature really is a glyph); (4) system zone order grid, trash, Fichiers, loupe."""
 
+# Données jetables, avant tout import du frontend (-I retire le dossier du script de sys.path).
+import os as _os, sys as _sys  # noqa: E401
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import _isolate  # noqa: E402,F401
 import os, sys, ast, time
 
 os.environ['QT_QPA_PLATFORM'] = 'offscreen'
@@ -36,6 +40,7 @@ class Stub(QObject):
     changed = Signal()
     dockChanged = Signal()
     shellEvent = Signal(str)
+    geometryChanged = Signal()
 
     def __init__(self):
         super().__init__()
@@ -64,6 +69,12 @@ class Stub(QObject):
     taskbarApps = Property('QVariantList', lambda s: s.apps, notify=dockChanged)
     runningApps = Property('QVariantList', lambda s: [], notify=dockChanged)
     settings = Property('QVariantMap', lambda s: {'motionScale': 1}, notify=changed)
+    dockStatic = Property(bool, lambda s: False, constant=True)
+    dockQuiet = Property(bool, lambda s: False, constant=True)
+    dockPeek = Property(bool, lambda s: False, constant=True)
+    dockFloating = Property(bool, lambda s: True, constant=True)
+    workInsetBottom = Property(int, lambda s: 0, constant=True)
+    link = Property('QVariantMap', lambda s: {'canSend': False, 'sendTarget': {}}, constant=True)
     screenX = Property(int, lambda s: 0, constant=True)
     screenY = Property(int, lambda s: 0, constant=True)
     screenWidth = Property(int, lambda s: 1280, constant=True)
@@ -80,6 +91,10 @@ class Stub(QObject):
 
     @Slot()
     def updateSurfaces(self):
+        pass
+
+    @Slot(float)
+    def reportDockBar(self, height):
         pass
 
     @Slot(str, 'QVariant')

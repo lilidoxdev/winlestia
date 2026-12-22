@@ -70,10 +70,12 @@ Item {
                 continue;
             scored.push({
                 entry: e,
-                score: words.every(w => head.includes(w)) ? 0 : 1
+                score: words.every(w => head.includes(w)) ? 0 : 1,
+                order: scored.length
             });
         }
-        scored.sort((a, b) => a.score - b.score);
+        // Le tri de V4 n’est pas stable : à score égal, garder l’ordre de l’index.
+        scored.sort((a, b) => a.score - b.score || a.order - b.order);
         results = scored.map(s => s.entry);
     }
 

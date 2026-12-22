@@ -1,5 +1,9 @@
 # Python 3.12 / Windows. Vérifie l'analyse de la calculatrice du lanceur, l'affichage selon la locale
 # et la recherche d'emojis embarquée : python -I tests/check_launcher_calc.py
+# Données jetables, avant tout import du frontend (-I retire le dossier du script de sys.path).
+import os as _os, sys as _sys  # noqa: E401
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import _isolate  # noqa: E402,F401
 import sys
 from pathlib import Path
 
@@ -33,7 +37,7 @@ for query, expected in cases:
 assert calculate('25/2', 'en') == '12.5' and calculate('25/2', 'es') == '12,5'
 assert not any(
     r['kind'] == 'calc'
-    for r in palette_search('firefox', {'apps': [{'name': 'Firefox', 'category': 'x', 'board': 'b'}]})
+    for r in palette_search('firefox', {'apps': [{'id': 'firefox', 'name': 'Firefox', 'category': 'x', 'board': 'b'}]})
 )
 cat = [r['id'] for r in emoji_choices('chat')]
 assert '🐱' in cat and '🐈' in cat

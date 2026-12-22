@@ -9,7 +9,7 @@ import qs.config
 Item {
     id: root
 
-    property bool enabled: true
+    property bool wanted: true
     // Fenêtre du shell : l'onde se place juste en dessous (jamais au-dessus du panneau).
     property var shell: null
     // Capture synchrone sur le fil graphique : au-delà de ce budget (ms), l'onde est coupée pour le reste de la session.
@@ -28,7 +28,7 @@ Item {
     property bool warmedUp: false
     property int overruns: 0
     property bool overBudget: false
-    readonly property bool allowed: enabled && !overBudget && !Appearance.reducedEffects
+    readonly property bool allowed: wanted && !overBudget && !Appearance.reducedEffects
     readonly property real waveSpeed: 1700
     readonly property real waveAmplitude: 18
     readonly property real decaySeconds: 0.35
@@ -54,7 +54,7 @@ Item {
 
     function fire(screen, x, y): void {
         if (!allowed || !screen) {
-            note("shock skipped reason=" + (!enabled || !screen ? "disabled" : overBudget ? "overBudget" : "reduced"));
+            note("shock skipped reason=" + (!wanted || !screen ? "disabled" : overBudget ? "overBudget" : "reduced"));
             return;
         }
         if (active && Date.now() - startedAt < refireGuardMs) {
@@ -110,7 +110,7 @@ Item {
 
     // Crée la fenêtre de l'onde (masquée) et compile le shader à l'avance ; appelée une fois par Main.qml au préchauffage.
     function warm(): void {
-        if (enabled)
+        if (wanted)
             loader.active = true;
     }
 

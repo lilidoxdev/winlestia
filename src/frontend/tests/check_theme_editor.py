@@ -1,6 +1,10 @@
 # Vérification hors écran de l'éditeur de palette personnalisée (qml/CustomThemeEditor.qml + ThemePreviewMock.qml).
 # Le charge avec le vrai Bridge, change des couleurs, vérifie que l'aperçu suit, aucun avertissement QML, PNG optionnel.
 # Usage: python check_theme_editor.py [OUT_PNG]
+# Données jetables, avant tout import du frontend (-I retire le dossier du script de sys.path).
+import os as _os, sys as _sys  # noqa: E401
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import _isolate  # noqa: E402,F401
 import os, sys, json, tempfile
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')

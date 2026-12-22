@@ -1,4 +1,8 @@
 # Python 3.12 / Windows. Metadata integration tests against an isolated backend checkout.
+# Données jetables, avant tout import du frontend (-I retire le dossier du script de sys.path).
+import os as _os, sys as _sys  # noqa: E401
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import _isolate  # noqa: E402,F401
 import ctypes, io, json, os, time
 from pathlib import Path
 
