@@ -164,6 +164,7 @@ Press **Ctrl+F1**. The dashboard has four pages: **Dashboard** (clock, calendar,
 <img src="docs/illustrations/dashboard.webp" alt="Dashboard" width="100%">
 
 - Media: the track playing in Windows, with audio bars that run only while the panel is visible. Nothing is recorded.
+- Music recognition: the button next to the media controls (or **Ctrl+Alt+M**) listens to the PC's audio output for about ten seconds and shows the title, artist, cover and links to Shazam, YouTube and Spotify, plus the last few tracks found. Settings → Media and audio → Music recognition turns it off, switches to AudD with your own API key, or clears the history.
 - Performance: CPU, GPU, memory and storage readings.
 - Workspaces: your applications, games, projects and documents, with search.
 
@@ -326,6 +327,7 @@ To make your own, see [docs/winjets/MON-PREMIER-WINJET.md](docs/winjets/MON-PREM
 ## Privacy and data
 
 - Weather: when no city is set, your approximate location is found from your IP address through wttr.in (which therefore sees your IP address); the forecast comes from Open-Meteo. Set a city to avoid the IP lookup. Temperature is in °C only.
+- Music recognition: capture starts only when you press the button or the shortcut and stops after about ten seconds; the audio is never written to disk. With Shazam (default), only an audio fingerprint is sent, using the unofficial endpoint that the ShazamIO library uses, so it may stop working without notice. With AudD, a 16 kHz clip is sent to api.audd.io with your key, which is stored encrypted with Windows DPAPI. The history (`music-history.json` in the data folder) keeps titles, artists and links only.
 - Start-up: the installer writes a Run value named `Panneaux` under `HKCU`. On the first shell start it is migrated to a per-user scheduled task, `WinlestiaShell`, and the Run value is removed.
 - After uninstalling, the registry value `HKCU\Software\Winlestia\DisplayName` and the profile folder `%LOCALAPPDATA%\Panneaux` are kept so a later update can reuse them. To remove them, delete the folder and run `Remove-Item -Path HKCU:\Software\Winlestia -Recurse` in PowerShell.
 
