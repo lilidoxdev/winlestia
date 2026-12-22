@@ -47,3 +47,9 @@ TestResults/
 src/frontend/trace-open
 !docs/winjets/examples/*.zip
 docs/media/src/_*-1.0.html
+# Empreintes des sources des composants natifs
+*.srchash
+# Médias générés et fichiers de travail, jamais versionnés
+/docs/media/video/
+/docs/media/src/ads/
+/o.json
