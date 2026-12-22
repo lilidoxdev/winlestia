@@ -297,8 +297,7 @@ public sealed partial class MainWindow : Window
             Active.Reload();
         else if (ctrl && key == Key.H)
         {
-            FolderTab.ShowHidden = !FolderTab.ShowHidden;
-            Active.Reload();
+            SetShowHidden(!FolderTab.ShowHidden);
         }
         else
             return false;

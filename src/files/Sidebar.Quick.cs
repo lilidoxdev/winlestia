@@ -47,8 +47,39 @@ internal sealed partial class Sidebar
             hint.Margin = new Thickness(M3.Sp2, M3.Pad1, M3.Sp2, M3.Pad1);
             quickHost.Children.Add(hint);
         }
+        quickHost.Children.Add(RecyclePill());
         Highlight(current);
         _ = Recheck();
+    }
+
+    // Corbeille : non navigable dans l'app, donc hors liste épinglée et hors modèle (pas d'Entry) ; l'Explorateur la montre.
+    static FrameworkElement RecyclePill()
+    {
+        var icon = UI.Symbol("\uE872", "\uE74D", 20);
+        var text = UI.Text(L.T("sb.recycle"), M3.FontSmall, UI.White);
+        text.TextTrimming = TextTrimming.CharacterEllipsis;
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(32) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetColumn(text, 1);
+        text.VerticalAlignment = VerticalAlignment.Center;
+        grid.Children.Add(icon);
+        grid.Children.Add(text);
+        var pill = new Border
+        {
+            Child = grid,
+            Height = 36,
+            CornerRadius = new CornerRadius(18),
+            Background = Brushes.Transparent,
+            Cursor = Cursors.Hand,
+            Padding = new Thickness(M3.Sp2, 0, M3.Sp2, 0),
+            Margin = new Thickness(0, 1, 0, 1),
+            ToolTip = L.T("sb.recycle")
+        };
+        pill.MouseEnter += (_, _) => pill.Background = UI.Tint;
+        pill.MouseLeave += (_, _) => pill.Background = Brushes.Transparent;
+        pill.MouseLeftButtonUp += (_, _) => PathRouter.LaunchExplorer("shell:RecycleBinFolder");
+        return pill;
     }
 
     // Existence de chaque cible épinglée, hors du thread UI, chaque sonde avec un délai (un lecteur réseau déconnecté bloquerait

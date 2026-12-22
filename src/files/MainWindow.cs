@@ -143,6 +143,7 @@ public sealed partial class MainWindow : Window
                 Perf.Log($"process start -> first window render (ContentRendered) " +
                     $"{(DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds:F0} ms");
         }
+        FolderTab.ShowHidden = FilesSettings.Data.ShowHidden;
         Perf.Mark("before AddTab");
         if (path != null)
             OpenFirstTab(path);
@@ -248,6 +249,8 @@ public sealed partial class MainWindow : Window
             DropTabs();
             if (WindowState == WindowState.Minimized)
                 WindowState = WindowState.Normal;
+            FilesSettings.Reload();   // fenêtre préchargée : les réglages ont pu changer depuis une autre instance
+            FolderTab.ShowHidden = FilesSettings.Data.ShowHidden;
             OpenFirstTab(path);
             if (closed)
                 return;

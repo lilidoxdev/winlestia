@@ -358,7 +358,15 @@ internal static class L
         A("sb.pictures", "Pictures", "Images", "Imágenes", "Изображения");
         A("sb.music", "Music", "Musique", "Música", "Музыка");
         A("sb.videos", "Videos", "Vidéos", "Vídeos", "Видео");
-        A("sb.hint", "Right-click an item: Pin to Quick access", "Clic droit sur un élément : Épingler dans Accès rapide",
+        A("sb.recycle", "Recycle Bin", "Corbeille", "Papelera de reciclaje", "Корзина");
+        A("cx.settings", "Settings", "Paramètres", "Configuración", "Параметры");
+        A("set.open", "Open in", "Ouvrir dans", "Abrir en", "Открывать в");
+        A("set.custom", "Choose folder...", "Choisir un dossier...", "Elegir carpeta...", "Выбрать папку...");
+        A("set.custom.title", "Folder to open at startup", "Dossier à ouvrir au démarrage", "Carpeta que se abre al iniciar",
+            "Папка при запуске");
+        A("set.hidden", "Show hidden files", "Afficher les fichiers cachés", "Mostrar archivos ocultos", "Показывать скрытые файлы");
+        A("set.close", "Close", "Fermer", "Cerrar", "Закрыть");
+        A("sb.hint","Right-click an item: Pin to Quick access", "Clic droit sur un élément : Épingler dans Accès rapide",
             "Clic derecho en un elemento: Anclar a Acceso rápido", "Правый щелчок по элементу: закрепить в быстром доступе");
         A("sb.missing", "Not found: {0}", "Introuvable : {0}", "No encontrado: {0}", "Не найдено: {0}");
         A("sb.removeshortcut", "Remove shortcut", "Retirer le raccourci", "Quitar acceso directo", "Удалить ярлык");

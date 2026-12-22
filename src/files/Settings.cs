@@ -51,6 +51,16 @@ internal sealed class SettingsData
     {
         get; set;
     }
+    [JsonPropertyName("startFolder"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? StartFolder
+    {
+        get; set;
+    }
+    [JsonPropertyName("showHidden")]
+    public bool ShowHidden
+    {
+        get; set;
+    }
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? Extra
     {
@@ -104,7 +114,9 @@ internal static class FilesSettings
     {
         ["quickAccess"] = JsonSerializer.Serialize(d.QuickAccess),
         ["sort"] = JsonSerializer.Serialize(d.Sort),
-        ["view"] = JsonSerializer.Serialize(d.View)
+        ["view"] = JsonSerializer.Serialize(d.View),
+        ["startFolder"] = JsonSerializer.Serialize(d.StartFolder),
+        ["showHidden"] = JsonSerializer.Serialize(d.ShowHidden)
     };
 
     static SettingsData Parse(string text)
@@ -200,6 +212,10 @@ internal static class FilesSettings
                                 disk.Sort = mine.Sort;
                             if (Dirty("view"))
                                 disk.View = mine.View;
+                            if (Dirty("startFolder"))
+                                disk.StartFolder = mine.StartFolder;
+                            if (Dirty("showHidden"))
+                                disk.ShowHidden = mine.ShowHidden;
                             merged = disk;
                         }
                         catch (JsonException) { merged = mine; }
@@ -244,6 +260,33 @@ internal static class FilesSettings
     internal static void SaveView(string view)
     {
         Data.View = view;
+        Save();
+    }
+
+    // ---- ouverture / fichiers cachés ----
+
+    // Dossier d'ouverture sans argument : startFolder s'il existe encore, sinon Ce PC.
+    internal static string StartPath()
+    {
+        string? f = Data.StartFolder;
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(f) && Directory.Exists(f))
+                return f;
+        }
+        catch { }
+        return ThisPc.Path;
+    }
+
+    internal static void SaveStartFolder(string? folder)
+    {
+        Data.StartFolder = string.IsNullOrWhiteSpace(folder) ? null : folder;
+        Save();
+    }
+
+    internal static void SaveShowHidden(bool value)
+    {
+        Data.ShowHidden = value;
         Save();
     }
 

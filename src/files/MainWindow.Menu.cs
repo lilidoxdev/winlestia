@@ -31,7 +31,15 @@ public sealed partial class MainWindow
 
     const uint CxNewFolder = 1, CxPaste = 2, CxRefresh = 3, CxUndo = 4, CxRedo = 5, CxPath = 6, CxFolderProps = 7, CxMore = 8,
         CxOpen = 10, CxOpenWith = 11, CxCut = 12, CxCopy = 13, CxRename = 14, CxDelete = 15, CxProps = 16, CxNewTab = 17, CxPin = 18,
-        CxSortBase = 20, CxViewBase = 40;
+        CxSortBase = 20, CxViewBase = 40, CxSettings = 9;
+
+    // Fichiers cachés : état commun aux onglets, enregistré, puis rechargement de l'onglet actif.
+    internal void SetShowHidden(bool value)
+    {
+        FolderTab.ShowHidden = value;
+        FilesSettings.SaveShowHidden(value);
+        Active.Reload();
+    }
 
     static bool ClipboardHasFiles()
     {
@@ -95,6 +103,7 @@ public sealed partial class MainWindow
                 items.Add(new(CxPin, pinned ? L.T("cx.unpin") : L.T("cx.pin")));
                 items.Add(new(CxPath, L.M("cmd.copypath", "Ctrl+Shift+C")));
                 items.Add(new(CxFolderProps, L.M("cx.folderprops", "Alt+Enter")));
+                items.Add(new(CxSettings, L.T("cx.settings")));
                 Shell();
                 break;
             default:
@@ -241,6 +250,9 @@ public sealed partial class MainWindow
                 break;
             case CxFolderProps:
                 ShowProperties(new List<string>());
+                break;
+            case CxSettings:
+                SettingsDialog.Show(this, SetShowHidden);
                 break;
             case CxProps:
                 ShowProperties(paths);

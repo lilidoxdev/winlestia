@@ -75,6 +75,8 @@ public sealed partial class MainWindow
                     await Lot1Test();
                 else if (mode == "lot2")
                     await Lot2Test();
+                else if (mode == "settings")
+                    await SettingsTest();
                 else if (mode == "themes")
                     await ThemesTest();
                 else if (mode == "conflict")

@@ -197,7 +197,7 @@ internal sealed partial class Sidebar
         return (places, GatherDrives());
     }
 
-    static string DownloadsPath()
+    internal static string DownloadsPath()
     {
         try
         {

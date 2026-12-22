@@ -59,7 +59,7 @@ public partial class App : Application
                 Shutdown(0);
                 return;
             }
-            var window = new MainWindow(route.Value);
+            var window = new MainWindow(StartTarget(arg, route.Value));
             MainWindow = window;
             Perf.Mark("ctor done, Show()");
             window.Show();
@@ -83,6 +83,10 @@ public partial class App : Application
             Shutdown(1);
         }
     }
+
+    // Sans argument : le dossier d'ouverture des réglages (Ce PC si absent ou disparu).
+    static string StartTarget(string arg, string routed) =>
+        string.IsNullOrWhiteSpace(PathRouter.Clean(arg)) ? FilesSettings.StartPath() : routed;
 
     internal void ReleasePipe()
     {
@@ -230,7 +234,7 @@ public partial class App : Application
                 {
                     try
                     {
-                        (MainWindow as MainWindow)?.ShowAt(route.Value);
+                        (MainWindow as MainWindow)?.ShowAt(StartTarget(arg, route.Value));
                     }
                     catch (Exception ex) { CrashLog(ex); }
                 }, System.Windows.Threading.DispatcherPriority.Normal);
