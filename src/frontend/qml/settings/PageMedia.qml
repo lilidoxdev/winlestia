@@ -7,7 +7,7 @@ import qs.config
 import ".."
 import "."
 
-// Indicateurs à l'écran et dictée vocale.
+// Indicateurs à l'écran, dictée vocale et reconnaissance musicale.
 ColumnLayout {
     id: page
 
@@ -127,6 +127,120 @@ ColumnLayout {
 
             DictationKeyButton {
                 objectName: "dictationKey"
+            }
+        }
+    }
+
+    SettingsSection {
+        sectionId: "music"
+        label: qsTr("Reconnaissance musicale")
+
+        SettingsRow {
+            rowId: "musicEnabled"
+            target: musicEnabled
+
+            SettingsSwitch {
+                id: musicEnabled
+
+                objectName: "musicToggle"
+                value: Bridge.settings.music?.enabled ?? true
+                onToggled: Bridge.action("preference", {
+                    key: "music.enabled",
+                    enabled: checked
+                })
+            }
+        }
+
+        SettingsRow {
+            rowId: "musicService"
+            sub: true
+            shown: Bridge.settings.music?.enabled ?? true
+
+            SettingsChips {
+                namePrefix: "musicService-"
+                model: [
+                    {
+                        label: qsTr("Shazam (par défaut)"),
+                        value: "shazam"
+                    },
+                    {
+                        label: qsTr("AudD"),
+                        value: "audd"
+                    }
+                ]
+                current: Bridge.settings.music?.service ?? "shazam"
+                onChosen: value => Bridge.action("preference", {
+                    key: "music.service",
+                    value: value
+                })
+            }
+        }
+
+        SettingsRow {
+            rowId: "musicAuddKey"
+            sub: true
+            shown: (Bridge.settings.music?.enabled ?? true) && (Bridge.settings.music?.service ?? "shazam") === "audd"
+
+            // Champ en écriture seule : la clé part chiffrée côté backend (DPAPI) et n'est jamais relue ni affichée.
+            StyledRect {
+                id: keyBox
+
+                function submit(): void {
+                    if (keyInput.text.trim().length === 0)
+                        return;
+                    Bridge.action("preference", {
+                        key: "music.auddKey",
+                        value: keyInput.text
+                    });
+                    keyInput.text = "";
+                }
+
+                Layout.preferredWidth: 220
+                Layout.maximumWidth: 220
+                Layout.minimumWidth: 120
+                Layout.fillWidth: true
+                implicitHeight: keyInput.implicitHeight + Appearance.padding.small * 2
+                color: Colours.layer(Colours.palette.m3surfaceContainer, 2)
+                radius: Appearance.rounding.small
+                border.width: 1
+                border.color: keyInput.activeFocus ? Colours.palette.m3primary : Qt.alpha(Colours.palette.m3outline, 0.3)
+
+                StyledTextField {
+                    id: keyInput
+
+                    objectName: "musicAuddKeyField"
+                    anchors.centerIn: parent
+                    width: parent.width - Appearance.padding.normal
+                    echoMode: TextInput.Password
+                    placeholderText: (Bridge.settings.music?.hasAuddKey ?? false) ? qsTr("Clé enregistrée") : qsTr("Coller la clé AudD")
+                    onAccepted: keyBox.submit()
+                }
+            }
+
+            IconTextButton {
+                objectName: "musicAuddKeyClear"
+                visible: Bridge.settings.music?.hasAuddKey ?? false
+                text: qsTr("Effacer la clé")
+                icon: "key_off"
+                type: IconTextButton.Tonal
+                onClicked: Bridge.action("preference", {
+                    key: "music.auddKey",
+                    value: ""
+                })
+            }
+        }
+
+        SettingsRow {
+            rowId: "musicClearHistory"
+            sub: true
+            shown: Bridge.settings.music?.enabled ?? true
+
+            IconTextButton {
+                objectName: "musicClearHistory"
+                text: qsTr("Effacer l’historique")
+                icon: "delete_sweep"
+                type: IconTextButton.Tonal
+                onClicked: Bridge.action("musicClearHistory", {})
             }
         }
     }
