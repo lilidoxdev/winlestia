@@ -187,6 +187,35 @@ def test_disk_feed_polls_only_while_held(bridge, monkeypatch):
     assert not feeds._disk_timer.isActive()
 
 
+def test_peripherals_feed_applies_dock_filters_and_icons():
+    data = {'enabled': True, 'devices': [
+        {'id': 'bt:1', 'name': 'Casque', 'kind': 'headset', 'percent': 80.4, 'charging': True},
+        {'id': 'bt:2', 'name': 'Cachee', 'kind': 'mouse', 'percent': 50, 'hidden': True},
+        {'id': 'bt:3', 'name': 'Inconnue', 'kind': 'mouse', 'percent': -1},
+        {'id': 'bt:4', 'name': 'Souris', 'kind': 'mouse', 'percent': 30, 'charging': False},
+        {'id': 'x', 'name': 'PC', 'kind': 'laptop', 'percent': 90}]}
+    out = wf.peripherals_feed(data)
+    assert [d['id'] for d in out] == ['bt:1', 'bt:4']
+    assert out[0]['icon'] == 'headphones' and out[0]['percent'] == 80 and out[0]['label'] == '80 %' and out[0]['charging']
+    assert out[1]['icon'] == 'mouse' and not out[1]['charging']
+    assert wf.peripherals_feed({'enabled': False, 'devices': data['devices']}) == [] and wf.peripherals_feed(None) == []
+
+
+def test_peripherals_hold_release_asks_backend_and_follows_state(bridge, monkeypatch):
+    calls = []
+    monkeypatch.setattr(bridge, 'action', lambda name, args=None: calls.append((name, args)))
+    feeds = bridge.winjets.feeds
+    bridge._state['peripherals'] = {'enabled': True, 'devices': [{'id': 'bt:1', 'name': 'A', 'kind': 'gamepad', 'percent': 40}]}
+    feeds.hold('peripherals', '')
+    feeds.hold('peripherals', '')
+    assert calls == [('peripheralsRefresh', {'hold': True})] and feeds.property('peripherals')[0]['icon'] == 'sports_esports'
+    feeds.release('peripherals', '')
+    assert len(calls) == 1
+    feeds.release('peripherals', '')
+    assert calls[-1] == ('peripheralsRefresh', {'hold': False}) and feeds.property('peripherals') == []
+    bridge._state.pop('peripherals', None)
+
+
 def test_weather_auto_asks_backend_location_then_never_london(bridge, monkeypatch):
     calls = []
     monkeypatch.setattr(bridge, 'action', lambda name, args=None: calls.append(name))

@@ -284,7 +284,7 @@ def _unquote(text):
     return text
 
 
-ROOTS = ('settings', 'state', 'data', 'instance', 'now', 'media', 'system', 'weather', 'files')
+ROOTS = ('settings', 'state', 'data', 'instance', 'now', 'media', 'system', 'weather', 'files', 'link')
 
 
 def _filter_arg(arg, ctx):

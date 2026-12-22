@@ -66,6 +66,28 @@ public class WinjetPcWidgetsTests
         })));
     }
 
+    [Theory]
+    [InlineData("link.enable")]
+    [InlineData("link.send")]
+    [InlineData("link.ping")]
+    [InlineData("link.openInbox")]
+    [InlineData("link.openLast")]
+    public void LinkActionsAcceptedOnlyForBuiltinPackages(string type)
+    {
+        JsonObject Block() => new() { ["type"] = "text", ["text"] = "x", ["action"] = new JsonObject { ["type"] = type } };
+        Assert.Equal("", Run(WithBlock(Block(), true, "winlestia.demo")));
+        Assert.NotEqual("", Run(WithBlock(Block())));
+    }
+
+    [Fact]
+    public void LinkPairNeedsDeviceIdAndBuiltinPackage()
+    {
+        Assert.Equal("", Run(WithBlock(new JsonObject {
+            ["type"] = "text", ["text"] = "x", ["action"] = new JsonObject { ["type"] = "link.pair", ["deviceId"] = "{{item.id}}" } }, true, "winlestia.demo")));
+        Assert.NotEqual("", Run(WithBlock(new JsonObject {
+            ["type"] = "text", ["text"] = "x", ["action"] = new JsonObject { ["type"] = "link.pair" } }, true, "winlestia.demo")));
+    }
+
     [Fact]
     public void OpenActionRequiresPath()
         => Assert.NotEqual("", Run(WithBlock(new JsonObject {

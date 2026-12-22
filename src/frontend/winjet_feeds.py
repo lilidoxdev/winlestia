@@ -19,7 +19,7 @@ import uuid
 from datetime import date, datetime
 from pathlib import Path
 
-from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import Property, QCoreApplication, QObject, QTimer, QUrl, Signal, Slot
 
 DISK_POLL_MS = 30_000
 WEATHER_REFRESH_S = 15 * 60
@@ -83,6 +83,39 @@ def disk_feed(drives=None, usage=shutil.disk_usage):
             'drive': drive, 'label': label or '',
             'usedGb': round(used / GB, 1), 'totalGb': round(total / GB, 1), 'freeGb': round(free / GB, 1),
             'percent': int(round(used * 100 / total)), 'ratio': round(used / total, 3),
+        })
+    return out
+
+
+PERIPHERAL_ICONS = {'headset': 'headphones', 'gamepad': 'sports_esports', 'mouse': 'mouse', 'keyboard': 'keyboard',
+                    'laptop': 'laptop_windows'}  # mêmes glyphes que la pastille du dock (DockItems.peripheralIcon)
+
+
+def peripherals_feed(data):
+    """`system.peripherals` : appareils Bluetooth/manettes de `Bridge.peripherals` tels que le dock les affiche.
+
+    Les réglages par appareil (masqué, type forcé) sont déjà appliqués par le backend ; ici on écarte les appareils masqués, sans
+    niveau connu (hors 0 à 100) et la batterie de l'ordinateur (déjà `system.battery`)."""
+    devices = data.get('devices') if isinstance(data, dict) and data.get('enabled', True) is not False else None
+    out = []
+    for device in devices if isinstance(devices, (list, tuple)) else ():
+        if not isinstance(device, dict) or device.get('hidden') or device.get('kind') == 'laptop':
+            continue
+        percent = device.get('percent')
+        if isinstance(percent, bool) or not isinstance(percent, (int, float)) or not 0 <= percent <= 100:
+            continue
+        kind = str(device.get('kind') or '')
+        charging = device.get('charging') is True
+        out.append({
+            'id': str(device.get('id') or ''),
+            'name': str(device.get('name') or ''),
+            'kind': kind,
+            'icon': PERIPHERAL_ICONS.get(kind, 'devices_other'),
+            'percent': round(percent),
+            'charging': charging,
+            'approximate': device.get('approximate') is True,
+            'label': f'{round(percent)} %',
+            'state': QCoreApplication.translate('', 'En charge' if charging else 'Sur batterie'),
         })
     return out
 
@@ -328,12 +361,13 @@ class WinjetFeeds(QObject):
         super().__init__(bridge)
         self.bridge = bridge
         self._revision = 0
-        self._holds = {'disk': 0, 'files': 0}
+        self._holds = {'disk': 0, 'files': 0, 'peripherals': 0}
         self._weather_holds = {}
         self._weather = {}
         self._weather_at = {}
         self._busy = set()
         self._disk = []
+        self._peripherals = []
         self._recent = []
         self._folders = []
         self._allowed = set()
@@ -355,6 +389,7 @@ class WinjetFeeds(QObject):
     revision = Property(int, lambda s: s._revision, notify=changed)
     disk = Property('QVariantList', lambda s: list(s._disk), notify=changed)
     diskMain = Property('QVariantMap', lambda s: main_disk(s._disk), notify=changed)
+    peripherals = Property('QVariantList', lambda s: list(s._peripherals), notify=changed)
     filesRecent = Property('QVariantList', lambda s: list(s._recent), notify=changed)
     filesFolders = Property('QVariantList', lambda s: list(s._folders), notify=changed)
 
@@ -381,6 +416,10 @@ class WinjetFeeds(QObject):
         if feed == 'disk':
             self._poll_disk()
             self._disk_timer.start()
+        elif feed == 'peripherals':
+            # Le backend sonde (cycle lent existant, aucun minuteur ici) tant qu'on le retient, même dock masqué.
+            self.bridge.action('peripheralsRefresh', {'hold': True})
+            self._refresh_peripherals()
         else:
             self._refresh_files(force=True)
 
@@ -401,6 +440,9 @@ class WinjetFeeds(QObject):
             self._holds[feed] -= 1
             if feed == 'disk' and self._holds[feed] == 0:
                 self._disk_timer.stop()
+            elif feed == 'peripherals' and self._holds[feed] == 0:
+                self.bridge.action('peripheralsRefresh', {'hold': False})
+                self._peripherals = []
 
     # Disques et fichiers ------------------------------------------------------------------------------------------------
 
@@ -408,6 +450,12 @@ class WinjetFeeds(QObject):
         disks = disk_feed()
         if disks != self._disk:
             self._disk = disks
+            self._bump()
+
+    def _refresh_peripherals(self):
+        devices = peripherals_feed((getattr(self.bridge, '_state', None) or {}).get('peripherals'))
+        if devices != self._peripherals:
+            self._peripherals = devices
             self._bump()
 
     def _refresh_files(self, force=False):
@@ -419,6 +467,8 @@ class WinjetFeeds(QObject):
             self._bump()
 
     def _bridge_changed(self):
+        if self._holds['peripherals']:
+            self._refresh_peripherals()
         if self._holds['files']:
             self._refresh_files()
         if '' in self._weather_holds and self._weather.get('', {}).get('status') == 'locating':

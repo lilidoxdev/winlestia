@@ -441,14 +441,15 @@ class DesktopLayer(QObject):
             if not desktop:
                 return HWND_TOP
             chain = []
+            hosts = self._glass_hosts()
             hwnd = user.GetWindow(desktop, GW_HWNDPREV)
             while hwnd and len(chain) < 4096:
                 topmost = bool(user.GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST)
                 chain.append((hwnd, topmost))
-                if hwnd not in self.handles:
+                if hwnd not in self.handles and hwnd not in hosts:
                     break  # la première fenêtre qui n'est pas à nous suffit
                 hwnd = user.GetWindow(hwnd, GW_HWNDPREV)
-            return bottom_insert_after(chain, self.handles)
+            return bottom_insert_after(chain, self.handles | self._glass_hosts())
         except Exception:
             return HWND_TOP
 
@@ -456,6 +457,16 @@ class DesktopLayer(QObject):
         # Juste au-dessus du bureau au repos ; HWND_TOP quand le bureau est affiché ou en édition (toujours sans activation).
         after = self._bottom_target() if self.mode == 'bottom' else HWND_TOP
         self.user.SetWindowPos(hwnd, ctypes.c_void_p(after), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
+        # Les hôtes de verre suivent leur carte : chacun directement sous le précédent, jamais au-dessus d'une application.
+        below = hwnd
+        for host in (self.glass.parts(hwnd) if self.glass else []):
+            self.user.SetWindowPos(host, ctypes.c_void_p(below), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
+            below = host
+
+    def _glass_hosts(self):
+        if not self.glass:
+            return set()
+        return {host for hwnd in self.handles for host in self.glass.parts(hwnd)}
 
     def _stack_all(self):
         # Fonds d'abord, cartes ensuite : HWND_TOP place chaque fenêtre au-dessus des précédentes.
@@ -536,7 +547,7 @@ class DesktopLayer(QObject):
     @Slot(QObject, int, int, int, int)
     def place(self, window, x, y, width, height):
         """Une seule mise en place native par image (x, y, largeur, hauteur) : pas de saut entre quatre SetWindowPos."""
-        if window is not None:
+        if window is not None and (window.x(), window.y(), window.width(), window.height()) != (x, y, width, height):
             window.setGeometry(x, y, width, height)
 
     @Slot(QObject)
@@ -564,7 +575,8 @@ class DesktopLayer(QObject):
             return
         path = QPainterPath()
         path.addRoundedRect(QRectF(0, 0, window.width(), window.height()), radius, radius)
-        self.glass.apply(hwnd, path, window.devicePixelRatio(), opacity)
+        self.glass.apply(hwnd, path, window.devicePixelRatio(), opacity, (window.x(), window.y()))
+        self._stack(hwnd)  # BackdropUpdate relève carte et hôtes (HWND_TOP) : on les repose au fond, hôtes sous la carte
 
     def set_editing(self, editing):
         # Sortie différée : les overlays (grille) restent EDIT_FADE_MS pour le fondu, les cartes ne repassent dessous qu'ensuite.

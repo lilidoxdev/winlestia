@@ -212,6 +212,18 @@
         {
           "type": "object",
           "additionalProperties": false,
+          "required": ["type"],
+          "properties": { "type": { "enum": ["link.enable", "link.send", "link.ping", "link.openInbox", "link.openLast"] } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "deviceId"],
+          "properties": { "type": { "const": "link.pair" }, "deviceId": { "type": "string", "minLength": 1, "maxLength": 200 } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
           "required": ["type", "path"],
           "properties": {
             "type": { "const": "open" },
@@ -297,7 +309,8 @@
         "align": { "enum": ["start", "center", "end"] },
         "maxLines": { "type": "integer", "minimum": 1, "maximum": 20 },
         "tone": { "enum": ["primary", "secondary", "accent", "signed", "faint"] },
-        "action": { "$ref": "#/$defs/action" }
+        "action": { "$ref": "#/$defs/action" },
+        "visibleWhen": { "type": "string", "minLength": 1 }
       }
     },
     "image": {

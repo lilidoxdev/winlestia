@@ -121,11 +121,14 @@ def test_snap_move_centers_align():
     assert any(gd['pos'] == 600 for gd in guides)
 
 
-def test_snap_move_work_area_edges_use_margin_16():
-    x, y, _ = g.snap_move((21, 12, 352, 168), [], (1920, 1040))
-    assert (x, y) == (16, 16)
-    x, _, _ = g.snap_move((1920 - 352 - 16 + 6, 600, 352, 168), [], (1920, 1040))
-    assert x == 1920 - 16 - 352
+def test_snap_move_edges_align_with_drawn_grid():
+    # 1920x1040 : grille centrée de 10 x 5 cellules, soit de x = 48 à 1872 et de y = 68 à 972 (et non la marge 16 de la zone).
+    x, y, guides = g.snap_move((53, 64, 352, 168), [], (1920, 1040))
+    assert (x, y) == (48, 68)
+    assert [gd['pos'] for gd in guides] == [48, 68]
+    x, _, guides = g.snap_move((1872 - 352 + 6, 600, 352, 168), [], (1920, 1040))
+    assert x == 1872 - 352
+    assert any(gd['pos'] == 1872 for gd in guides)
 
 
 def test_snap_move_threshold_is_8():

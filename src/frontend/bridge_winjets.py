@@ -415,6 +415,8 @@ class WinjetsBridge(QObject):
 
     def refresh_screens(self):
         screens = self.describe_screens()
+        if screens == self._screens and self._screen_gen:  # rafale de signaux sans changement réel : rien à republier
+            return
         names_changed = [s['name'] for s in screens] != [s['name'] for s in self._screens]
         self._screens = screens
         self._screen_gen += 1

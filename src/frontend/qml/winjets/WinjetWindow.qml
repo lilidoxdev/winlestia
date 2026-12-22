@@ -70,6 +70,9 @@ Window {
     }
     onWidthChanged: Qt.callLater(shape)
     onHeightChanged: Qt.callLater(shape)
+    // Les hôtes de verre DWM sont en coordonnées écran : un déplacement seul (zone de travail changée) doit les recaler.
+    onXChanged: Qt.callLater(shape)
+    onYChanged: Qt.callLater(shape)
 
     onGlassOnChanged: Qt.callLater(shape)
     onGlassAmountChanged: Qt.callLater(shape)

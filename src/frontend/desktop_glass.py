@@ -25,18 +25,21 @@ class CardGlass:
             }
             for name, args in signatures.items():
                 getattr(dll, name).argtypes = args
+            if hasattr(dll, 'BackdropPart'):
+                dll.BackdropPart.argtypes = [ctypes.c_void_p, ctypes.c_int]
+                dll.BackdropPart.restype = ctypes.c_void_p
             self.dll = dll
         except (OSError, AttributeError):
             self.dll = None
 
-    def apply(self, hwnd, path, scale, opacity):
+    def apply(self, hwnd, path, scale, opacity, origin=None):
         if not self.dll or path.isEmpty():
             return
         record = self.records.get(hwnd)
         if record is None:
             if self.dll.BackdropAttach(hwnd) < 0:
                 return
-            record = self.records[hwnd] = [None, None, False]
+            record = self.records[hwnd] = [None, None, False, None]
         if record[1] != opacity:
             record[2] = False
             if self.dll.BackdropMaterial(hwnd, opacity) < 0:
@@ -55,10 +58,25 @@ class CardGlass:
                 return
             record[0] = key
             record[2] = False
+        if record[3] != origin:
+            record[3] = origin
+            record[2] = False  # fenêtre déplacée : les hôtes DWM (coordonnées écran) doivent suivre
         if record[2]:
             return  # rien n'a changé : aucun appel DWM au repos
         self.dll.BackdropUpdate(hwnd, 0, True, True)
         record[2] = True
+
+    def parts(self, hwnd):
+        """Hôtes DWM (fenêtres natives, coordonnées écran) du verre de `hwnd`, dans l'ordre de la chaîne ; [] sans verre."""
+        if not self.dll or hwnd not in self.records or not hasattr(self.dll, 'BackdropPart'):
+            return []
+        found = []
+        for index in range(64):
+            host = self.dll.BackdropPart(hwnd, index)
+            if not host:
+                break
+            found.append(host)
+        return found
 
     def detach(self, hwnd):
         if self.dll and self.records.pop(hwnd, None) is not None:

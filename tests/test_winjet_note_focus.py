@@ -12,6 +12,7 @@ def make(style=dl.WS_EX_TOOLWINDOW | dl.WS_EX_NOACTIVATE):
     layer = dl.DesktopLayer.__new__(dl.DesktopLayer)
     layer.native = True
     layer.mode = 'bottom'
+    layer.glass = None  # sans hôtes de verre : la fenêtre est seule dans sa pile
     layer.user = MagicMock()
     layer.user.GetWindowLongPtrW.return_value = style
     window = MagicMock()
@@ -38,12 +39,16 @@ def test_accept_clears_noactivate_and_activates():
 
 def test_release_restores_and_pushes_to_bottom():
     layer, window = make(style=dl.WS_EX_TOOLWINDOW)
+    # Pile simulée : bureau 5, puis la carte 77, puis une application 10. « Au fond » = juste au-dessus du bureau, sous l'application.
+    layer.handles = {77}
+    layer._desktop_hwnd = lambda: 5
+    layer.user.GetWindow.side_effect = lambda hwnd, _: {5: 77, 77: 10}.get(hwnd, 0)
     layer.acceptFocus(window, False)
     assert layer.user.SetWindowLongPtrW.call_args[0][2] & dl.WS_EX_NOACTIVATE
     layer.user.SetForegroundWindow.assert_not_called()
     window.setFlag.assert_called_once_with(dl.Qt.WindowDoesNotAcceptFocus, True)
     last = layer.user.SetWindowPos.call_args[0]
-    assert last[1].value == dl.HWND_BOTTOM
+    assert last[0] == 77 and last[1].value == 10 and last[-1] & dl.SWP_NOACTIVATE
 
 
 def test_unchanged_style_skips_write():

@@ -35,6 +35,12 @@
       "type": "toggle",
       "label": "Indiquer « Sur batterie » hors charge",
       "default": true
+    },
+    {
+      "id": "showDevices",
+      "type": "toggle",
+      "label": "Afficher les appareils Bluetooth",
+      "default": true
     }
   ],
   "data": {
@@ -142,6 +148,21 @@
                 "type": "spacer"
               }
             ]
+          },
+          {
+            "type": "column",
+            "gap": 4,
+            "visibleWhen": "settings.showDevices && system.peripheralCount > 0",
+            "children": [
+              {
+                "type": "list",
+                "items": "{{ system.peripherals }}",
+                "title": "name",
+                "trailing": "label",
+                "icon": "icon",
+                "max": 2
+              }
+            ]
           }
         ]
       }
@@ -242,6 +263,23 @@
               },
               {
                 "type": "spacer"
+              }
+            ]
+          },
+          {
+            "type": "column",
+            "gap": 4,
+            "visibleWhen": "settings.showDevices && system.peripheralCount > 0",
+            "children": [
+              {
+                "type": "list",
+                "items": "{{ system.peripherals }}",
+                "title": "name",
+                "trailing": "label",
+                "icon": "icon",
+                "subtitle": "state",
+                "bar": "percent",
+                "max": 4
               }
             ]
           }

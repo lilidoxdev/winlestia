@@ -294,7 +294,7 @@ class SurfaceScene(QObject):
             width = float(window.property('panelWidth') or window.width())
             height = float(window.property('panelHeight') or window.height()) if not dock else window.height()
             attached = bridge.frameEnabled and not bridge.screenFullscreen
-            if dock and bridge.dockStatic and not bridge.screenFullscreen:
+            if dock and bridge.dockStatic and not bridge.dockFloating and not bridge.screenFullscreen:
                 # Barre fixe : silhouette pleine largeur fusionnée à la bande basse (et aux bandes latérales si le cadre est actif).
                 attached = 'static:%g' % (bridge.frameThickness if bridge.frameEnabled else 0)
             return (
@@ -336,7 +336,7 @@ class SurfaceScene(QObject):
                     width,
                     window.height(),
                     # Barre fixe : la pastille de dictée flotte au-dessus de la barre au lieu de se fondre dans la bande.
-                    bridge.frameEnabled and not bridge.screenFullscreen and not bridge.dockStatic,
+                    bridge.frameEnabled and not bridge.screenFullscreen and not (bridge.dockStatic and not bridge.dockFloating),
                 )
                 if width >= 1
                 else None

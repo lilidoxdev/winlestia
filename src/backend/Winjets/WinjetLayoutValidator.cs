@@ -42,7 +42,7 @@ internal static class WinjetLayoutValidator
         ["row"] = ContainerProps,
         ["stack"] = ContainerProps,
         ["grid"] = ContainerProps.Append("columns").ToArray(),
-        ["text"] = new[] { "type", "text", "style", "align", "maxLines", "tone", "action" },
+        ["text"] = new[] { "type", "text", "style", "align", "maxLines", "tone", "action", "visibleWhen" },
         ["image"] = new[] { "type", "src", "fit", "radius", "action" },
         ["clock"] = new[] { "type", "variant", "showSeconds", "seconds", "format", "timezone" },
         ["calendar"] = new[] { "type", "variant", "firstDay", "nav" },
@@ -87,7 +87,7 @@ internal static class WinjetLayoutValidator
     static readonly string[] ColorProperties = { "color", "background", "fill", "stroke", "border", "tint" };
     static readonly Regex LiteralColor = new(@"^\s*(#[0-9a-fA-F]{3,8}|(rgb|hsl)a?\s*\()", RegexOptions.Compiled);
     static readonly string[] ActionTypes = { "setState", "refresh", "openUrl", "open", "openDrive", "openSettings", "media.playPause",
-        "media.next", "media.prev" };
+        "media.next", "media.prev", "link.enable", "link.send", "link.ping", "link.openInbox", "link.openLast", "link.pair" };
 
     sealed class Walk
     {
@@ -302,6 +302,7 @@ internal static class WinjetLayoutValidator
             "openUrl" => new[] { "type", "url" },
             "open" => new[] { "type", "path" },
             "openDrive" => new[] { "type", "drive" },
+            "link.pair" => new[] { "type", "deviceId" },
             _ => new[] { "type" }
         });
         switch (type)
@@ -336,6 +337,19 @@ internal static class WinjetLayoutValidator
                 break;
             case "openDrive":
                 issues.Str(action, "drive", at, true, 40);
+                break;
+            case "link.pair":
+                issues.Str(action, "deviceId", at, true, 80);
+                if (!IsBuiltin(ctx.Manifest))
+                    issues.Add(at + ".type", "l'action link.pair est réservée aux paquets intégrés (id « winlestia.* »).");
+                break;
+            case "link.enable":
+            case "link.send":
+            case "link.ping":
+            case "link.openInbox":
+            case "link.openLast":
+                if (!IsBuiltin(ctx.Manifest))
+                    issues.Add(at + ".type", "l'action " + type + " est réservée aux paquets intégrés (id « winlestia.* »).");
                 break;
             case "refresh":
             case "openSettings":

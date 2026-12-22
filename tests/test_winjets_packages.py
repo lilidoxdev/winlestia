@@ -19,6 +19,15 @@ jsonschema = pytest.importorskip('jsonschema')
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'tools'))
 import build_winjet_zip  # noqa: E402
+sys.path.insert(0, str(ROOT / 'src' / 'frontend'))
+from winjet_feeds import peripherals_feed  # noqa: E402
+from bridge_link import link_state  # noqa: E402
+
+# Listes fournies par l'hote (et non par `data`) : expression -> element type publie.
+HOST_LISTS = {
+    '{{ system.peripherals }}': lambda: peripherals_feed({'devices': [{'percent': 50}]})[0],
+    '{{ link.discovered }}': lambda: link_state({'devices': [{'id': 'x', 'reachable': True}]})['discovered'][0],
+}
 
 SCHEMAS = ROOT / 'docs' / 'winjets' / 'schema'
 BUILTIN = ROOT / 'src' / 'winjets' / 'builtin'
@@ -37,9 +46,9 @@ PATH_ROOT = re.compile(r'^(settings|state)\.([A-Za-z][A-Za-z0-9]*)(\.[A-Za-z0-9_
                        r'|^now$|^instance\.(width|height)$|^media\.[a-zA-Z]+$|^time\.[a-zA-Z]+$'
                        # Flux de contexte de l'hote (winjet_feeds.py) : `system.diskMain.ratio`, `weather.daily[0].min`, `files.folders`.
                        r'|^item\.[A-Za-z][A-Za-z0-9]*$'  # element courant d'une liste (`item.title`)
-                       r'|^(system|weather|files)\.[a-zA-Z][A-Za-z0-9]*(\.[A-Za-z0-9_]+)*$')
+                       r'|^(system|weather|files|link)\.[a-zA-Z][A-Za-z0-9]*(\.[A-Za-z0-9_]+)*$')
 COND_TOKEN = re.compile(r"\s*(?:(?P<str>'[^']*')|(?P<num>-?\d+(?:\.\d+)?)|(?P<lit>true|false|null)\b"
-                        r"|(?P<path>(?:settings|state|data|instance|media|system|weather|files|time)(?:\.[A-Za-z0-9_]+|\[[^\[\]]+\])+|now)"
+                        r"|(?P<path>(?:settings|state|data|instance|media|system|weather|files|link|time)(?:\.[A-Za-z0-9_]+|\[[^\[\]]+\])+|now)"
                         r"|(?P<op>==|!=|<=|>=|&&|\|\||<|>|!|\(|\)))")
 COLOR_LITERAL = re.compile(r'#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(')
 
@@ -53,7 +62,25 @@ def validators():
     manifest, widget = load(SCHEMAS / 'manifest.schema.json'), load(SCHEMAS / 'widget.schema.json')
     cls.check_schema(manifest)
     cls.check_schema(widget)
-    return cls(manifest), cls(widget)
+    return cls(manifest), cls(dispatch_nodes(widget))
+
+
+def dispatch_nodes(schema):
+    """`node` : `oneOf` remplace par un aiguillage sur `type`, equivalent (chaque branche exige son propre `type` constant)
+    mais sans essayer toutes les branches a chaque niveau : sinon la validation est exponentielle avec la profondeur."""
+    defs = schema['$defs']
+    branches = {}
+    for ref in (b['$ref'] for b in defs['node']['oneOf']):
+        definition = defs[ref.rsplit('/', 1)[1]]
+        const = [s['properties']['type']['const'] for s in definition.get('allOf', [definition])
+                 if 'const' in s.get('properties', {}).get('type', {})]
+        assert len(const) == 1 and const[0] not in branches, f'node : branche sans `type` constant unique : {ref}'
+        assert any('type' in s.get('required', []) for s in definition.get('allOf', [definition])), f'node : {ref} sans type requis'
+        branches[const[0]] = ref
+    node = {'type': 'object', 'required': ['type'], 'properties': {'type': {'enum': sorted(branches)}},
+            'allOf': [{'if': {'properties': {'type': {'const': kind}}, 'required': ['type']}, 'then': {'$ref': ref}}
+                      for kind, ref in branches.items()]}
+    return {**schema, '$defs': {**defs, 'node': node}}
 
 
 def errors_of(validator, doc):
@@ -206,6 +233,12 @@ def check_widget_semantics(pkg_dir, manifest, widget):
             assert key in refs.state, f'buttons : cle d\'etat non declaree {key}'
         if node['type'] == 'list' and 'files' in node['items']:
             continue  # flux `files.*` fourni par l'hote a l'execution, rien a lire dans le paquet
+        if node['type'] == 'list' and node['items'] in HOST_LISTS:
+            # flux hote : les champs cites doivent exister dans ce que le frontend publie reellement
+            published = HOST_LISTS[node['items']]()
+            for key in ('title', 'subtitle', 'trailing', 'icon', 'bar'):
+                assert node.get(key) is None or node[key] in published, f"list : champ absent de {node['items']} : {node[key]}"
+            continue
         if node['type'] == 'list':
             m = re.fullmatch(r'\{\{\s*data\.(\w+)((?:\.\w+)+)\s*\}\}', node['items'])
             assert m, 'list.items doit etre une expression data.<source>.<chemin>'

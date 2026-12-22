@@ -1,0 +1,12 @@
+{
+  "format": "winjet/1",
+  "id": "winlestia.telephone",
+  "name": "Téléphone",
+  "version": "1.0.0",
+  "author": "Winlestia",
+  "description": "Winlestia Link : nom, batterie et état du téléphone appairé, envoi de fichiers, sonnerie et dernier fichier reçu.",
+  "license": "MIT",
+  "compatibility": {
+    "winlestia": ">=0.9.2"
+  }
+}

@@ -1,0 +1,748 @@
+{
+  "size": {
+    "default": [
+      352,
+      248
+    ],
+    "min": [
+      240,
+      200
+    ],
+    "max": [
+      536,
+      536
+    ]
+  },
+  "layouts": [
+    {
+      "minWidth": 0,
+      "root": {
+        "type": "column",
+        "children": [
+          {
+            "type": "column",
+            "children": [
+              {
+                "type": "text",
+                "text": "smartphone",
+                "style": "icon",
+                "tone": "accent"
+              },
+              {
+                "type": "text",
+                "text": "Winlestia Link",
+                "style": "title",
+                "maxLines": 1
+              },
+              {
+                "type": "text",
+                "text": "Android : app KDE Connect · iPhone : app LocalSend",
+                "style": "caption",
+                "tone": "secondary",
+                "maxLines": 3
+              },
+              {
+                "type": "spacer"
+              },
+              {
+                "type": "column",
+                "children": [
+                  {
+                    "type": "row",
+                    "children": [
+                      {
+                        "type": "text",
+                        "text": "link",
+                        "style": "icon",
+                        "tone": "accent"
+                      },
+                      {
+                        "type": "text",
+                        "text": "Activer Winlestia Link",
+                        "style": "label",
+                        "maxLines": 1
+                      }
+                    ],
+                    "gap": 8,
+                    "grow": 1
+                  }
+                ],
+                "padding": 8,
+                "action": {
+                  "type": "link.enable"
+                }
+              }
+            ],
+            "grow": 1,
+            "gap": 6,
+            "visibleWhen": "link.mode == 'off'"
+          },
+          {
+            "type": "column",
+            "children": [
+              {
+                "type": "text",
+                "text": "Appairer un téléphone",
+                "style": "eyebrow",
+                "maxLines": 1
+              },
+              {
+                "type": "column",
+                "children": [
+                  {
+                    "type": "list",
+                    "items": "{{ link.discovered }}",
+                    "title": "name",
+                    "subtitle": "protocolLabel",
+                    "trailing": "pairLabel",
+                    "icon": "icon",
+                    "max": 4,
+                    "grow": 1,
+                    "action": {
+                      "type": "link.pair",
+                      "deviceId": "{{ item.id }}"
+                    }
+                  }
+                ],
+                "grow": 1,
+                "visibleWhen": "link.hasDiscovered"
+              },
+              {
+                "type": "column",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "Aucun appareil trouvé. Ouvre LocalSend sur ton téléphone, sur le même réseau.",
+                    "style": "caption",
+                    "tone": "secondary",
+                    "maxLines": 4
+                  },
+                  {
+                    "type": "spacer"
+                  }
+                ],
+                "grow": 1,
+                "visibleWhen": "!link.hasDiscovered"
+              }
+            ],
+            "grow": 1,
+            "gap": 6,
+            "visibleWhen": "link.mode == 'discover'"
+          },
+          {
+            "type": "column",
+            "grow": 1,
+            "gap": 10,
+            "visibleWhen": "link.mode == 'device'",
+            "children": [
+              {
+                "type": "row",
+                "gap": 10,
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "smartphone",
+                    "style": "glyph",
+                    "tone": "accent"
+                  },
+                  {
+                    "type": "column",
+                    "gap": 0,
+                    "grow": 1,
+                    "children": [
+                      {
+                        "type": "text",
+                        "text": "{{ link.target.name }}",
+                        "style": "title",
+                        "maxLines": 1
+                      },
+                      {
+                        "type": "column",
+                        "visibleWhen": "link.target.reachable",
+                        "children": [
+                          {
+                            "type": "text",
+                            "text": "Joignable",
+                            "style": "caption",
+                            "tone": "accent",
+                            "maxLines": 1
+                          }
+                        ]
+                      },
+                      {
+                        "type": "column",
+                        "visibleWhen": "!link.target.reachable",
+                        "children": [
+                          {
+                            "type": "text",
+                            "text": "Hors ligne",
+                            "style": "caption",
+                            "tone": "secondary",
+                            "maxLines": 1
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": "Ouvre LocalSend sur le téléphone pour envoyer des fichiers.",
+                "style": "caption",
+                "tone": "secondary",
+                "maxLines": 2,
+                "visibleWhen": "!link.canSend"
+              },
+              {
+                "type": "column",
+                "gap": 4,
+                "visibleWhen": "link.target.hasBattery",
+                "children": [
+                  {
+                    "type": "progress",
+                    "variant": "bar",
+                    "value": "{{ link.target.ratio }}",
+                    "label": "{{ link.target.battery }} %"
+                  },
+                  {
+                    "type": "text",
+                    "text": "En charge",
+                    "style": "caption",
+                    "tone": "accent",
+                    "maxLines": 1,
+                    "visibleWhen": "link.target.charging"
+                  }
+                ]
+              },
+              {
+                "type": "column",
+                "gap": 4,
+                "visibleWhen": "link.busy",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "{{ link.transferLabel }}",
+                    "style": "caption",
+                    "tone": "secondary",
+                    "maxLines": 1
+                  },
+                  {
+                    "type": "progress",
+                    "variant": "bar",
+                    "value": "{{ link.transfer.progress }}",
+                    "label": "{{ link.transfer.percent }} %"
+                  }
+                ]
+              },
+              {
+                "type": "row",
+                "gap": 8,
+                "visibleWhen": "link.hasLast",
+                "action": {
+                  "type": "link.openLast"
+                },
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "download_done",
+                    "style": "glyph",
+                    "tone": "accent"
+                  },
+                  {
+                    "type": "column",
+                    "gap": 0,
+                    "grow": 1,
+                    "children": [
+                      {
+                        "type": "text",
+                        "text": "Dernier fichier reçu",
+                        "style": "caption",
+                        "tone": "secondary",
+                        "maxLines": 1
+                      },
+                      {
+                        "type": "text",
+                        "text": "{{ link.lastLabel }}",
+                        "style": "body",
+                        "maxLines": 1
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "spacer"
+              },
+              {
+                "type": "row",
+                "gap": 8,
+                "children": [
+                  {
+                    "type": "row",
+                    "gap": 4,
+                    "padding": 8,
+                    "grow": 1,
+                    "action": {
+                      "type": "link.send"
+                    },
+                    "children": [
+                      {
+                        "type": "spacer"
+                      },
+                      {
+                        "type": "text",
+                        "text": "upload_file",
+                        "style": "glyph",
+                        "tone": "accent"
+                      },
+                      {
+                        "type": "text",
+                        "text": "Envoyer",
+                        "style": "caption",
+                        "tone": "primary",
+                        "maxLines": 1
+                      },
+                      {
+                        "type": "spacer"
+                      }
+                    ],
+                    "visibleWhen": "link.canSend"
+                  },
+                  {
+                    "type": "row",
+                    "gap": 4,
+                    "padding": 8,
+                    "grow": 1,
+                    "action": {
+                      "type": "link.ping"
+                    },
+                    "children": [
+                      {
+                        "type": "spacer"
+                      },
+                      {
+                        "type": "text",
+                        "text": "notifications_active",
+                        "style": "glyph",
+                        "tone": "accent"
+                      },
+                      {
+                        "type": "text",
+                        "text": "Sonner",
+                        "style": "caption",
+                        "tone": "primary",
+                        "maxLines": 1
+                      },
+                      {
+                        "type": "spacer"
+                      }
+                    ],
+                    "visibleWhen": "link.canSend"
+                  },
+                  {
+                    "type": "row",
+                    "gap": 4,
+                    "padding": 8,
+                    "grow": 1,
+                    "action": {
+                      "type": "link.openInbox"
+                    },
+                    "children": [
+                      {
+                        "type": "spacer"
+                      },
+                      {
+                        "type": "text",
+                        "text": "folder_open",
+                        "style": "glyph",
+                        "tone": "accent"
+                      },
+                      {
+                        "type": "text",
+                        "text": "Dossier",
+                        "style": "caption",
+                        "tone": "primary",
+                        "maxLines": 1
+                      },
+                      {
+                        "type": "spacer"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "padding": 16,
+        "gap": 6
+      }
+    },
+    {
+      "minWidth": 340,
+      "root": {
+        "type": "column",
+        "children": [
+          {
+            "type": "column",
+            "children": [
+              {
+                "type": "text",
+                "text": "smartphone",
+                "style": "icon",
+                "tone": "accent"
+              },
+              {
+                "type": "text",
+                "text": "Winlestia Link",
+                "style": "title",
+                "maxLines": 1
+              },
+              {
+                "type": "text",
+                "text": "Android : app KDE Connect · iPhone : app LocalSend",
+                "style": "caption",
+                "tone": "secondary",
+                "maxLines": 3
+              },
+              {
+                "type": "spacer"
+              },
+              {
+                "type": "column",
+                "children": [
+                  {
+                    "type": "row",
+                    "children": [
+                      {
+                        "type": "text",
+                        "text": "link",
+                        "style": "icon",
+                        "tone": "accent"
+                      },
+                      {
+                        "type": "text",
+                        "text": "Activer Winlestia Link",
+                        "style": "label",
+                        "maxLines": 1
+                      }
+                    ],
+                    "gap": 8,
+                    "grow": 1
+                  }
+                ],
+                "padding": 8,
+                "action": {
+                  "type": "link.enable"
+                }
+              }
+            ],
+            "grow": 1,
+            "gap": 6,
+            "visibleWhen": "link.mode == 'off'"
+          },
+          {
+            "type": "column",
+            "children": [
+              {
+                "type": "text",
+                "text": "Appairer un téléphone",
+                "style": "eyebrow",
+                "maxLines": 1
+              },
+              {
+                "type": "column",
+                "children": [
+                  {
+                    "type": "list",
+                    "items": "{{ link.discovered }}",
+                    "title": "name",
+                    "subtitle": "protocolLabel",
+                    "trailing": "pairLabel",
+                    "icon": "icon",
+                    "max": 4,
+                    "grow": 1,
+                    "action": {
+                      "type": "link.pair",
+                      "deviceId": "{{ item.id }}"
+                    }
+                  }
+                ],
+                "grow": 1,
+                "visibleWhen": "link.hasDiscovered"
+              },
+              {
+                "type": "column",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "Aucun appareil trouvé. Ouvre LocalSend sur ton téléphone, sur le même réseau.",
+                    "style": "caption",
+                    "tone": "secondary",
+                    "maxLines": 4
+                  },
+                  {
+                    "type": "spacer"
+                  }
+                ],
+                "grow": 1,
+                "visibleWhen": "!link.hasDiscovered"
+              }
+            ],
+            "grow": 1,
+            "gap": 6,
+            "visibleWhen": "link.mode == 'discover'"
+          },
+          {
+            "type": "column",
+            "grow": 1,
+            "gap": 10,
+            "visibleWhen": "link.mode == 'device'",
+            "children": [
+              {
+                "type": "row",
+                "gap": 10,
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "smartphone",
+                    "style": "glyph",
+                    "tone": "accent"
+                  },
+                  {
+                    "type": "column",
+                    "gap": 0,
+                    "grow": 1,
+                    "children": [
+                      {
+                        "type": "text",
+                        "text": "{{ link.target.name }}",
+                        "style": "title",
+                        "maxLines": 1
+                      },
+                      {
+                        "type": "column",
+                        "visibleWhen": "link.target.reachable",
+                        "children": [
+                          {
+                            "type": "text",
+                            "text": "Joignable",
+                            "style": "caption",
+                            "tone": "accent",
+                            "maxLines": 1
+                          }
+                        ]
+                      },
+                      {
+                        "type": "column",
+                        "visibleWhen": "!link.target.reachable",
+                        "children": [
+                          {
+                            "type": "text",
+                            "text": "Hors ligne",
+                            "style": "caption",
+                            "tone": "secondary",
+                            "maxLines": 1
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": "Ouvre LocalSend sur le téléphone pour envoyer des fichiers.",
+                "style": "caption",
+                "tone": "secondary",
+                "maxLines": 2,
+                "visibleWhen": "!link.canSend"
+              },
+              {
+                "type": "column",
+                "gap": 4,
+                "visibleWhen": "link.target.hasBattery",
+                "children": [
+                  {
+                    "type": "progress",
+                    "variant": "bar",
+                    "value": "{{ link.target.ratio }}",
+                    "label": "{{ link.target.battery }} %"
+                  },
+                  {
+                    "type": "text",
+                    "text": "En charge",
+                    "style": "caption",
+                    "tone": "accent",
+                    "maxLines": 1,
+                    "visibleWhen": "link.target.charging"
+                  }
+                ]
+              },
+              {
+                "type": "column",
+                "gap": 4,
+                "visibleWhen": "link.busy",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "{{ link.transferLabel }}",
+                    "style": "caption",
+                    "tone": "secondary",
+                    "maxLines": 1
+                  },
+                  {
+                    "type": "progress",
+                    "variant": "bar",
+                    "value": "{{ link.transfer.progress }}",
+                    "label": "{{ link.transfer.percent }} %"
+                  }
+                ]
+              },
+              {
+                "type": "row",
+                "gap": 8,
+                "visibleWhen": "link.hasLast",
+                "action": {
+                  "type": "link.openLast"
+                },
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "download_done",
+                    "style": "glyph",
+                    "tone": "accent"
+                  },
+                  {
+                    "type": "column",
+                    "gap": 0,
+                    "grow": 1,
+                    "children": [
+                      {
+                        "type": "text",
+                        "text": "Dernier fichier reçu",
+                        "style": "caption",
+                        "tone": "secondary",
+                        "maxLines": 1
+                      },
+                      {
+                        "type": "text",
+                        "text": "{{ link.lastLabel }}",
+                        "style": "body",
+                        "maxLines": 1
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "spacer"
+              },
+              {
+                "type": "row",
+                "gap": 8,
+                "children": [
+                  {
+                    "type": "row",
+                    "gap": 4,
+                    "padding": 8,
+                    "grow": 1,
+                    "action": {
+                      "type": "link.send"
+                    },
+                    "children": [
+                      {
+                        "type": "spacer"
+                      },
+                      {
+                        "type": "text",
+                        "text": "upload_file",
+                        "style": "glyph",
+                        "tone": "accent"
+                      },
+                      {
+                        "type": "text",
+                        "text": "Envoyer",
+                        "style": "caption",
+                        "tone": "primary",
+                        "maxLines": 1
+                      },
+                      {
+                        "type": "spacer"
+                      }
+                    ],
+                    "visibleWhen": "link.canSend"
+                  },
+                  {
+                    "type": "row",
+                    "gap": 4,
+                    "padding": 8,
+                    "grow": 1,
+                    "action": {
+                      "type": "link.ping"
+                    },
+                    "children": [
+                      {
+                        "type": "spacer"
+                      },
+                      {
+                        "type": "text",
+                        "text": "notifications_active",
+                        "style": "glyph",
+                        "tone": "accent"
+                      },
+                      {
+                        "type": "text",
+                        "text": "Sonner",
+                        "style": "caption",
+                        "tone": "primary",
+                        "maxLines": 1
+                      },
+                      {
+                        "type": "spacer"
+                      }
+                    ],
+                    "visibleWhen": "link.canSend"
+                  },
+                  {
+                    "type": "row",
+                    "gap": 4,
+                    "padding": 8,
+                    "grow": 1,
+                    "action": {
+                      "type": "link.openInbox"
+                    },
+                    "children": [
+                      {
+                        "type": "spacer"
+                      },
+                      {
+                        "type": "text",
+                        "text": "folder_open",
+                        "style": "glyph",
+                        "tone": "accent"
+                      },
+                      {
+                        "type": "text",
+                        "text": "Dossier",
+                        "style": "caption",
+                        "tone": "primary",
+                        "maxLines": 1
+                      },
+                      {
+                        "type": "spacer"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "padding": 16,
+        "gap": 6
+      }
+    }
+  ]
+}

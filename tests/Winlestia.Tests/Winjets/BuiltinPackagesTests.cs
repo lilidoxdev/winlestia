@@ -30,6 +30,20 @@ public class BuiltinPackagesTests
         }
     }
 
+    [Fact]
+    public void BatteryWidgetListsPeripheralsWithAToggleOnByDefault()
+    {
+        string dir = Path.Combine(BuiltinDir(), "winlestia.batterie");
+        using var v = WinjetValidator.ValidateDirectory(dir, WinjetValidator.CurrentVersion());
+        Assert.True(v.Ok, string.Join(" | ", v.Errors));
+        string json = File.ReadAllText(Path.Combine(dir, "widget.json"));
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        var toggle = doc.RootElement.GetProperty("settings").EnumerateArray().Single(s => s.GetProperty("id").GetString() == "showDevices");
+        Assert.Equal("toggle", toggle.GetProperty("type").GetString());
+        Assert.True(toggle.GetProperty("default").GetBoolean());
+        Assert.Contains("system.peripherals", json);
+    }
+
     [Theory]
     [InlineData("winlestia.lecteur")]
     [InlineData("winlestia.systeme")]

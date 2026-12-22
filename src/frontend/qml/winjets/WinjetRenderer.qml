@@ -48,10 +48,14 @@ Item {
     readonly property bool usesSystem: layoutsText.indexOf("system.") >= 0
     // Sources à abonnement (disques 30 s, météo 15 min, fichiers récents) : lues seulement par une carte visible qui les cite.
     readonly property bool usesDisk: layoutsText.indexOf("system.disk") >= 0
+    // Batterie des périphériques (souris, casque, manette) : le backend ne sonde qu'à la demande d'une carte visible.
+    readonly property bool usesPeripherals: layoutsText.indexOf("system.peripherals") >= 0
     readonly property bool usesCpuHistory: layoutsText.indexOf("system.cpuHistory") >= 0
     readonly property bool usesWeather: layoutsText.indexOf("weather.") >= 0
     // `files.*` et l'action `open` : paquets intégrés (id « winlestia.* ») seulement.
     readonly property bool usesFiles: packageId.indexOf("winlestia.") === 0 && layoutsText.indexOf("files.") >= 0
+    // `link.*` (Winlestia Link) et les actions `link.*` : paquets intégrés seulement, état poussé par le backend (aucun abonnement).
+    readonly property bool usesLink: packageId.indexOf("winlestia.") === 0 && layoutsText.indexOf("link.") >= 0
     readonly property string weatherCity: {
         const city = inst?.settings?.city;
         return String(city !== undefined && city !== null ? city : "").trim();
@@ -86,7 +90,9 @@ Item {
             charging: perf.batteryCharging === true,
             disk: usesDisk ? feeds.disk : [],
             diskMain: usesDisk ? feeds.diskMain : {},
-            cpuHistory: usesCpuHistory ? cpuHistory : []
+            cpuHistory: usesCpuHistory ? cpuHistory : [],
+            peripherals: usesPeripherals ? (feeds.revision >= 0 ? feeds.peripherals : []) : [],
+            peripheralCount: usesPeripherals && feeds.revision >= 0 ? feeds.peripherals.length : 0
         };
     }
     readonly property var weatherCtx: usesWeather ? (feeds.revision >= 0 ? feeds.weatherFor(weatherCity) : {}) : {}
@@ -115,12 +121,14 @@ Item {
     property var heldFeeds: ({
             disk: false,
             files: false,
+            peripherals: false,
             cpu: false,
             weather: null
         })
     readonly property string feedKey: [
         usesDisk && live,
         usesFiles && live,
+        usesPeripherals && live,
         usesCpuHistory && live,
         usesWeather && live ? "w:" + weatherCity : ""
     ].join("|")
@@ -129,6 +137,7 @@ Item {
         const want = {
             disk: usesDisk && live,
             files: usesFiles && live,
+            peripherals: usesPeripherals && live,
             cpu: usesCpuHistory && live,
             weather: usesWeather && live ? weatherCity : null
         };
@@ -137,6 +146,8 @@ Item {
             want.disk ? feeds.hold("disk", "") : feeds.release("disk", "");
         if (want.files !== have.files)
             want.files ? feeds.hold("files", "") : feeds.release("files", "");
+        if (want.peripherals !== have.peripherals)
+            want.peripherals ? feeds.hold("peripherals", "") : feeds.release("peripherals", "");
         if (want.cpu && !have.cpu)
             sampleCpu();
         if (want.weather !== have.weather) {
@@ -170,6 +181,8 @@ Item {
         Bridge.mediaRef(holdsMedia);
     }
     Component.onCompleted: {
+        if (usesLink)
+            Bridge.linkTools.refresh();
         syncUsage();
         syncMedia();
         syncFeeds();
@@ -179,6 +192,8 @@ Item {
             feeds.release("disk", "");
         if (heldFeeds.files)
             feeds.release("files", "");
+        if (heldFeeds.peripherals)
+            feeds.release("peripherals", "");
         if (heldFeeds.weather !== null)
             feeds.release("weather", heldFeeds.weather);
         if (usageHeld)
@@ -220,7 +235,8 @@ Item {
             media: mediaCtx,
             system: systemCtx,
             weather: weatherCtx,
-            files: filesCtx
+            files: filesCtx,
+            link: usesLink ? Bridge.link : {}
         })
 
     // Appelée par les blocs ; jamais de code du paquet, seulement ces actions fermées.
@@ -245,6 +261,36 @@ Item {
             break;
         case "openSettings":
             Bridge.winjets.requestSettings(inst.id);
+            break;
+        case "link.enable":
+            if (usesLink)
+                Bridge.action("linkSetEnabled", {
+                    enabled: true
+                });
+            break;
+        case "link.pair":
+            if (usesLink && action.deviceId)
+                Bridge.action("linkPairRequest", {
+                    deviceId: String(action.deviceId)
+                });
+            break;
+        case "link.send":
+            if (usesLink && Bridge.link.canSend)
+                Bridge.linkTools.pickAndSend(Bridge.link.sendTarget.id);
+            break;
+        case "link.ping":
+            if (usesLink && Bridge.link.canSend)
+                Bridge.action("linkPing", {
+                    deviceId: Bridge.link.sendTarget.id
+                });
+            break;
+        case "link.openInbox":
+            if (usesLink)
+                Bridge.action("linkOpenInbox", {});
+            break;
+        case "link.openLast":
+            if (usesLink)
+                Bridge.linkTools.openLast();
             break;
         case "media.playPause":
             if (player?.canTogglePlaying)
