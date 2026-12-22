@@ -9,9 +9,15 @@ $targets=@(Get-CimInstance Win32_Process | Where-Object {
      $_.CommandLine -match '(frontend\.py|sync_theme\.py)'))
 })
 if($ListOnly){$targets | Select-Object ProcessId,Name;return}
+# --quit signale un évènement commun à toute la session : sans backend de CETTE installation en cours, il fermerait
+# le shell d'une autre (essai sur un dossier factice contenant un exécutable compilé).
+# Par chemin : cli\winlestia.exe porte le même nom que le backend.
+$exes=@('Glass-v5\Winlestia.exe','Glass-v5\Panneaux.Glass.exe') | ForEach-Object {$installRoot+$_}
+$running=@($targets | Where-Object {$_.ExecutablePath -in $exes})
 $backend=Join-Path $installRoot 'Glass-v5\Winlestia.exe'
 if(-not (Test-Path -LiteralPath $backend)){$backend=Join-Path $installRoot 'Glass-v5\Panneaux.Glass.exe'}
-if(Test-Path -LiteralPath $backend){$quit=Start-Process -FilePath $backend -ArgumentList '--quit' -WindowStyle Hidden -PassThru;
+if($running -and (Test-Path -LiteralPath $backend)){
+$quit=Start-Process -FilePath $backend -ArgumentList '--quit' -WindowStyle Hidden -PassThru
 $quit.WaitForExit(1000) | Out-Null}
 $until=[DateTime]::UtcNow.AddSeconds(4)
 do{ $remaining=@($targets | Where-Object {Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue});if(!$remaining){break};

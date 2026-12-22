@@ -14,8 +14,8 @@
 # Aucun .pdb ni lanceur pip n'est livre. Verifier ensuite que build\payload ne contient ni le nom
 # d'utilisateur ni C:\Users\ (UTF-8 et UTF-16LE).
 
-# -CI : fabrication de verification sur runner CI. Les composants natifs ignores par git (MSVC requis) sont
-# remplaces par des fichiers vides : le setup produit sert uniquement de test de fumee, jamais de livraison.
+# -CI : fabrication de verification sur runner CI. Un composant natif du backend absent est remplace par un fichier vide
+# (avec avertissement) : le setup produit sert uniquement de test de fumee, jamais de livraison.
 param([switch]$CI, [switch]$PayloadOnly)
 
 $ErrorActionPreference = 'Stop'
@@ -30,66 +30,19 @@ $version = ([xml](Get-Content (Join-Path $root 'Directory.Build.props') -Raw)).P
 if (-not $version) { throw 'Version introuvable dans Directory.Build.props.' }
 $pythonUrl = "https://www.python.org/ftp/python/$pythonVersion/python-$pythonVersion-embed-amd64.zip"
 
-# Fusionne un publish secondaire dans le dossier principal : ajoute les fichiers absents et les assemblies
-# gérées dont l'AssemblyVersion est strictement supérieure ; Winlestia.Files.* est toujours copié.
-function Merge-Publish([string]$Source, [string]$Dest) {
-    $srcRoot = (Resolve-Path $Source).Path.TrimEnd('\')
-    foreach ($f in Get-ChildItem $srcRoot -Recurse -File) {
-        $rel = $f.FullName.Substring($srcRoot.Length).TrimStart('\')
-        $target = Join-Path $Dest $rel
-        $copy = $false
-        if ($f.Name -like 'Winlestia.Files.*' -or -not (Test-Path $target)) { $copy = $true }
-        else {
-            try {
-                $new = [Reflection.AssemblyName]::GetAssemblyName($f.FullName).Version
-                $old = [Reflection.AssemblyName]::GetAssemblyName($target).Version
-                if ($new -gt $old) { $copy = $true }
-            } catch { }  # natif ou illisible : on garde la copie du backend
-        }
-        if ($copy) {
-            New-Item -ItemType Directory -Force -Path (Split-Path $target -Parent) | Out-Null
-            Copy-Item $f.FullName $target -Force
-        }
-    }
-}
+. (Join-Path $PSScriptRoot 'Stage.ps1')
 
 Write-Host '→ Nettoyage' -ForegroundColor Cyan
 Remove-Item -Recurse -Force $payload -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $payload | Out-Null
 
-# Composants natifs (ignorés par git) : compilés au besoin AVANT le publish, qui copie ProcessAudio.dll.
-# Source unique partagée avec la CI (tools/build-native.ps1). En mode -CI, les absents sont remplacés par des fichiers vides plus bas.
-$nativeDir = Join-Path $root 'src\backend\native'
-$missingNative = @('RETABLIR_BARRE_WINDOWS.exe','SECOURS_BUREAU.exe','GlassBackdrop.dll','ProcessAudio.dll') |
-    Where-Object { -not (Test-Path (Join-Path $nativeDir $_)) }
-if ($missingNative -and -not $CI) { & (Join-Path $root 'tools\build-native.ps1') }
+# Composants natifs (ignorés par git) : recompilés si leurs sources ont changé, AVANT le publish qui copie ProcessAudio.dll.
+# Source unique partagée avec la CI (tools/build-native.ps1). En mode -CI, les absents du backend sont remplacés par des
+# fichiers vides plus bas ; QtGlassBackdrop.dll est toujours compilé pour de vrai.
+if ($CI) { & (Join-Path $root 'tools\build-native.ps1') -QtOnly }
+else { & (Join-Path $root 'tools\build-native.ps1') }
 
-Write-Host '→ Backend .NET 8 (auto-suffisant)' -ForegroundColor Cyan
-dotnet publish (Join-Path $root 'src\backend\Panneaux.Glass.csproj') `
-    -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false `
-    -o (Join-Path $payload 'Glass-v5') --nologo
-if ($LASTEXITCODE -ne 0) { throw 'Compilation du backend échouée.' }
-
-Write-Host '→ Winlestia Fichiers (.NET 8, auto-suffisant)' -ForegroundColor Cyan
-dotnet publish (Join-Path $root 'src\files\Winlestia.Files.csproj') `
-    -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false `
-    -o $filesStage --nologo
-if ($LASTEXITCODE -ne 0) { throw 'Compilation de Winlestia Fichiers échouée.' }
-Merge-Publish $filesStage (Join-Path $payload 'Glass-v5')
-Remove-Item -Recurse -Force $filesStage -ErrorAction SilentlyContinue
-
-Write-Host '→ Commande winlestia.exe (.NET 8, auto-suffisant, dans Glass-v5\cli : evite l ecrasement de Winlestia.exe, NTFS ignore la casse)' -ForegroundColor Cyan
-dotnet publish (Join-Path $root 'src\cli\winlestia.csproj') `
-    -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:PublishTrimmed=true `
-    -p:EnableCompressionInSingleFile=true -p:DebugType=none `
-    -o (Join-Path $payload 'Glass-v5\cli') --nologo
-if ($LASTEXITCODE -ne 0) { throw 'Compilation de winlestia.exe échouée.' }
-
-Write-Host '→ Assistant de capteurs (Sensors, sous-dossier de Glass-v5)' -ForegroundColor Cyan
-dotnet publish (Join-Path $root 'src\sensors\Winlestia.Sensors.csproj') `
-    -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false `
-    -o (Join-Path $payload 'Glass-v5\Sensors') --nologo
-if ($LASTEXITCODE -ne 0) { throw "Compilation de l'assistant de capteurs échouée." }
+Publish-Winlestia $root (Join-Path $payload 'Glass-v5') $filesStage -NoPdb
 
 # Composants natifs précompilés (ignorés par git) : sans eux le setup serait livré sans outil de restauration.
 $nativeDir = Join-Path $root 'src\backend\native'
@@ -104,37 +57,12 @@ foreach ($required in 'RETABLIR_BARRE_WINDOWS.exe','SECOURS_BUREAU.exe','GlassBa
     }
 }
 
-# Fichiers attendus à côté de l’exécutable mais hors du publish
-Copy-Item (Join-Path $root 'src\backend\Inventory.ps1')          (Join-Path $payload 'Glass-v5') -Force
-Copy-Item (Join-Path $root 'src\backend\native\*.dll')          (Join-Path $payload 'Glass-v5') -Force
-Copy-Item (Join-Path $root 'src\backend\native\*.exe')          (Join-Path $payload 'Glass-v5') -Force
-# Marqueur lu par le backend : démarrage en mode Qt même sans argument
-New-Item -ItemType File -Force -Path (Join-Path $payload 'Glass-v5\caelestia.enabled') | Out-Null
-
-# Un lancement de test pendant la fabrication laisserait catalogue, journal et réglages
-# personnels dans le payload : ils ne doivent jamais partir chez quelqu'un d'autre.
-foreach ($leak in 'catalog.json', 'preferences-glass.json', 'taskbar-session.json', 'taskbar-state.json') {
-    Remove-Item -Force (Join-Path (Join-Path $payload 'Glass-v5') $leak) -ErrorAction SilentlyContinue
-}
-Get-ChildItem (Join-Path $payload 'Glass-v5') -Filter '*.log' -ErrorAction SilentlyContinue | Remove-Item -Force
+Copy-BackendExtras $root (Join-Path $payload 'Glass-v5')
+Remove-StageLeaks (Join-Path $payload 'Glass-v5')
 
 Write-Host '→ Frontend QML' -ForegroundColor Cyan
-# Verre natif Qt (ignoré par git) : sans lui native_glass.py retombe sans flou natif. Copié avec le frontend.
-$qtGlass = Join-Path $root 'build\QtGlassBackdrop.dll'
-if ($CI -and -not (Test-Path $qtGlass)) {
-    Write-Warning 'CI : QtGlassBackdrop.dll absent, remplace par un fichier vide (setup de fumee).'
-    New-Item -ItemType File -Force -Path $qtGlass | Out-Null
-}
-if (-not (Test-Path $qtGlass)) {
-    cmd /c (Join-Path $root 'src\native\qtglass\build-qt-glass.cmd')
-    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $qtGlass)) {
-        throw "QtGlassBackdrop.dll manquant dans build : compilation (src\native\qtglass\build-qt-glass.cmd) echouee." }
-}
 $frontDest = Join-Path $payload 'Caelestia-Windows'
-robocopy (Join-Path $root 'src\frontend') $frontDest /E /NFL /NDL /NJH /NJS /NP `
-    /XD '.venv' 'validation-*' 'checkpoint-*' '__pycache__' '/XF' '*.zip' '*.pyc' | Out-Null
-# La DLL est produite dans build\ : elle doit finir a cote des modules du frontend (native_glass.default_library).
-Copy-Item -LiteralPath $qtGlass -Destination $frontDest -Force
+Copy-Frontend $root $frontDest
 
 Write-Host '→ Python embarqué' -ForegroundColor Cyan
 $pyDir = Join-Path $frontDest '.venv\Scripts'
@@ -202,23 +130,9 @@ Remove-Item -LiteralPath $probe -Force -ErrorAction SilentlyContinue
 if ($probeCode -ne 0) { throw "Le frontend ne s'importe pas depuis le payload : vérifie python312._pth." }
 
 Write-Host 'Terminal Winlestia' -ForegroundColor Cyan
-$terminalDest = Join-Path $payload 'Winlestia-Terminal'
-New-Item -ItemType Directory -Force -Path $terminalDest | Out-Null
-foreach ($file in 'Profile.ps1','Banner.ps1','Colors.ps1','ConfigurePackagedCmd.ps1','Configure-Policy.ps1','sync_theme.py','install.py',
-    'theme-template.json','winlestia.ico') {
-    Copy-Item (Join-Path $root "src\terminal\$file") $terminalDest -Force
-}
-foreach ($dir in 'clink','clink-profile') {
-    $terminalSrc = Join-Path $root "src\terminal\$dir"
-    $terminalDst = Join-Path $terminalDest $dir
-    robocopy $terminalSrc $terminalDst /E /NFL /NDL /NJH /NJS /NP /XF '*.log' '*history*' '*.tmp' 'clink_errorlevel*' | Out-Null
-}
+Copy-Terminal $root (Join-Path $payload 'Winlestia-Terminal')
 Write-Host 'Winjets inclus' -ForegroundColor Cyan
-$winjetsDest = Join-Path $payload 'Winjets\builtin'
-New-Item -ItemType Directory -Force -Path $winjetsDest | Out-Null
-robocopy (Join-Path $root 'src\winjets\builtin') $winjetsDest /E /NFL /NDL /NJH /NJS /NP /XF '*.log' '*.tmp' | Out-Null
-if ($LASTEXITCODE -ge 8) { throw "Copie des Winjets inclus échouée (robocopy $LASTEXITCODE)." }
-$LASTEXITCODE = 0
+Copy-BuiltinWinjets $root (Join-Path $payload 'Winjets\builtin')
 if ($PayloadOnly) { Write-Host "`nTerminé : build\payload (setup Inno ignoré)" -ForegroundColor Green; exit 0 }
 Write-Host '→ Compilation du setup' -ForegroundColor Cyan
 $iscc = @(

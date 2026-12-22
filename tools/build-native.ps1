@@ -1,7 +1,11 @@
-﻿# Compile les composants natifs (MSVC) dans src\backend\native. Source unique pour build.ps1 et la CI.
-# Reutilise src\backend\build-*.cmd. Sans cl.exe dans le PATH, charge l'environnement via vswhere.
+﻿# Compile les composants natifs (MSVC) dans src\backend\native et build\. Source unique pour build.ps1, Deploy-Local et la CI.
+# Seuls ceux dont les sources ont change sont recompiles. Reutilise les build-*.cmd.
+# Sans cl.exe dans le PATH, charge l'environnement via vswhere.
+param([switch]$QtOnly)
 $ErrorActionPreference = 'Stop'
-$backend = Join-Path (Split-Path $PSScriptRoot -Parent) 'src\backend'
+$root    = Split-Path $PSScriptRoot -Parent
+. (Join-Path $root 'installer\Stage.ps1')
+$backend = Join-Path $root 'src\backend'
 $native  = Join-Path $backend 'native'
 New-Item -ItemType Directory -Force -Path $native | Out-Null
 
@@ -22,15 +26,22 @@ if (-not (Get-Command cl.exe -ErrorAction SilentlyContinue)) {
     }
 }
 
-foreach ($s in 'build-backdrop','build-process-audio','build-rescue','build-taskbar-rescue') {
-    Write-Host "-> $s" -ForegroundColor Cyan
-    & (Join-Path $backend "$s.cmd")
-    if ($LASTEXITCODE -ne 0) { throw "Native build failed: $s" }
+# Script, source, binaire, produit hors de native\ (puis deplace).
+$backendNatives = @(
+    @('build-backdrop', 'GlassBackdrop.cpp', 'GlassBackdrop.dll', $true),
+    @('build-process-audio', 'ProcessAudio.cpp', 'ProcessAudio.dll', $false),
+    @('build-rescue', 'Secours.cpp', 'SECOURS_BUREAU.exe', $true),
+    @('build-taskbar-rescue', 'TaskbarRescue.cpp', 'RETABLIR_BARRE_WINDOWS.exe', $true))
+foreach ($n in $backendNatives) {
+    $script = Join-Path $backend "$($n[0]).cmd"
+    $source = Join-Path $backend $n[1]
+    $output = Join-Path $native $n[2]
+    if (-not $QtOnly) {
+        $raw = if ($n[3]) { Join-Path $backend $n[2] }
+        Update-Native $script $source $output $raw
+    } elseif ((Test-Path -LiteralPath $output) -and -not (Test-NativeCurrent $script $source $output)) {
+        Write-Warning "$($n[2]) ne correspond pas a ses sources actuelles (mode -CI : non recompile)."
+    }
 }
-foreach ($f in 'GlassBackdrop.dll','SECOURS_BUREAU.exe','RETABLIR_BARRE_WINDOWS.exe') {
-    $src = Join-Path $backend $f
-    if (Test-Path $src) { Move-Item $src $native -Force }
-}
-foreach ($f in 'GlassBackdrop.dll','ProcessAudio.dll','SECOURS_BUREAU.exe','RETABLIR_BARRE_WINDOWS.exe') {
-    if (-not (Test-Path (Join-Path $native $f))) { throw "Composant natif manquant apres compilation : $f" }
-}
+$qt = Join-Path $root 'src\native\qtglass'
+Update-Native (Join-Path $qt 'build-qt-glass.cmd') (Join-Path $qt 'QtGlassBackdrop.cpp') (Join-Path $root 'build\QtGlassBackdrop.dll')

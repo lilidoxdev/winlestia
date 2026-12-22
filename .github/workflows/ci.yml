@@ -122,7 +122,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   # Test de fumee de l'installateur : fabrique le setup avec installer/build.ps1 -CI (composants natifs MSVC compiles
-  # par tools/build-native.ps1). L'artefact prouve que la chaine payload + Inno Setup passe ;
+  # par tools/build-native.ps1, QtGlassBackdrop.dll compris). L'artefact prouve que la chaine payload + Inno Setup passe ;
   # il n'est jamais une release.
   installer-smoke:
     needs: build-and-test
