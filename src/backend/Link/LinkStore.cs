@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text.Json;
 namespace PanneauxGlass.Link;
 
+// Associations d'anciennes versions : plus utilisées, gardées pour que l'enregistrement ne les efface pas.
 internal sealed class PairedDevice
 {
     public string Id { get; set; } = "";
@@ -22,7 +23,7 @@ internal sealed class LinkData
     public List<PairedDevice> Paired { get; set; } = new();
     // Appareils LocalSend déjà acceptés : empreinte -> alias.
     public Dictionary<string, string> LocalSend { get; set; } = new();
-    // « Toujours accepter » : empreinte -> alias ; les envois de ces appareils arrivent sans confirmation.
+    // Ancien « toujours accepter » (empreinte -> alias) : conservé, mais n'évite plus aucune confirmation.
     public Dictionary<string, string> Trusted { get; set; } = new();
 }
 
@@ -32,7 +33,10 @@ internal sealed class LinkStore
     readonly string file;
     readonly LinkLog log;
     LinkData data;
-    internal string Dir { get; }
+    internal string Dir
+    {
+        get;
+    }
 
     internal LinkStore(string dir)
     {
@@ -40,11 +44,6 @@ internal sealed class LinkStore
         log = new LinkLog(dir);
         file = Path.Combine(dir, "link.json");
         data = Load();
-        if (!System.Text.RegularExpressions.Regex.IsMatch(data.DeviceId, "^[A-Za-z0-9]{32}$"))
-        {
-            data.DeviceId = Guid.NewGuid().ToString("N");
-            Save();
-        }
     }
 
     LinkData Load()
@@ -88,31 +87,19 @@ internal sealed class LinkStore
         }
     }
 
-    internal string DeviceId { get { lock (gate) return data.DeviceId; } }
-    internal IReadOnlyList<PairedDevice> Paired { get { lock (gate) return data.Paired.ToArray(); } }
-    internal PairedDevice? Find(string id) { lock (gate) return data.Paired.FirstOrDefault(p => p.Id == id); }
-
-    internal void Pair(PairedDevice device)
+    internal bool IsKnownLocalSend(string fingerprint)
     {
         lock (gate)
-        {
-            data.Paired.RemoveAll(p => p.Id == device.Id);
-            data.Paired.Add(device);
-            Save();
-        }
+            return data.LocalSend.ContainsKey(fingerprint);
     }
-
-    internal void Unpair(string id)
+    internal IReadOnlyDictionary<string, string> KnownLocalSend
     {
-        lock (gate)
+        get
         {
-            if (data.Paired.RemoveAll(p => p.Id == id) > 0)
-                Save();
+            lock (gate)
+                return new Dictionary<string, string>(data.LocalSend);
         }
     }
-
-    internal bool IsKnownLocalSend(string fingerprint) { lock (gate) return data.LocalSend.ContainsKey(fingerprint); }
-    internal IReadOnlyDictionary<string, string> KnownLocalSend { get { lock (gate) return new Dictionary<string, string>(data.LocalSend); } }
 
     internal void RememberLocalSend(string fingerprint, string alias)
     {
@@ -132,8 +119,19 @@ internal sealed class LinkStore
         }
     }
 
-    internal bool IsTrusted(string fingerprint) { lock (gate) return data.Trusted.ContainsKey(fingerprint); }
-    internal IReadOnlyDictionary<string, string> TrustedDevices { get { lock (gate) return new Dictionary<string, string>(data.Trusted); } }
+    internal bool IsTrusted(string fingerprint)
+    {
+        lock (gate)
+            return data.Trusted.ContainsKey(fingerprint);
+    }
+    internal IReadOnlyDictionary<string, string> TrustedDevices
+    {
+        get
+        {
+            lock (gate)
+                return new Dictionary<string, string>(data.Trusted);
+        }
+    }
 
     internal void RememberTrusted(string fingerprint, string alias)
     {

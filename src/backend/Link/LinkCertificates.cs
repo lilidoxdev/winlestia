@@ -111,10 +111,12 @@ internal static class LinkCertificates
     const int UiForbidden = 0x1;
 
     [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    static extern bool CryptProtectData(ref DataBlob input, string? description, IntPtr entropy, IntPtr reserved, IntPtr prompt, int flags, out DataBlob output);
+    static extern bool CryptProtectData(ref DataBlob input, string? description, IntPtr entropy, IntPtr reserved, IntPtr prompt, int flags,
+        out DataBlob output);
 
     [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    static extern bool CryptUnprotectData(ref DataBlob input, IntPtr description, IntPtr entropy, IntPtr reserved, IntPtr prompt, int flags, out DataBlob output);
+    static extern bool CryptUnprotectData(ref DataBlob input, IntPtr description, IntPtr entropy, IntPtr reserved, IntPtr prompt, int flags,
+        out DataBlob output);
 
     [DllImport("kernel32.dll")]
     static extern IntPtr LocalFree(IntPtr handle);
@@ -151,5 +153,4 @@ internal static class LinkCertificates
 
     internal static string Sha256Hex(byte[] data) => Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant();
     internal static string Fingerprint(X509Certificate cert) => Sha256Hex(cert.GetRawCertData());
-    internal static byte[] PublicKey(X509Certificate2 cert) => cert.PublicKey.ExportSubjectPublicKeyInfo();
 }

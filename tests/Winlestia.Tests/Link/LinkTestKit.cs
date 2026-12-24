@@ -1,10 +1,9 @@
-// Outils communs des tests Winlestia Link : dossier de données isolé (jamais %LOCALAPPDATA%), attente bornée, pair en mémoire.
+// Outils communs des tests Winlestia Link : dossier de données isolé (jamais %LOCALAPPDATA%), attente bornée.
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using PanneauxGlass.Link;
-using PanneauxGlass.Link.KdeConnect;
 namespace Winlestia.Tests.Link;
 
 internal sealed class LinkSandbox : IDisposable
@@ -36,29 +35,4 @@ internal sealed class LinkSandbox : IDisposable
             await Task.Delay(20);
         }
     }
-}
-
-internal sealed class KdePeer : IDisposable
-{
-    internal LinkContext Ctx { get; }
-    internal KdeConnectService Service { get; }
-    internal List<string> Notes { get; } = new();
-    internal string Id => Service.DeviceId;
-
-    internal KdePeer(LinkSandbox box, string name, TimeSpan? pairTimeout = null, Action<KdeOptions>? tweak = null)
-    {
-        Ctx = box.Context(name, Notes);
-        var options = new KdeOptions
-        {
-            Port = 0, Discovery = false, PayloadPortStart = 0, PairTimeout = pairTimeout ?? TimeSpan.FromSeconds(30)
-        };
-        tweak?.Invoke(options);
-        Service = new KdeConnectService(Ctx, options);
-        Service.Start();
-    }
-
-    internal KdeDevice? View(KdePeer other) => Service.Find(other.Id);
-    internal bool Paired(KdePeer other) => View(other)?.Machine.IsPaired == true && Ctx.Store.Find(other.Id) != null;
-
-    public void Dispose() => Service.Dispose();
 }

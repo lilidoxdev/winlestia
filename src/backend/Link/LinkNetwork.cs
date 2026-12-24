@@ -1,4 +1,5 @@
-// language: C# 12, file: LinkNetwork.cs, target: Windows 11 / .NET 8, détecte ce qui empêche le téléphone de joindre le PC (profil réseau public, pare-feu)
+// language: C# 12, file: LinkNetwork.cs, target: Windows 11 / .NET 8, détecte ce qui empêche le téléphone de joindre le PC (profil réseau
+// public, pare-feu)
 using System;
 using System.Linq;
 using System.Net.NetworkInformation;
@@ -6,7 +7,7 @@ using System.Runtime.InteropServices;
 namespace PanneauxGlass.Link;
 
 // publicProfile : une connexion active portant la route par défaut est classée « Public » par Windows.
-// firewallRule : une règle entrante « autoriser » activée couvre cet exécutable (ou le port TCP 1716) pour un profil actif ;
+// firewallRule : une règle entrante « autoriser » activée couvre cet exécutable (ou le port TCP 53317) pour un profil actif ;
 //                null quand la stratégie du pare-feu n'a pas pu être lue.
 internal readonly record struct LinkNetworkState(bool PublicProfile, bool? FirewallRule)
 {
@@ -21,17 +22,23 @@ internal static class LinkNetwork
     const int NlmEnumConnected = 1, NlmCategoryPublic = 0;
     const int RuleDirectionIn = 1, RuleActionAllow = 1;
 
-    internal static LinkNetworkState Probe(LinkLog? log = null, string? exePath = null, int port = 1716)
+    internal static LinkNetworkState Probe(LinkLog? log = null, string? exePath = null, int port = 53317)
     {
         bool publicProfile = false;
         bool? rule = null;
-        try { publicProfile = IsPublicProfile(); }
+        try
+        {
+            publicProfile = IsPublicProfile();
+        }
         catch (Exception ex) when (ex is COMException or InvalidCastException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException
             or NotSupportedException or ArgumentException or InvalidOperationException)
         {
             log?.Error("network", "network category probe FAILED", ex);
         }
-        try { rule = HasInboundRule(exePath ?? Environment.ProcessPath ?? "", port); }
+        try
+        {
+            rule = HasInboundRule(exePath ?? Environment.ProcessPath ?? "", port);
+        }
         catch (Exception ex) when (ex is COMException or InvalidCastException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException
             or NotSupportedException or ArgumentException or InvalidOperationException)
         {
@@ -51,7 +58,9 @@ internal static class LinkNetwork
         {
             // Interfaces portant une route par défaut : on ignore les réseaux virtuels (WSL, Hyper-V) sans passerelle.
             var gateways = NetworkInterface.GetAllNetworkInterfaces()
-                .Where(n => n.OperationalStatus == OperationalStatus.Up && n.GetIPProperties().GatewayAddresses.Any(g => !g.Address.Equals(System.Net.IPAddress.Any) && !g.Address.Equals(System.Net.IPAddress.IPv6Any)))
+                .Where(n => n.OperationalStatus == OperationalStatus.Up
+                    && n.GetIPProperties().GatewayAddresses.Any(g => !g.Address.Equals(System.Net.IPAddress.Any)
+                    && !g.Address.Equals(System.Net.IPAddress.IPv6Any)))
                 .Select(n => n.Id.Trim('{', '}').ToLowerInvariant()).ToHashSet();
             foreach (dynamic network in manager.GetNetworks(NlmEnumConnected))
             {
@@ -78,7 +87,8 @@ internal static class LinkNetwork
             }
             return false;
         }
-        catch (Exception ex) when (ex is COMException or InvalidCastException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException or ArgumentException)
+        catch (Exception ex) when (ex is COMException or InvalidCastException or Microsoft.CSharp.RuntimeBinder
+            .RuntimeBinderException or ArgumentException)
         {
             return true;
         }
@@ -105,7 +115,8 @@ internal static class LinkNetwork
                 string? app = rule.ApplicationName as string;
                 if (!string.IsNullOrEmpty(app))
                 {
-                    if (exe.Length > 0 && string.Equals(Environment.ExpandEnvironmentVariables(app), exe, StringComparison.OrdinalIgnoreCase))
+                    if (exe.Length > 0 && string.Equals(Environment.ExpandEnvironmentVariables(app), exe,
+                        StringComparison.OrdinalIgnoreCase))
                         return true;
                     continue;
                 }

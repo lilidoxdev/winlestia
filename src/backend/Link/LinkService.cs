@@ -1,4 +1,4 @@
-// language: C# 12, file: LinkService.cs, target: Windows 11 / .NET 8, chef d'orchestre de Winlestia Link (KDE Connect + LocalSend)
+// language: C# 12, file: LinkService.cs, target: Windows 11 / .NET 8, chef d'orchestre de Winlestia Link (LocalSend)
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -8,7 +8,6 @@ using System.Net.NetworkInformation;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
-using PanneauxGlass.Link.KdeConnect;
 using PanneauxGlass.Link.LocalSend;
 namespace PanneauxGlass.Link;
 
@@ -17,13 +16,13 @@ internal sealed class LinkOptions
     internal string DataDir = "";
     internal Func<string> DeviceName = () => Environment.MachineName;
     internal Func<string> Inbox = DefaultInbox;
-    internal KdeOptions Kde = new();
     internal LocalSendOptions LocalSend = new();
     internal bool WatchNetwork = true;
     // Profil réseau public / règle de pare-feu : lecture seule, remplaçable dans les tests.
     internal Func<LinkLog, LinkNetworkState> NetworkProbe = log => LinkNetwork.Probe(log);
 
-    internal static string DefaultInbox() => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Winlestia Link");
+    internal static string DefaultInbox() => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),
+        "Winlestia Link");
 }
 
 // Tant que `Enabled` est faux, aucune socket n'existe, aucun fichier n'est créé. Aucune minuterie de fond : la découverte
@@ -36,7 +35,6 @@ internal sealed class LinkService : IDisposable
     readonly Action<string, string> notify;
     readonly object gate = new();
     LinkContext? ctx;
-    KdeConnectService? kde;
     LocalSendService? localSend;
     int generation, pending, networkPending, probing;
     bool enabled, disposed;
@@ -51,7 +49,14 @@ internal sealed class LinkService : IDisposable
         this.notify = notify;
     }
 
-    internal bool Enabled { get { lock (gate) return enabled; } }
+    internal bool Enabled
+    {
+        get
+        {
+            lock (gate)
+                return enabled;
+        }
+    }
 
     void Changed()
     {
@@ -97,50 +102,21 @@ internal sealed class LinkService : IDisposable
     void StartCore(int gen)
     {
         LinkContext context;
-        KdeConnectService? k = null;
         LocalSendService? l = null;
         try
         {
             context = new LinkContext(new LinkStore(Path.Combine(options.DataDir, "link")), Clean(options.DeviceName(), "Winlestia"),
                 options.Inbox(), Changed, (title, body) => dispatch(() => notify(title, body)));
-            context.Log.Write("service", "enabling Link (data dir " + context.Store.Dir + ", inbox " + LinkLog.Clip(context.Inbox, 120) + ")");
-            try
-            {
-                k = new KdeConnectService(context, options.Kde);
-                k.Start();
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                context.Log.Error("service", "KDE Connect did NOT start", ex);
-                Store.Log("Link: KDE Connect n'a pas démarré : " + ex.GetType().Name + " " + ex.Message);
-                k?.Dispose();
-                k = null;
-            }
-            try
-            {
-                l = new LocalSendService(context, options.LocalSend);
-                l.Start();
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                context.Log.Error("service", "LocalSend did NOT start", ex);
-                Store.Log("Link: LocalSend n'a pas démarré : " + ex.GetType().Name + " " + ex.Message);
-                l?.Dispose();
-                l = null;
-            }
+            context.Log.Write("service", "enabling Link (data dir " + context.Store.Dir + ", inbox " + LinkLog.Clip(context.Inbox,
+                120) + ")");
+            l = new LocalSendService(context, options.LocalSend);
+            l.Start();
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            OpenLog().Error("service", "start impossible", ex);
-            Store.Log("Link: démarrage impossible : " + ex);
-            k?.Dispose();
+            OpenLog().Error("service", "LocalSend did NOT start", ex);
+            Store.Log("Link: LocalSend n'a pas démarré : " + ex.GetType().Name + " " + ex.Message);
             l?.Dispose();
-            FailStart(gen);
-            return;
-        }
-        if (k == null && l == null)
-        {
-            context.Log.Write("service", "no protocol started: Link turned off");
             FailStart(gen);
             return;
         }
@@ -149,17 +125,15 @@ internal sealed class LinkService : IDisposable
             if (disposed || !enabled || gen != generation)
             {
                 context.Log.Write("service", "start superseded (disabled or restarted meanwhile): services disposed");
-                k?.Dispose();
-                l?.Dispose();
+                l.Dispose();
                 return;
             }
             ctx = context;
-            kde = k;
             localSend = l;
             if (options.WatchNetwork)
                 NetworkChange.NetworkAddressChanged += OnNetworkChanged;
         }
-        context.Log.Write("service", "Link running (kde=" + (k != null) + " localsend=" + (l != null) + ")");
+        context.Log.Write("service", "Link running");
         RefreshNetwork(context);
         Changed();
     }
@@ -191,7 +165,7 @@ internal sealed class LinkService : IDisposable
         });
     }
 
-    // Aucun service n'a pu démarrer : la fonction repasse à « désactivée » et l'état est poussé.
+    // Le service n'a pas pu démarrer : la fonction repasse à « désactivée » et l'état est poussé.
     void FailStart(int gen)
     {
         lock (gate)
@@ -205,22 +179,18 @@ internal sealed class LinkService : IDisposable
 
     void StopCore()
     {
-        KdeConnectService? k;
         LocalSendService? l;
         LinkContext? c;
         lock (gate)
         {
             NetworkChange.NetworkAddressChanged -= OnNetworkChanged;
-            k = kde;
             l = localSend;
             c = ctx;
-            kde = null;
             localSend = null;
             ctx = null;
             network = default;
         }
         c?.Log.Write("service", "Link stopped");
-        k?.Dispose();
         l?.Dispose();
     }
 
@@ -231,21 +201,21 @@ internal sealed class LinkService : IDisposable
             return;
         _ = Task.Run(async () =>
         {
-            try { await Task.Delay(1500).ConfigureAwait(false); }
+            try
+            {
+                await Task.Delay(1500).ConfigureAwait(false);
+            }
             finally { Interlocked.Exchange(ref networkPending, 0); }
-            KdeConnectService? k;
             LocalSendService? l;
             LinkContext? c;
             lock (gate)
             {
-                k = kde;
                 l = localSend;
                 c = ctx;
             }
             c?.Log.Write("service", "network address changed: re-announcing");
             if (c != null)
                 RefreshNetwork(c);
-            k?.Announce();
             l?.NetworkChanged();
         });
     }
@@ -267,12 +237,12 @@ internal sealed class LinkService : IDisposable
 
     // ---- actions ----
 
-    internal void PairDecision(string deviceId, bool accept, bool always = false)
+    internal void PairDecision(string requestId, bool accept)
     {
         LinkContext? c;
         lock (gate)
             c = ctx;
-        c?.Prompts.Resolve(deviceId, accept, always);
+        c?.Incoming.Resolve(requestId, accept);
     }
 
     // Annule la réception en cours (carte « Annuler »).
@@ -293,68 +263,19 @@ internal sealed class LinkService : IDisposable
         c?.Incoming.Dismiss();
     }
 
-    internal bool RemoveTrusted(string deviceId)
+    LocalSendService? Current()
     {
-        LinkContext? c;
         lock (gate)
-            c = ctx;
-        bool removed = c?.Store.ForgetTrusted(deviceId) == true;
-        if (removed)
-            Changed();
-        return removed;
+            return localSend;
     }
 
-    internal void PairRequest(string deviceId)
-    {
-        KdeConnectService? k;
-        LocalSendService? l;
-        lock (gate)
-        {
-            k = kde;
-            l = localSend;
-        }
-        if (k?.Find(deviceId) != null)
-            Run(() => k.RequestPairAsync(deviceId));
-        else
-            l?.Trust(deviceId);
-    }
+    internal void PairRequest(string deviceId) => Current()?.Trust(deviceId);
 
-    internal void Unpair(string deviceId)
-    {
-        KdeConnectService? k;
-        LocalSendService? l;
-        lock (gate)
-        {
-            k = kde;
-            l = localSend;
-        }
-        if (k?.Find(deviceId) != null)
-            Run(() => k.UnpairAsync(deviceId));
-        else
-            l?.Forget(deviceId);
-    }
-
-    internal void Ping(string deviceId)
-    {
-        KdeConnectService? k;
-        lock (gate)
-            k = kde;
-        if (k?.Find(deviceId) != null)
-            Run(() => k.PingAsync(deviceId));
-    }
+    internal void Unpair(string deviceId) => Current()?.Forget(deviceId);
 
     internal void SendFiles(string deviceId, IReadOnlyList<string> paths)
     {
-        KdeConnectService? k;
-        LocalSendService? l;
-        lock (gate)
-        {
-            k = kde;
-            l = localSend;
-        }
-        if (k?.Find(deviceId) != null)
-            Run(() => k.SendFilesAsync(deviceId, paths));
-        else if (l != null)
+        if (Current() is { } l)
             Run(() => l.SendFilesAsync(deviceId, paths));
     }
 
@@ -364,7 +285,10 @@ internal sealed class LinkService : IDisposable
     {
         _ = Task.Run(async () =>
         {
-            try { await work().ConfigureAwait(false); }
+            try
+            {
+                await work().ConfigureAwait(false);
+            }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 OpenLog().Error("service", "user action FAILED", ex);
@@ -379,7 +303,10 @@ internal sealed class LinkService : IDisposable
         {
             string dir = options.Inbox();
             Directory.CreateDirectory(dir);
-            Process.Start(new ProcessStartInfo("explorer.exe", "\"" + dir + "\"") { UseShellExecute = true });
+            FilesRouting.OpenOrElse(dir, false, () => Process.Start(new ProcessStartInfo(SystemExe.Explorer, "\"" + dir + "\"")
+            {
+                UseShellExecute = true
+            }));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
@@ -393,22 +320,17 @@ internal sealed class LinkService : IDisposable
     internal JsonObject Snapshot()
     {
         LinkContext? c;
-        KdeConnectService? k;
         LocalSendService? l;
         bool on;
         LinkNetworkState net;
         lock (gate)
         {
             c = ctx;
-            k = kde;
             l = localSend;
             on = enabled;
             net = network;
         }
         var devices = new JsonArray();
-        if (k != null)
-            foreach (var d in k.Snapshot())
-                devices.Add(d);
         if (l != null)
             foreach (var d in l.Snapshot())
                 devices.Add(d);
@@ -416,10 +338,7 @@ internal sealed class LinkService : IDisposable
         {
             ["enabled"] = on,
             ["devices"] = devices,
-            ["pendingPair"] = c?.Prompts.Snapshot(),
             ["incoming"] = c?.Incoming.Snapshot(),
-            ["trusted"] = new JsonArray((c?.Store.TrustedDevices ?? new Dictionary<string, string>())
-                .Select(t => (JsonNode)new JsonObject { ["id"] = t.Key, ["name"] = t.Value }).ToArray()),
             ["inbox"] = c?.Inbox ?? "",
             ["network"] = new JsonObject { ["publicProfile"] = net.PublicProfile, ["firewallRule"] = net.FirewallRule },
             ["transfers"] = c?.Transfers.Snapshot() ?? new JsonArray(),

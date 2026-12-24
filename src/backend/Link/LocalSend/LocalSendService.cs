@@ -1,4 +1,5 @@
-// language: C# 12, file: LocalSendService.cs, target: Windows 11 / .NET 8, LocalSend v2 (découverte multicast, serveur HTTPS minimal, client)
+// language: C# 12, file: LocalSendService.cs, target: Windows 11 / .NET 8, LocalSend v2 (découverte multicast, serveur HTTPS minimal,
+// client)
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -23,12 +24,83 @@ internal sealed class LocalSendOptions
     internal int Port = 53317, MulticastPort = 53317;
     internal bool Discovery = true;
     internal TimeSpan ApprovalTimeout = TimeSpan.FromSeconds(60);
+    // Vrai : la carte est masquée (mode silencieux), le délai de réponse ne court pas ; il repart entier ensuite.
+    internal Func<bool> HoldApproval = () => false;
+    // Borne absolue d'une demande en attente, carte masquée comprise : à l'expiration elle est refusée.
+    internal TimeSpan MaxApprovalWait = TimeSpan.FromMinutes(10);
     internal TimeSpan SessionIdle = TimeSpan.FromMinutes(2);
     // Délai de chaque requête (TLS, en-têtes, corps JSON) et d'inactivité pendant un envoi de fichier.
     internal TimeSpan RequestTimeout = TimeSpan.FromSeconds(15);
     internal TimeSpan UploadIdle = TimeSpan.FromSeconds(60);
-    // Délai de la vérification TLS de l'empreinte d'un appareil « toujours accepté » avant d'ignorer la confirmation.
-    internal TimeSpan TrustVerifyTimeout = TimeSpan.FromSeconds(2);
+    internal TimeSpan Cooldown = TimeSpan.FromSeconds(30);
+    // Envois de fichiers en parallèle, demande en attente et annulation compris.
+    internal int ConnectionsPerAddress = 8;
+}
+
+// Freine une adresse qui insiste : après un refus, ou au-delà de trois abandons en une minute. Mémoire bornée, sans minuterie.
+internal sealed class RequestCooldown
+{
+    internal const int MaxAddresses = 256, ToleratedDrops = 3;
+    static readonly long DropWindow = 60_000;
+    sealed class Entry
+    {
+        internal long Until, Seen;
+        internal readonly Queue<long> Drops = new();
+    }
+    readonly Dictionary<IPAddress, Entry> entries = new();
+    readonly long duration;
+    internal Func<long> Clock = () => Environment.TickCount64;
+
+    internal RequestCooldown(TimeSpan duration) => this.duration = (long)duration.TotalMilliseconds;
+
+    internal int Count
+    {
+        get
+        {
+            lock (entries)
+                return entries.Count;
+        }
+    }
+
+    internal bool Blocked(IPAddress ip)
+    {
+        lock (entries)
+            return entries.TryGetValue(ip, out var e) && Clock() < e.Until;
+    }
+
+    internal void Refused(IPAddress ip)
+    {
+        lock (entries)
+            Touch(ip).Until = Clock() + duration;
+    }
+
+    internal void Dropped(IPAddress ip)
+    {
+        lock (entries)
+        {
+            var e = Touch(ip);
+            long now = Clock();
+            while (e.Drops.Count > 0 && now - e.Drops.Peek() >= DropWindow)
+                e.Drops.Dequeue();
+            e.Drops.Enqueue(now);
+            if (e.Drops.Count <= ToleratedDrops)
+                return;
+            e.Drops.Dequeue();
+            e.Until = now + duration;
+        }
+    }
+
+    Entry Touch(IPAddress ip)
+    {
+        if (!entries.TryGetValue(ip, out var e))
+        {
+            if (entries.Count >= MaxAddresses)
+                entries.Remove(entries.MinBy(p => p.Value.Seen).Key);
+            entries[ip] = e = new Entry();
+        }
+        e.Seen = Clock();
+        return e;
+    }
 }
 
 internal sealed class LsDevice
@@ -68,18 +140,26 @@ internal sealed class LocalSendService : IDisposable
     readonly object gate = new();
     readonly SemaphoreSlim connections = new(32, 32);
     readonly OutboundGate outbound = new();
+    readonly Dictionary<IPAddress, int> perAddress = new();
+    readonly RequestCooldown cooldown;
     TcpListener? listener;
     Socket? udp;
     LsSession? session;
     bool preparing, disposed;
+    // Adresse de la demande en attente de l'utilisateur (null sinon) : elle seule peut l'annuler.
+    IPAddress? asking;
 
-    internal int TcpPort { get; private set; }
+    internal int TcpPort
+    {
+        get; private set;
+    }
     internal string Fingerprint => fingerprint;
 
     internal LocalSendService(LinkContext ctx, LocalSendOptions options)
     {
         this.ctx = ctx;
         opt = options;
+        cooldown = new RequestCooldown(options.Cooldown);
         alias = LinkContext.SafeName(ctx.DeviceName, "Winlestia");
         cert = LinkCertificates.LoadOrCreate(Path.Combine(ctx.Store.Dir, "localsend.pfx"), "CN=LocalSend User, O=Winlestia", _ => true);
         fingerprint = LinkCertificates.Fingerprint(cert);
@@ -89,10 +169,12 @@ internal sealed class LocalSendService : IDisposable
 
     internal void Start()
     {
+        FileNameSanitizer.RemoveLeftoverParts(ctx.Inbox);
         listener = new TcpListener(IPAddress.Any, opt.Port);
         listener.Start();
         TcpPort = ((IPEndPoint)listener.LocalEndpoint).Port;
-        L("start: HTTPS listener bound on 0.0.0.0:" + TcpPort + " fingerprint=" + fingerprint[..Math.Min(12, fingerprint.Length)] + " discovery=" + opt.Discovery);
+        L("start: HTTPS listener bound on 0.0.0.0:" + TcpPort + " fingerprint=" + fingerprint[..Math.Min(12, fingerprint.Length)]
+            + " discovery=" + opt.Discovery);
         _ = Task.Run(() => AcceptLoopAsync(cts.Token));
         if (!opt.Discovery)
             return;
@@ -122,8 +204,16 @@ internal sealed class LocalSendService : IDisposable
             return;
         disposed = true;
         L("stop: service disposed");
-        try { cts.Cancel(); } catch (ObjectDisposedException) { }
-        try { listener?.Stop(); } catch (SocketException) { }
+        try
+        {
+            cts.Cancel();
+        }
+        catch (ObjectDisposedException) { }
+        try
+        {
+            listener?.Stop();
+        }
+        catch (SocketException) { }
         udp?.Dispose();
         lock (gate)
             session = null;
@@ -132,7 +222,8 @@ internal sealed class LocalSendService : IDisposable
 
     readonly HashSet<IPAddress> joined = new();
 
-    // Rejoint le groupe multicast sur les interfaces LAN réelles uniquement et quitte celles qui ont disparu (rappelé à chaque changement réseau).
+    // Rejoint le groupe multicast sur les interfaces LAN réelles uniquement et quitte celles qui ont disparu (rappelé à chaque changement
+    // réseau).
     void JoinGroups()
     {
         var socket = udp;
@@ -143,7 +234,10 @@ internal sealed class LocalSendService : IDisposable
             var current = LocalSendInterfaces.Current();
             foreach (var gone in joined.Where(ip => !current.Any(n => n.Address.Equals(ip))).ToList())
             {
-                try { socket.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.DropMembership, new MulticastOption(Group, gone)); }
+                try
+                {
+                    socket.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.DropMembership, new MulticastOption(Group, gone));
+                }
                 catch (SocketException) { }
                 joined.Remove(gone);
                 L("multicast group left on " + gone);
@@ -158,7 +252,11 @@ internal sealed class LocalSendService : IDisposable
                     joined.Add(nic.Address);
                     L("multicast group joined on " + nic.Name + " " + nic.Address);
                 }
-                catch (SocketException ex) { L("multicast join on " + nic.Name + " " + nic.Address + " failed (" + ex.SocketErrorCode + ")"); }
+                catch (SocketException ex)
+                {
+                    L("multicast join on " + nic.Name + " " + nic.Address + " failed (" + ex.SocketErrorCode
+                    + ")");
+                }
             }
         }
     }
@@ -169,8 +267,14 @@ internal sealed class LocalSendService : IDisposable
     {
         var info = new JsonObject
         {
-            ["alias"] = alias, ["version"] = "2.0", ["deviceModel"] = "Windows", ["deviceType"] = "desktop",
-            ["fingerprint"] = fingerprint, ["port"] = TcpPort, ["protocol"] = "https", ["download"] = false
+            ["alias"] = alias,
+            ["version"] = "2.0",
+            ["deviceModel"] = "Windows",
+            ["deviceType"] = "desktop",
+            ["fingerprint"] = fingerprint,
+            ["port"] = TcpPort,
+            ["protocol"] = "https",
+            ["download"] = false
         };
         if (announce != null)
             info["announce"] = announce;
@@ -217,7 +321,11 @@ internal sealed class LocalSendService : IDisposable
                 s.SendTo(payload, new IPEndPoint(Group, opt.MulticastPort));
                 L("multicast " + what + " sent on " + nic.Name + " " + nic.Address);
             }
-            catch (SocketException ex) { L("multicast " + what + " on " + nic.Name + " " + nic.Address + " FAILED (" + ex.SocketErrorCode + ")"); }
+            catch (SocketException ex)
+            {
+                L("multicast " + what + " on " + nic.Name + " " + nic.Address + " FAILED (" + ex.SocketErrorCode
+                + ")");
+            }
         }
         if (!any)
             L("multicast " + what + " skipped: no LAN interface up");
@@ -250,8 +358,14 @@ internal sealed class LocalSendService : IDisposable
                 if (announce && outbound.TryEnter(dev.Ip))
                     _ = Task.Run(async () =>
                     {
-                        try { await AnswerAnnounceAsync(dev).ConfigureAwait(false); }
-                        catch (Exception ex) when (ex is not OutOfMemoryException) { L("answer announce to " + dev.Ip + " FAILED : " + ex.GetType().Name + " " + LinkLog.Clip(ex.Message, 160)); }
+                        try
+                        {
+                            await AnswerAnnounceAsync(dev).ConfigureAwait(false);
+                        }
+                        catch (Exception ex) when (ex is not OutOfMemoryException)
+                        {
+                            L("answer announce to " + dev.Ip + " FAILED : " + ex.GetType().Name + " " + LinkLog.Clip(ex.Message, 160));
+                        }
                         finally { outbound.Leave(); }
                     });
             }
@@ -284,10 +398,13 @@ internal sealed class LocalSendService : IDisposable
                 ip = ip.MapToIPv4();
             return new LsDevice
             {
-                Fingerprint = fp, Alias = LinkContext.SafeName(al, "Appareil"), Port = port is > 0 and <= 65535 ? port : 53317,
+                Fingerprint = fp,
+                Alias = LinkContext.SafeName(al, "Appareil"),
+                Port = port is > 0 and <= 65535 ? port : 53317,
                 Model = o["deviceModel"] is JsonValue m && m.TryGetValue(out string? ms) ? ms ?? "" : "",
                 Type = o["deviceType"] is JsonValue t && t.TryGetValue(out string? ts) ? ts ?? "mobile" : "mobile",
-                Protocol = protocol, Ip = ip
+                Protocol = protocol,
+                Ip = ip
             };
         }
         catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException or FormatException)
@@ -315,7 +432,9 @@ internal sealed class LocalSendService : IDisposable
         handler.SslOptions = new SslClientAuthenticationOptions
         {
             RemoteCertificateValidationCallback = (_, c, _, _) =>
-                c != null && string.Equals(LinkCertificates.Fingerprint(c), pinnedFingerprint, StringComparison.OrdinalIgnoreCase)
+                c != null && string.Equals(LinkCertificates.Fingerprint(c), pinnedFingerprint, StringComparison.OrdinalIgnoreCase),
+            // Le téléphone peut exiger un certificat client : on présente celui dont l'empreinte est annoncée.
+            LocalCertificateSelectionCallback = (_, _, _, _, _) => cert
         };
         return new HttpClient(handler, true) { Timeout = Timeout.InfiniteTimeSpan };
     }
@@ -326,7 +445,8 @@ internal sealed class LocalSendService : IDisposable
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cts.Token);
         timeout.CancelAfter(TimeSpan.FromSeconds(15));
-        var result = await LocalSendRegister.PostAsync(dev.Ip, dev.Port, Info().ToJsonString(), dev.Fingerprint, timeout.Token).ConfigureAwait(false);
+        var result = await LocalSendRegister.PostAsync(dev.Ip, dev.Port, Info().ToJsonString(), dev.Fingerprint, cert,
+            timeout.Token).ConfigureAwait(false);
         if (result.Ok)
         {
             L("register reply to " + dev.Ip + ":" + dev.Port + " ok (" + result.Reason + ")");
@@ -336,7 +456,8 @@ internal sealed class LocalSendService : IDisposable
         // Repli prévu par le protocole : réponse multicast avec announce = false, depuis l'interface du sous-réseau de l'appareil.
         var all = LocalSendInterfaces.Current();
         var via = LocalSendInterfaces.For(all, dev.Ip);
-        SendMulticast(Encoding.UTF8.GetBytes(Info(false).ToJsonString()), via != null ? new[] { via } : all, "fallback reply (announce=false)");
+        SendMulticast(Encoding.UTF8.GetBytes(Info(false).ToJsonString()), via != null ? new[] { via } : all,
+            "fallback reply (announce=false)");
     }
 
     // ---- serveur ----
@@ -348,20 +469,69 @@ internal sealed class LocalSendService : IDisposable
             try
             {
                 var tcp = await listener!.AcceptTcpClientAsync(ct).ConfigureAwait(false);
+                EnableKeepAlive(tcp.Client);
                 if (!await connections.WaitAsync(0, CancellationToken.None).ConfigureAwait(false))
                 {
                     tcp.Dispose();
                     continue;
                 }
+                var from = (tcp.Client.RemoteEndPoint as IPEndPoint)?.Address ?? IPAddress.None;
+                if (!Enter(from))
+                {
+                    connections.Release();
+                    tcp.Dispose();
+                    continue;
+                }
                 _ = Task.Run(async () =>
                 {
-                    try { await HandleClientAsync(tcp, ct).ConfigureAwait(false); }
-                    finally { connections.Release(); }
+                    try
+                    {
+                        await HandleClientAsync(tcp, ct).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        Leave(from);
+                        connections.Release();
+                    }
                 });
             }
             catch (OperationCanceledException) { break; }
             catch (ObjectDisposedException) { break; }
             catch (SocketException) { if (ct.IsCancellationRequested || disposed) break; }
+        }
+    }
+
+    // Un appareil parti sans fermer TCP (Wi-Fi coupé, veille) est détecté en une minute environ : la lecture en attente échoue.
+    internal static void EnableKeepAlive(Socket socket)
+    {
+        try
+        {
+            socket.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, true);
+            socket.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveTime, 30);
+            socket.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveInterval, 10);
+            socket.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveRetryCount, 3);
+        }
+        catch (Exception ex) when (ex is SocketException or ObjectDisposedException) { }
+    }
+
+    bool Enter(IPAddress from)
+    {
+        lock (perAddress)
+        {
+            perAddress.TryGetValue(from, out int open);
+            if (open >= opt.ConnectionsPerAddress)
+                return false;
+            perAddress[from] = open + 1;
+            return true;
+        }
+    }
+
+    void Leave(IPAddress from)
+    {
+        lock (perAddress)
+        {
+            if (--perAddress[from] <= 0)
+                perAddress.Remove(from);
         }
     }
 
@@ -399,13 +569,15 @@ internal sealed class LocalSendService : IDisposable
                     (status, body) = await RouteAsync(req, remote, ct, rt.Token).ConfigureAwait(false);
                 }
                 catch (InvalidDataException) { (status, body) = (400, null); }
-                catch (Exception ex) when (ex is IOException or OperationCanceledException or System.Text.Json.JsonException or FormatException)
+                catch (Exception ex) when (ex is IOException or OperationCanceledException or System.Text.Json
+                    .JsonException or FormatException)
                 {
                     L("request from " + remote + " FAILED : " + ex.GetType().Name + " " + LinkLog.Clip(ex.Message, 120));
                     Store.Log("Link: requête LocalSend en échec : " + ex.GetType().Name);
                     (status, body) = (500, null);
                 }
-                L("inbound " + req.Method + " " + (req.Path.StartsWith(Api, StringComparison.Ordinal) ? req.Path[Api.Length..].TrimEnd('/') : "(other)")
+                L("inbound " + req.Method + " " + (req.Path.StartsWith(Api, StringComparison.Ordinal) ? req.Path[Api.Length..].TrimEnd('/')
+                    : "(other)")
                     + " from " + remote + " -> " + status);
                 using var wt = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 wt.CancelAfter(opt.RequestTimeout);
@@ -429,13 +601,13 @@ internal sealed class LocalSendService : IDisposable
             case "GET info":
                 return (200, Info().ToJsonString());
             case "POST register":
-            {
-                var body = JsonNode.Parse(await req.ReadAllAsync(65536, rt).ConfigureAwait(false));
-                var dev = body == null ? null : ParseDevice(body.ToJsonString(), remote, out _);
-                if (dev != null)
-                    Remember(dev);
-                return (200, Info().ToJsonString());
-            }
+                {
+                    var body = JsonNode.Parse(await req.ReadAllAsync(65536, rt).ConfigureAwait(false));
+                    var dev = body == null ? null : ParseDevice(body.ToJsonString(), remote, out _);
+                    if (dev != null)
+                        Remember(dev);
+                    return (200, Info().ToJsonString());
+                }
             case "POST prepare-upload":
                 return await PrepareUploadAsync(req, remote, ct, rt).ConfigureAwait(false);
             case "POST upload":
@@ -462,7 +634,8 @@ internal sealed class LocalSendService : IDisposable
         long total = 0;
         foreach (var (key, node) in files)
         {
-            if (node is not JsonObject fo || fo["size"] is not JsonValue sv || !sv.TryGetValue(out long size) || size < 0 || key.Length > 128)
+            if (node is not JsonObject fo || fo["size"] is not JsonValue sv || !sv.TryGetValue(out long size) || size < 0
+                || key.Length > 128)
                 return (400, null);
             string name = fo["fileName"] is JsonValue nv && nv.TryGetValue(out string? n) ? n ?? "" : "";
             string mime = fo["fileType"] is JsonValue tv && tv.TryGetValue(out string? t) ? t ?? "" : "";
@@ -474,13 +647,20 @@ internal sealed class LocalSendService : IDisposable
             total += size;
             parsed[key] = new LsFile
             {
-                Id = key, Name = FileNameSanitizer.Clean(name), Size = size, Sha256 = sha.ToLowerInvariant(), Mime = mime.Length > 100 ? "" : mime,
+                Id = key,
+                Name = FileNameSanitizer.Clean(name),
+                Size = size,
+                Sha256 = sha.ToLowerInvariant(),
+                Mime = mime.Length > 100 ? "" : mime,
                 Token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant()
             };
         }
+        if (cooldown.Blocked(remote))
+            return (429, null);
         lock (gate)
         {
-            // Une session abandonnée (plus aucune activité depuis SessionIdle) ne bloque pas la suivante : pas de minuterie, test à la demande.
+            // Une session abandonnée (plus aucune activité depuis SessionIdle) ne bloque pas la suivante : pas de minuterie, test à la
+            // demande.
             if (preparing || session != null && Environment.TickCount64 - session.LastActivity < opt.SessionIdle.TotalMilliseconds)
                 return (409, null);
             session = null;
@@ -488,53 +668,69 @@ internal sealed class LocalSendService : IDisposable
         }
         try
         {
-            try { ctx.EnsureRoom(total); }
+            try
+            {
+                ctx.EnsureRoom(total);
+            }
             catch (IOException)
             {
                 // Après le contrôle d'occupation : un prepare-upload non sollicité ne remplace pas la carte d'une réception en cours.
                 if (!ctx.Incoming.Active)
                 {
-                    ctx.Incoming.Begin(fp, from, kind, parsed.Count, total);
+                    _ = ctx.Incoming.Request(fp, from, kind, parsed.Count, total, Array.Empty<PairFile>());
                     ctx.Incoming.Fail("disk_full");
                 }
                 return (507, null);
             }
-            // Empreinte et adresse viennent du client et LocalSend n'authentifie pas : chaque envoi est confirmé par l'utilisateur,
-            // sauf pour un appareil que l'utilisateur a explicitement choisi de toujours accepter ET dont le certificat TLS,
-            // présenté à l'adresse annoncée, a bien cette empreinte (sinon : confirmation normale).
-            if (!ctx.Store.IsTrusted(fp) || !await VerifyTrustedAsync(remote, fp, ct).ConfigureAwait(false))
+            // Empreinte et adresse viennent du client et rien ne lie une preuve à cette connexion : chaque envoi est confirmé
+            // par l'utilisateur. (Sonder l'adresse annoncée sur une autre connexion se détourne en relayant vers le vrai téléphone.)
+            var gone = req.WaitForDisconnectAsync();
+            lock (gate)
+                asking = remote;
+            var decision = ctx.Incoming.Request(fp, from, kind, parsed.Count, total,
+                parsed.Values.Take(IncomingBook.MaxListed).Select(f => new PairFile
+                {
+                    Name = f.Name,
+                    Size = f.Size,
+                    Kind = LinkFiles.Kind(f.Name, f.Mime)
+                }));
+            string requestId = ctx.Incoming.RequestId;
+            ctx.Notify("Winlestia Link", from + " — " + parsed.Count);
+            using (var wait = CancellationTokenSource.CreateLinkedTokenSource(ct))
             {
-                var decision = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-                var prompt = new PairPrompt
-                {
-                    DeviceId = fp, Name = from, Code = "", Protocol = "localsend", DeviceType = kind, Files = parsed.Count, Size = total,
-                    List = parsed.Values.Take(PromptBook.MaxListed).Select(f => new PairFile { Name = f.Name, Size = f.Size, Kind = LinkFiles.Kind(f.Name, f.Mime) }).ToList(),
-                    Resolve = ok => decision.TrySetResult(ok)
-                };
-                ctx.Prompts.Add(prompt);
-                ctx.Notify("Winlestia Link", from + " — " + parsed.Count);
-                bool accepted;
-                try
-                {
-                    using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                    wait.CancelAfter(opt.ApprovalTimeout);
-                    accepted = await decision.Task.WaitAsync(wait.Token).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException) { accepted = false; }
-                ctx.Prompts.Remove(fp);
-                if (!accepted)
-                    return (403, null);
-                ctx.Store.RememberLocalSend(fp, from);
-                if (prompt.Always)
-                    ctx.Store.RememberTrusted(fp, from);
+                var limit = ApprovalLimitAsync(wait.Token);
+                await Task.WhenAny(decision, gone, limit).ConfigureAwait(false);
+                wait.Cancel();
             }
-            else
-                ctx.Store.RememberLocalSend(fp, from);
+            if (gone.IsCompleted)
+            {
+                L("request from " + remote + " dropped by the sender");
+                ctx.Incoming.Cancel();
+                cooldown.Dropped(remote);
+                return (403, null);
+            }
+            if (!decision.IsCompleted)
+                ctx.Incoming.Resolve(requestId, false);
+            if (!await decision.ConfigureAwait(false))
+            {
+                // Refusée (ou laissée sans réponse) : attente. Annulée par le téléphone : tolérée tant que cela reste rare.
+                string outcome = ctx.Incoming.State;
+                if (outcome == "refused")
+                    cooldown.Refused(remote);
+                else if (outcome == "cancelled")
+                    cooldown.Dropped(remote);
+                return (403, null);
+            }
+            ctx.Store.RememberLocalSend(fp, from);
             var created = new LsSession { Fingerprint = fp, Alias = from, Ip = remote, Files = parsed };
             lock (gate)
+            {
+                // Annulée depuis la carte ou par le téléphone juste après l'acceptation : pas de session.
+                if (ctx.Incoming.State != "accepted")
+                    return (403, null);
                 session = created;
-            ctx.Incoming.Begin(fp, from, kind, parsed.Count, total);
-            ctx.Changed();
+            }
+            _ = ExpireAsync(created);
             var tokens = new JsonObject();
             foreach (var file in parsed.Values)
                 tokens[file.Id] = file.Token;
@@ -543,43 +739,10 @@ internal sealed class LocalSendService : IDisposable
         finally
         {
             lock (gate)
-                preparing = false;
-        }
-    }
-
-    // Vrai seulement si l'appareil annoncé à cette adresse présente un certificat TLS dont le SHA-256 est `fp`. Toute impossibilité = faux.
-    async Task<bool> VerifyTrustedAsync(IPAddress remote, string fp, CancellationToken ct)
-    {
-        string who = fp[..Math.Min(8, fp.Length)] + "@" + remote;
-        var ip = remote.IsIPv4MappedToIPv6 ? remote.MapToIPv4() : remote;
-        if (!devices.TryGetValue(fp, out var dev) || !(dev.Ip.IsIPv4MappedToIPv6 ? dev.Ip.MapToIPv4() : dev.Ip).Equals(ip)
-            || !string.Equals(dev.Protocol, "https", StringComparison.OrdinalIgnoreCase))
-        {
-            L("trusted " + who + " not verifiable (no matching announced https device) : prompting");
-            return false;
-        }
-        try
-        {
-            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            limit.CancelAfter(opt.TrustVerifyTimeout);
-            using var tcp = new TcpClient(dev.Ip.AddressFamily);
-            await tcp.ConnectAsync(dev.Ip, dev.Port, limit.Token).ConfigureAwait(false);
-            string seen = "";
-            using var tls = new SslStream(tcp.GetStream(), false, (_, c, _, _) =>
             {
-                if (c != null)
-                    seen = LinkCertificates.Fingerprint(c);
-                return c != null;
-            });
-            await tls.AuthenticateAsClientAsync(new SslClientAuthenticationOptions { TargetHost = dev.Ip.ToString() }, limit.Token).ConfigureAwait(false);
-            bool ok = string.Equals(seen, fp, StringComparison.OrdinalIgnoreCase);
-            L("trusted " + who + (ok ? " verified : auto-accept" : " certificate mismatch : prompting"));
-            return ok;
-        }
-        catch (Exception ex) when (ex is SocketException or IOException or AuthenticationException or OperationCanceledException or ObjectDisposedException)
-        {
-            L("trusted " + who + " verification failed (" + ex.GetType().Name + ") : prompting");
-            return false;
+                preparing = false;
+                asking = null;
+            }
         }
     }
 
@@ -591,7 +754,57 @@ internal sealed class LocalSendService : IDisposable
             if (session == s)
                 session = null;
         }
-        try { s.Cts.Cancel(); } catch (ObjectDisposedException) { }
+        try
+        {
+            s.Cts.Cancel();
+        }
+        catch (ObjectDisposedException) { }
+    }
+
+    // Le téléphone disparaît après l'acceptation : un seul délai, réarmé tant qu'un fichier est en cours ou récent, puis échec.
+    // Délai de réponse de la carte. Minuterie bornée à la durée d'une demande en attente.
+    async Task ApprovalLimitAsync(CancellationToken ct)
+    {
+        var deadline = Task.Delay(opt.MaxApprovalWait, ct);
+        var slice = TimeSpan.FromTicks(Math.Max(1, opt.ApprovalTimeout.Ticks / 12));
+        var left = opt.ApprovalTimeout;
+        while (left > TimeSpan.Zero)
+        {
+            bool held = opt.HoldApproval();
+            await await Task.WhenAny(Task.Delay(slice, ct), deadline).ConfigureAwait(false);
+            if (deadline.IsCompleted)
+                return;
+            left = held || opt.HoldApproval() ? opt.ApprovalTimeout : left - slice;
+        }
+    }
+
+    async Task ExpireAsync(LsSession s)
+    {
+        try
+        {
+            using var wait = CancellationTokenSource.CreateLinkedTokenSource(cts.Token, s.Cts.Token);
+            var delay = opt.UploadIdle;
+            while (true)
+            {
+                await Task.Delay(delay, wait.Token).ConfigureAwait(false);
+                lock (gate)
+                {
+                    if (session != s)
+                        return;
+                    delay = s.Files.Values.Any(f => f.Active)
+                        ? opt.UploadIdle
+                        : opt.UploadIdle - TimeSpan.FromMilliseconds(Environment.TickCount64 - s.LastActivity);
+                    if (delay > TimeSpan.Zero)
+                        continue;
+                    session = null;
+                }
+                L("session from " + s.Ip + " abandoned by the sender");
+                ctx.Incoming.Fail("interrupted");
+                s.Cts.Cancel();
+                return;
+            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException) { }
     }
 
     async Task<(int, string?)> UploadAsync(MiniHttpRequest req, IPAddress remote, CancellationToken ct)
@@ -626,7 +839,9 @@ internal sealed class LocalSendService : IDisposable
         string? path = null;
         try
         {
-            using var output = FileNameSanitizer.CreateUnique(ctx.Inbox, file.Name, out path);
+            using var output = FileNameSanitizer.CreatePart(ctx.Inbox, out path, out bool marked);
+            if (!marked)
+                L("received file not marked as coming from the Internet (no alternate data streams?)");
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             long received = 0;
             using var idle = CancellationTokenSource.CreateLinkedTokenSource(ct, s.Cts.Token);
@@ -644,7 +859,7 @@ internal sealed class LocalSendService : IDisposable
             if (received != file.Size)
             {
                 await output.DisposeAsync().ConfigureAwait(false);
-                File.Delete(path);
+                File.Delete(path!);
                 ctx.Transfers.Finish(transfer, "Taille reçue incorrecte");
                 ctx.Incoming.Fail("interrupted");
                 EndSession(s);
@@ -656,7 +871,7 @@ internal sealed class LocalSendService : IDisposable
             await output.DisposeAsync().ConfigureAwait(false);
             if (file.Sha256.Length != 0 && digest != file.Sha256)
             {
-                File.Delete(path);
+                File.Delete(path!);
                 ctx.Transfers.Finish(transfer, "Somme de contrôle incorrecte");
                 ctx.Incoming.Fail("checksum");
                 EndSession(s);
@@ -664,28 +879,42 @@ internal sealed class LocalSendService : IDisposable
                     file.Active = false;
                 return (422, null);
             }
-            string finalName = Path.GetFileName(path);
+            path = FileNameSanitizer.MoveToUnique(path, ctx.Inbox, file.Name);
+            string saved = path;
+            // Complet : une erreur ultérieure (notification...) ne doit plus le supprimer.
+            path = null;
+            string finalName = Path.GetFileName(saved);
             bool allDone;
             lock (gate)
             {
                 file.Done = true;
                 file.Active = false;
+                s.LastActivity = Environment.TickCount64;
+                // Sous le même verrou que Done : l'envoi parallèle qui voit « tout reçu » a déjà tous les fichiers dans la carte.
+                ctx.Incoming.FileDone(saved, file.Size);
                 allDone = s.Files.Values.All(x => x.Done);
                 if (session == s && allDone)
                     session = null;
             }
             ctx.Transfers.Finish(transfer);
-            ctx.Incoming.FileDone(path, file.Size);
             if (allDone)
+            {
                 ctx.Incoming.Finish(ctx.Inbox);
-            ctx.Transfers.Received(path, finalName, file.Size, s.Alias);
+                s.Cts.Cancel();
+            }
+            ctx.Transfers.Received(saved, finalName, file.Size, s.Alias);
             ctx.Notify("Winlestia Link", finalName + " — " + s.Alias);
             return (200, null);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             if (path != null)
-                try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                try
+                {
+                    File.Delete(path);
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
             lock (gate)
                 file.Active = false;
             L("receive file FAILED : " + ex.GetType().Name + " " + LinkLog.Clip(ex.Message, 160));
@@ -702,14 +931,22 @@ internal sealed class LocalSendService : IDisposable
 
     (int, string?) Cancel(MiniHttpRequest req, IPAddress remote)
     {
+        req.Query.TryGetValue("sessionId", out string? sid);
+        LsSession? ended = null;
+        bool request;
         lock (gate)
         {
-            if (session != null && req.Query.TryGetValue("sessionId", out string? sid) && session.Id == sid && session.Ip.Equals(remote))
+            // Avant l'acceptation, le téléphone n'a pas encore d'identifiant de session : l'adresse fait foi.
+            request = asking != null && asking.Equals(remote);
+            if (session != null && session.Id == sid && session.Ip.Equals(remote))
             {
+                ended = session;
                 session = null;
-                ctx.Incoming.Fail("interrupted");
             }
         }
+        if (request || ended != null)
+            ctx.Incoming.Cancel();
+        ended?.Cts.Cancel();
         ctx.Changed();
         return (200, null);
     }
@@ -731,7 +968,8 @@ internal sealed class LocalSendService : IDisposable
 
     static string DeviceKind(string? type, string? model)
     {
-        if (model != null && (model.Contains("ipad", StringComparison.OrdinalIgnoreCase) || model.Contains("tablet", StringComparison.OrdinalIgnoreCase)))
+        if (model != null && (model.Contains("ipad", StringComparison.OrdinalIgnoreCase)
+            || model.Contains("tablet", StringComparison.OrdinalIgnoreCase)))
             return "tablet";
         return type == "mobile" ? "phone" : "computer";
     }
@@ -757,7 +995,10 @@ internal sealed class LocalSendService : IDisposable
             ids[id] = f;
             manifest[id] = new JsonObject
             {
-                ["id"] = id, ["fileName"] = f.Name, ["size"] = f.Length, ["fileType"] = MimeType(f.Extension),
+                ["id"] = id,
+                ["fileName"] = f.Name,
+                ["size"] = f.Length,
+                ["fileType"] = MimeType(f.Extension),
                 ["metadata"] = new JsonObject { ["modified"] = f.LastWriteTimeUtc.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'") }
             };
             transfers[id] = ctx.Transfers.Begin(dev.Fingerprint, f.Name, "out");
@@ -767,7 +1008,8 @@ internal sealed class LocalSendService : IDisposable
         {
             using var prepare = CancellationTokenSource.CreateLinkedTokenSource(cts.Token);
             prepare.CancelAfter(TimeSpan.FromMinutes(2));
-            using var content = new StringContent(new JsonObject { ["info"] = Info(), ["files"] = manifest }.ToJsonString(), Encoding.UTF8, "application/json");
+            using var content = new StringContent(new JsonObject { ["info"] = Info(), ["files"] = manifest }.ToJsonString(), Encoding.UTF8,
+                "application/json");
             using var answer = await http.PostAsync(baseUrl + "prepare-upload", content, prepare.Token).ConfigureAwait(false);
             if ((int)answer.StatusCode == 204)
             {
@@ -778,7 +1020,10 @@ internal sealed class LocalSendService : IDisposable
             if (!answer.IsSuccessStatusCode)
                 throw new IOException((int)answer.StatusCode switch
                 {
-                    403 => "Refusé par l'appareil", 409 => "Appareil occupé", 401 => "Code PIN requis", 429 => "Trop de demandes",
+                    403 => "Refusé par l'appareil",
+                    409 => "Appareil occupé",
+                    401 => "Code PIN requis",
+                    429 => "Trop de demandes",
                     var c => "Erreur " + c
                 });
             var reply = JsonNode.Parse(await answer.Content.ReadAsStringAsync(prepare.Token).ConfigureAwait(false)) as JsonObject;
@@ -799,7 +1044,8 @@ internal sealed class LocalSendService : IDisposable
                 {
                     using var input = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.Read, 81920,
                         FileOptions.Asynchronous | FileOptions.SequentialScan);
-                    using var body = new StreamContent(new ProgressStream(input, v => ctx.Transfers.Progress(transfer, file.Length == 0 ? 1 : (double)v / file.Length)));
+                    using var body = new StreamContent(new ProgressStream(input,
+                        v => ctx.Transfers.Progress(transfer, file.Length == 0 ? 1 : (double)v / file.Length)));
                     body.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/octet-stream");
                     body.Headers.ContentLength = file.Length;
                     string url = baseUrl + "upload?sessionId=" + Uri.EscapeDataString(sessionId) + "&fileId=" + Uri.EscapeDataString(id)
@@ -816,7 +1062,8 @@ internal sealed class LocalSendService : IDisposable
                 }
             }
         }
-        catch (Exception ex) when (ex is IOException or HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        catch (Exception ex) when (ex is IOException or HttpRequestException or OperationCanceledException or System.Text.Json
+            .JsonException)
         {
             L("send FAILED : " + ex.GetType().Name + " " + LinkLog.Clip(ex.Message, 160));
             foreach (var t in transfers.Values.Where(t => !t.Done))
@@ -825,7 +1072,8 @@ internal sealed class LocalSendService : IDisposable
                 try
                 {
                     using var bye = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-                    using var _ = await http.PostAsync(baseUrl + "cancel?sessionId=" + Uri.EscapeDataString(sessionId), null, bye.Token).ConfigureAwait(false);
+                    using var _ = await http.PostAsync(baseUrl + "cancel?sessionId=" + Uri.EscapeDataString(sessionId), null,
+                        bye.Token).ConfigureAwait(false);
                 }
                 catch (Exception e) when (e is HttpRequestException or OperationCanceledException) { }
         }
@@ -833,9 +1081,18 @@ internal sealed class LocalSendService : IDisposable
 
     static string MimeType(string ext) => ext.ToLowerInvariant() switch
     {
-        ".jpg" or ".jpeg" => "image/jpeg", ".png" => "image/png", ".gif" => "image/gif", ".webp" => "image/webp", ".heic" => "image/heic",
-        ".mp4" => "video/mp4", ".mov" => "video/quicktime", ".mp3" => "audio/mpeg", ".pdf" => "application/pdf", ".txt" => "text/plain",
-        ".zip" => "application/zip", _ => "application/octet-stream"
+        ".jpg" or ".jpeg" => "image/jpeg",
+        ".png" => "image/png",
+        ".gif" => "image/gif",
+        ".webp" => "image/webp",
+        ".heic" => "image/heic",
+        ".mp4" => "video/mp4",
+        ".mov" => "video/quicktime",
+        ".mp3" => "audio/mpeg",
+        ".pdf" => "application/pdf",
+        ".txt" => "text/plain",
+        ".zip" => "application/zip",
+        _ => "application/octet-stream"
     };
 
     sealed class ProgressStream : Stream
@@ -843,13 +1100,22 @@ internal sealed class LocalSendService : IDisposable
         readonly Stream inner;
         readonly Action<long> report;
         long read;
-        internal ProgressStream(Stream inner, Action<long> report) { this.inner = inner; this.report = report; }
+        internal ProgressStream(Stream inner, Action<long> report)
+        {
+            this.inner = inner;
+            this.report = report;
+        }
         public override bool CanRead => true;
         public override bool CanSeek => false;
         public override bool CanWrite => false;
         public override long Length => inner.Length;
-        public override long Position { get => read; set => throw new NotSupportedException(); }
-        public override void Flush() { }
+        public override long Position
+        {
+            get => read; set => throw new NotSupportedException();
+        }
+        public override void Flush()
+        {
+        }
         public override int Read(byte[] buffer, int offset, int count) => Track(inner.Read(buffer, offset, count));
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
             => Track(await inner.ReadAsync(buffer, ct).ConfigureAwait(false));
@@ -894,7 +1160,11 @@ internal sealed class LocalSendService : IDisposable
 
     static JsonNode Describe(string id, string name, string type, bool paired, bool reachable) => new JsonObject
     {
-        ["id"] = id, ["name"] = name, ["type"] = type == "mobile" ? "phone" : type, ["protocol"] = "localsend",
-        ["paired"] = paired, ["reachable"] = reachable, ["battery"] = null, ["charging"] = false
+        ["id"] = id,
+        ["name"] = name,
+        ["type"] = type == "mobile" ? "phone" : type,
+        ["protocol"] = "localsend",
+        ["paired"] = paired,
+        ["reachable"] = reachable
     };
 }

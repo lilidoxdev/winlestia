@@ -9,6 +9,7 @@ using System.Net.NetworkInformation;
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Authentication;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -57,10 +58,12 @@ internal static class LocalSendInterfaces
             foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
             {
                 var props = nic.GetIPProperties();
-                bool gateway = props.GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any));
+                bool gateway = props.GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork
+                    && !g.Address.Equals(IPAddress.Any));
                 var v4 = props.UnicastAddresses.Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork)
                     .Select(a => (a.Address, a.PrefixLength)).ToList();
-                snaps.Add(new NicSnapshot(nic.Name, nic.Description, nic.NetworkInterfaceType, nic.OperationalStatus == OperationalStatus.Up,
+                snaps.Add(new NicSnapshot(nic.Name, nic.Description, nic.NetworkInterfaceType,
+                    nic.OperationalStatus == OperationalStatus.Up,
                     nic.SupportsMulticast, gateway, v4));
             }
         }
@@ -94,19 +97,22 @@ internal static class LocalSendInterfaces
     }
 }
 
-// Client de la route POST /api/localsend/v2/register. Certificat auto-signé du téléphone : on vérifie l'empreinte annoncée (SHA-256 du DER).
+// Client de la route POST /api/localsend/v2/register. Certificat auto-signé du téléphone : on vérifie l'empreinte annoncée (SHA-256 du
+// DER).
 internal static class LocalSendRegister
 {
     internal readonly record struct Result(bool Ok, string Reason);
 
-    internal static async Task<Result> PostAsync(IPAddress ip, int port, string json, string pinnedFingerprint, CancellationToken ct)
+    internal static async Task<Result> PostAsync(IPAddress ip, int port, string json, string pinnedFingerprint, X509Certificate2 mine,
+        CancellationToken ct)
     {
-        // 1re tentative : protocoles par défaut du système. Si la poignée de main TLS échoue (connexion fermée, déchiffrement), 2e tentative en TLS 1.2 seul
+        // 1re tentative : protocoles par défaut du système. Si la poignée de main TLS échoue (connexion fermée, déchiffrement), 2e
+        // tentative en TLS 1.2 seul
         // (interopérabilité SChannel TLS 1.3 / serveur Dart du téléphone).
-        var first = await TryAsync(ip, port, json, pinnedFingerprint, SslProtocols.None, ct).ConfigureAwait(false);
+        var first = await TryAsync(ip, port, json, pinnedFingerprint, mine, SslProtocols.None, ct).ConfigureAwait(false);
         if (first.Ok || !first.Handshake || ct.IsCancellationRequested)
             return first;
-        var second = await TryAsync(ip, port, json, pinnedFingerprint, SslProtocols.Tls12, ct).ConfigureAwait(false);
+        var second = await TryAsync(ip, port, json, pinnedFingerprint, mine, SslProtocols.Tls12, ct).ConfigureAwait(false);
         return second.Ok ? second : new Result(false, first.Reason + " | tls1.2 retry: " + second.Reason);
     }
 
@@ -115,13 +121,21 @@ internal static class LocalSendRegister
         public static implicit operator Result(Attempt a) => new(a.Ok, a.Reason);
     }
 
-    static async Task<Attempt> TryAsync(IPAddress ip, int port, string json, string pinned, SslProtocols protocols, CancellationToken ct)
+    static async Task<Attempt> TryAsync(IPAddress ip, int port, string json, string pinned, X509Certificate2 mine,
+        SslProtocols protocols, CancellationToken ct)
     {
         string mismatch = "";
-        var handler = new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(5), UseProxy = false, PooledConnectionLifetime = TimeSpan.Zero };
+        var handler = new SocketsHttpHandler
+        {
+            ConnectTimeout = TimeSpan.FromSeconds(5),
+            UseProxy = false,
+            PooledConnectionLifetime = TimeSpan.Zero
+        };
         handler.SslOptions = new SslClientAuthenticationOptions
         {
             EnabledSslProtocols = protocols,
+            // LocalSend peut exiger un certificat client ; sans lui la poignée de main échoue.
+            LocalCertificateSelectionCallback = (_, _, _, _, _) => mine,
             RemoteCertificateValidationCallback = (_, c, _, _) =>
             {
                 if (c == null)
@@ -129,7 +143,8 @@ internal static class LocalSendRegister
                 string fp = LinkCertificates.Fingerprint(c);
                 if (string.Equals(fp, pinned, StringComparison.OrdinalIgnoreCase))
                     return true;
-                mismatch = "fingerprint mismatch (cert " + fp[..Math.Min(8, fp.Length)] + " announced " + pinned[..Math.Min(8, pinned.Length)] + ")";
+                mismatch = "fingerprint mismatch (cert " + fp[..Math.Min(8, fp.Length)] + " announced "
+                    + pinned[..Math.Min(8, pinned.Length)] + ")";
                 return false;
             }
         };
@@ -138,7 +153,11 @@ internal static class LocalSendRegister
             using var http = new HttpClient(handler, true) { Timeout = Timeout.InfiniteTimeSpan };
             using var content = new StringContent(json, Encoding.UTF8, "application/json");
             string host = ip.AddressFamily == AddressFamily.InterNetworkV6 ? "[" + ip + "]" : ip.ToString();
-            using var request = new HttpRequestMessage(HttpMethod.Post, "https://" + host + ":" + port + "/api/localsend/v2/register") { Content = content };
+            using var request = new HttpRequestMessage(HttpMethod.Post,
+                "https://" + host + ":" + port + "/api/localsend/v2/register")
+            {
+                Content = content
+            };
             request.Version = HttpVersion.Version11;
             request.VersionPolicy = HttpVersionPolicy.RequestVersionExact;
             using var response = await http.SendAsync(request, ct).ConfigureAwait(false);
@@ -157,7 +176,8 @@ internal static class LocalSendRegister
                 root = root.InnerException;
                 chain += ">" + root.GetType().Name;
             }
-            bool handshake = ex is not OperationCanceledException && root is IOException or AuthenticationException or System.ComponentModel.Win32Exception;
+            bool handshake = ex is not OperationCanceledException && root is IOException or AuthenticationException or System.ComponentModel
+                .Win32Exception;
             string tls = protocols == SslProtocols.None ? "tls=default" : "tls=" + protocols;
             return new Attempt(false, handshake, tls + " " + chain + ": " + LinkLog.Clip(root.Message, 90));
         }

@@ -30,7 +30,8 @@ public class MiniHttpChunkTests
         var req = await Parse("POST /x HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n7fffffffffffffff\r\n");
         await Assert.ThrowsAsync<InvalidDataException>(() => req.ReadAllAsync(1000, CancellationToken.None));
         var two = await Parse("POST /x HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n1\r\na\r\n7fffffffffffffff\r\n");
-        await Assert.ThrowsAsync<InvalidDataException>(() => two.ReadAllAsync(long.MaxValue > int.MaxValue ? int.MaxValue : 1, CancellationToken.None));
+        await Assert.ThrowsAsync<InvalidDataException>(() => two.ReadAllAsync(long.MaxValue > int.MaxValue ? int.MaxValue : 1,
+            CancellationToken.None));
     }
 
     [Fact]
@@ -89,24 +90,8 @@ public class LinkCertificateStorageTests
     }
 }
 
-public class PromptBookTests
+public class OutboundGateTests
 {
-    [Fact]
-    public void OldestPromptsAreRefusedBeyondTheCap()
-    {
-        var book = new PromptBook(() => { });
-        var answers = new System.Collections.Generic.Dictionary<string, bool>();
-        for (int i = 0; i < PromptBook.MaxPrompts + 2; i++)
-        {
-            string id = "d" + i;
-            book.Add(new PairPrompt { DeviceId = id, Name = id, Protocol = "localsend", Resolve = ok => answers[id] = ok });
-        }
-        Assert.False(answers["d0"]);
-        Assert.False(answers["d1"]);
-        Assert.False(answers.ContainsKey("d2"));
-        Assert.Equal("d2", (string?)book.Snapshot()!["deviceId"]);
-    }
-
     [Fact]
     public void OutboundGateLimitsParallelismAndRepeatsPerAddress()
     {

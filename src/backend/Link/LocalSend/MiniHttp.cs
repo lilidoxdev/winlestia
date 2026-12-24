@@ -1,4 +1,5 @@
-// language: C# 12, file: MiniHttp.cs, target: Windows 11 / .NET 8, analyseur HTTP/1.1 minimal pour le serveur LocalSend (pas d'HttpListener)
+// language: C# 12, file: MiniHttp.cs, target: Windows 11 / .NET 8, analyseur HTTP/1.1 minimal pour le serveur LocalSend (pas
+// d'HttpListener)
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -21,6 +22,23 @@ internal sealed class MiniHttpRequest
     internal bool BodyConsumed;
 
     MiniHttpRequest(LineReader reader) => this.reader = reader;
+
+    // Se termine quand le client ferme la connexion. À n'appeler qu'une fois le corps lu ; la lecture reste en attente sans être
+    // annulée (cela casserait le flux TLS) et s'achève à la fermeture de la connexion.
+    internal async Task WaitForDisconnectAsync()
+    {
+        var sink = new byte[256];
+        try
+        {
+            while (await reader.ReadAsync(sink, CancellationToken.None).ConfigureAwait(false) > 0)
+            {
+            }
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or System.Net.Sockets
+            .SocketException or OperationCanceledException)
+        {
+        }
+    }
 
     internal static async Task<MiniHttpRequest?> ParseAsync(LineReader reader, CancellationToken ct)
     {
@@ -68,7 +86,10 @@ internal sealed class MiniHttpRequest
 
     static string Safe(string s)
     {
-        try { return Uri.UnescapeDataString(s.Replace('+', ' ')); }
+        try
+        {
+            return Uri.UnescapeDataString(s.Replace('+', ' '));
+        }
         catch (UriFormatException) { return s; }
     }
 
@@ -99,11 +120,14 @@ internal sealed class MiniHttpRequest
             if (sizeLine == null)
                 throw new IOException("corps interrompu");
             int semi = sizeLine.IndexOf(';');
-            if (!long.TryParse(semi >= 0 ? sizeLine[..semi] : sizeLine, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out long size) || size < 0)
+            if (!long.TryParse(semi >= 0 ? sizeLine[..semi] : sizeLine, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out long size)
+                || size < 0)
                 throw new InvalidDataException("morceau invalide");
             if (size == 0)
             {
-                while (!string.IsNullOrEmpty(await reader.ReadLineAsync(MaxLine, ct).ConfigureAwait(false))) { }
+                while (!string.IsNullOrEmpty(await reader.ReadLineAsync(MaxLine, ct).ConfigureAwait(false)))
+                {
+                }
                 return;
             }
             if (size > max - total)
@@ -134,8 +158,16 @@ internal static class MiniHttp
 {
     static string Reason(int status) => status switch
     {
-        200 => "OK", 204 => "No Content", 400 => "Bad Request", 403 => "Forbidden", 404 => "Not Found", 409 => "Conflict",
-        413 => "Payload Too Large", 422 => "Unprocessable Entity", 500 => "Internal Server Error", 507 => "Insufficient Storage",
+        200 => "OK",
+        204 => "No Content",
+        400 => "Bad Request",
+        403 => "Forbidden",
+        404 => "Not Found",
+        409 => "Conflict",
+        413 => "Payload Too Large",
+        422 => "Unprocessable Entity",
+        500 => "Internal Server Error",
+        507 => "Insufficient Storage",
         _ => "Error"
     };
 

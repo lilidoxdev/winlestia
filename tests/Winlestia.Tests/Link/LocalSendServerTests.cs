@@ -48,9 +48,8 @@ public class LocalSendServerTests
         internal async Task<JsonObject> Accepted(byte[] data, string? sha = null, string name = "a.txt")
         {
             var pending = Prepare(data, name, sha);
-            await LinkSandbox.WaitUntil(() => Ctx.Prompts.Snapshot() != null);
-            Assert.Equal("localsend", (string?)Ctx.Prompts.Snapshot()!["protocol"]);
-            Ctx.Prompts.Resolve("peer-fp-1", true);
+            await LinkSandbox.WaitUntil(() => Ctx.Incoming.State == "request");
+            Ctx.Incoming.Resolve(Ctx.Incoming.RequestId, true);
             var reply = await pending;
             Assert.Equal(200, (int)reply.StatusCode);
             return JsonNode.Parse(await reply.Content.ReadAsStringAsync())!.AsObject();
@@ -107,8 +106,8 @@ public class LocalSendServerTests
     {
         using var rig = new Rig();
         var pending = rig.Prepare(new byte[4]);
-        await LinkSandbox.WaitUntil(() => rig.Ctx.Prompts.Snapshot() != null);
-        rig.Ctx.Prompts.Resolve("peer-fp-1", false);
+        await LinkSandbox.WaitUntil(() => rig.Ctx.Incoming.State == "request");
+        rig.Ctx.Incoming.Resolve(rig.Ctx.Incoming.RequestId, false);
         Assert.Equal(403, (int)(await pending).StatusCode);
     }
 
@@ -171,7 +170,8 @@ public class LocalSendServerTests
         var plan = await rig.Accepted(data, null, "d.bin");
         string url = $"/api/localsend/v2/upload?sessionId={(string)plan["sessionId"]!}&fileId=f1&token={(string)plan["files"]!["f1"]!}";
         using var ssl = await RawTls(rig.Server.TcpPort);
-        await ssl.WriteAsync(Encoding.ASCII.GetBytes("POST " + url + " HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n10\r\n0123456789abcdef\r\n0\r\n\r\n"));
+        await ssl.WriteAsync(Encoding.ASCII.GetBytes("POST " + url
+            + " HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n10\r\n0123456789abcdef\r\n0\r\n\r\n"));
         var buf = new byte[256];
         int n = await ssl.ReadAsync(buf);
         Assert.StartsWith("HTTP/1.1 400", Encoding.ASCII.GetString(buf, 0, n));
@@ -204,15 +204,16 @@ public class LocalSendServerTests
         using var rig = new Rig();
         byte[] data = Encoding.UTF8.GetBytes("un");
         var plan = await rig.Accepted(data);
-        var up = await rig.Http.PostAsync($"upload?sessionId={(string)plan["sessionId"]!}&fileId=f1&token={(string)plan["files"]!["f1"]!}", new ByteArrayContent(data));
+        var up = await rig.Http.PostAsync($"upload?sessionId={(string)plan["sessionId"]!}&fileId=f1&token={(string)plan["files"]!["f1"]!}",
+            new ByteArrayContent(data));
         Assert.Equal(200, (int)up.StatusCode);
         Assert.True(rig.Ctx.Store.IsKnownLocalSend("peer-fp-1"));
         var again = rig.Prepare(new byte[5], "b.txt");
-        await LinkSandbox.WaitUntil(() => rig.Ctx.Prompts.Snapshot() != null);
-        var prompt = rig.Ctx.Prompts.Snapshot()!;
-        Assert.Equal(1, (int)prompt["files"]!);
-        Assert.Equal(5, (long)prompt["size"]!);
-        rig.Ctx.Prompts.Resolve("peer-fp-1", false);
+        await LinkSandbox.WaitUntil(() => rig.Ctx.Incoming.State == "request");
+        var prompt = rig.Ctx.Incoming.Snapshot()!;
+        Assert.Equal(1, (int)prompt["fileCount"]!);
+        Assert.Equal(5, (long)prompt["total"]!);
+        rig.Ctx.Incoming.Resolve(rig.Ctx.Incoming.RequestId, false);
         Assert.Equal(403, (int)(await again).StatusCode);
     }
 
@@ -226,7 +227,7 @@ public class LocalSendServerTests
         var body = new JsonObject { ["info"] = new JsonObject { ["alias"] = "P", ["fingerprint"] = "fp-x" }, ["files"] = files };
         var reply = await rig.Http.PostAsync("prepare-upload", new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"));
         Assert.Equal(400, (int)reply.StatusCode);
-        Assert.Null(rig.Ctx.Prompts.Snapshot());
+        Assert.NotEqual("request", rig.Ctx.Incoming.State);
     }
 
     [Fact]
@@ -244,7 +245,8 @@ public class LocalSendServerTests
         using var rig = new Rig(o => o.RequestTimeout = TimeSpan.FromMilliseconds(600));
         using (var ssl = await RawTls(rig.Server.TcpPort))
         {
-            await ssl.WriteAsync(Encoding.ASCII.GetBytes("POST /api/localsend/v2/prepare-upload HTTP/1.1\r\nContent-Length: 500\r\n\r\n{\"info\":"));
+            await ssl.WriteAsync(Encoding.ASCII.GetBytes(
+                "POST /api/localsend/v2/prepare-upload HTTP/1.1\r\nContent-Length: 500\r\n\r\n{\"info\":"));
             Assert.True(await EndsWithin(ssl, 6000));
         }
         await rig.Accepted(new byte[3]);
@@ -266,7 +268,7 @@ public class LocalSendServerTests
         // La carte est en erreur : la session est terminée proprement, l'expéditeur doit refaire un prepare-upload.
         var retry = await rig.Http.PostAsync(url.Replace("/api/localsend/v2/", ""), new ByteArrayContent(data));
         Assert.Equal(403, (int)retry.StatusCode);
-        Assert.Equal("error", (string?)rig.Ctx.Incoming.Snapshot()!["state"]);
+        Assert.Equal("failed", (string?)rig.Ctx.Incoming.Snapshot()!["state"]);
     }
 
     static async Task<JsonObject> Register(Rig rig, string fingerprint, int port, string protocol = "https")
@@ -291,7 +293,7 @@ public class LocalSendServerTests
         // L'annonce prétend une autre empreinte que le certificat réel du récepteur.
         await Register(sender, "00" + receiver.Server.Fingerprint[2..], receiver.Server.TcpPort);
         await sender.Server.SendFilesAsync("00" + receiver.Server.Fingerprint[2..], new[] { file });
-        Assert.Null(receiver.Ctx.Prompts.Snapshot());
+        Assert.NotEqual("request", receiver.Ctx.Incoming.State);
         Assert.False(File.Exists(Path.Combine(receiver.Ctx.Inbox, "x.txt")));
         Assert.Contains("\"error\":\"", sender.Ctx.Transfers.Snapshot().ToJsonString());
     }
@@ -305,8 +307,8 @@ public class LocalSendServerTests
         File.WriteAllText(file, "hello");
         await Register(sender, receiver.Server.Fingerprint, receiver.Server.TcpPort);
         var send = sender.Server.SendFilesAsync(receiver.Server.Fingerprint, new[] { file });
-        await LinkSandbox.WaitUntil(() => receiver.Ctx.Prompts.Snapshot() != null);
-        receiver.Ctx.Prompts.Resolve(sender.Server.Fingerprint, true);
+        await LinkSandbox.WaitUntil(() => receiver.Ctx.Incoming.State == "request");
+        receiver.Ctx.Incoming.Resolve(receiver.Ctx.Incoming.RequestId, true);
         await send;
         await LinkSandbox.WaitUntil(() => File.Exists(Path.Combine(receiver.Ctx.Inbox, "y.txt")));
     }
