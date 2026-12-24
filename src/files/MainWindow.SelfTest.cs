@@ -41,6 +41,10 @@ public sealed partial class MainWindow
         string? mode = Environment.GetEnvironmentVariable("WINLESTIA_FILES_SELFTEST");
         if (string.IsNullOrEmpty(mode))
             return;
+#if WINLESTIA_SELFTEST
+        if (mode is "capture" or "integ" or "final")
+            PrepareCapture();
+#endif
         ContentRendered += async (_, _) =>
         {
             try
@@ -83,8 +87,25 @@ public sealed partial class MainWindow
                     await ConflictTest();
                 else if (mode == "xfer")
                     await XferTest();
+#if WINLESTIA_SELFTEST
+                else if (mode == "capture")
+                    await CaptureTest();
+                else if (mode == "final")
+                    await FinalTest();
+                else if (mode == "integ")
+                    await IntegTest();
+                else if (mode == "dual")
+                    await DualTest();
+#endif
             }
-            catch (Exception ex) { App.CrashLog(ex); }
+            catch (Exception ex)
+            {
+                // Sans verdict ni fermeture, une exception du banc passait pour un blocage jusqu'au délai du harnais.
+                App.CrashLog(ex);
+                Check("no exception in the bench", false, ex.ToString().ReplaceLineEndings(" "));
+                T($"DONE fails={testFails}");
+                Close();
+            }
         };
     }
 

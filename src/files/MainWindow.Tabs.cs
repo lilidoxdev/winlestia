@@ -30,29 +30,31 @@ public sealed partial class MainWindow
         }
         var view = new TabView();
         view.Title = UI.Text("", M3.FontSmall, UI.White);
-        view.Title.MaxWidth = 140;
+        view.Title.MaxWidth = 160;
         view.Title.TextTrimming = TextTrimming.CharacterEllipsis;
         view.Title.VerticalAlignment = VerticalAlignment.Center;
-        var close = UI.Flat(UI.Glyph("", 10), 22, new CornerRadius(11));
-        close.Width = 22;
-        close.Margin = new Thickness(M3.Pad1, 0, 0, 0);
+        var close = UI.Flat(UI.Glyph("", 10), 24, new CornerRadius(12));
+        close.Width = 24;
+        close.Margin = new Thickness(M3.Pad3, 0, 0, 0);
+        Accessible(close, L.T("tab.close"));
         close.ToolTip = L.Tip("tab.close", "Ctrl+W");
         close.Click += (_, _) => CloseTab(view);
         var icon = UI.Symbol("", "", 16);
         icon.Foreground = UI.Accent;
-        icon.Margin = new Thickness(0, 0, M3.Pad1, 0);
+        icon.Margin = new Thickness(0, 0, M3.Pad3, 0);
         var row = new StackPanel { Orientation = Orientation.Horizontal };
+        view.Icon = icon;
         row.Children.Add(icon);
         row.Children.Add(view.Title);
         row.Children.Add(close);
         view.Pill = new Border
         {
-            Height = 32,
-            CornerRadius = new CornerRadius(16),
-            Padding = new Thickness(M3.Sp2, 0, M3.Pad1, 0),
+            Height = Metrics.TabHeight,
+            CornerRadius = new CornerRadius(17),
+            Padding = new Thickness(M3.Sp4, 0, M3.Pad1, 0),
             Child = row,
             Background = Brushes.Transparent,
-            Margin = new Thickness(0, 0, 2, 0),
+            Margin = new Thickness(0, 0, M3.Pad1, 0),
             Cursor = Cursors.Hand
         };
         view.Pill.MouseEnter += (_, _) =>
@@ -68,23 +70,33 @@ public sealed partial class MainWindow
         view.Pill.MouseDown += (_, e) =>
         {
             if (e.ChangedButton == MouseButton.Left)
+            {
                 Activate(view);
+                dragTab = view;
+                dragTabFrom = e.GetPosition(tabStrip);
+                dragTabMoved = false;
+            }
             else if (e.ChangedButton == MouseButton.Middle)
             {
                 CloseTab(view);
                 e.Handled = true;
             }
         };
-        view.Tab.Changed += OnTabChanged;
+        view.Pill.MouseRightButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            Dispatcher.BeginInvoke(() => ShowTabMenu(view), System.Windows.Threading.DispatcherPriority.Input);
+        };
         Subscribe(view.Tab);
         tabs.Add(view);
         tabStrip.Children.Insert(tabStrip.Children.Count - 1, view.Pill);
+        view.Start = path;          // le second volet, s'il est visible, montrera d'abord le même dossier
         Activate(view);
         view.Tab.Go(path);
         return view;
     }
 
-    void CloseTab(TabView view)
+    void CloseTab(TabView view, bool remember = true)
     {
         int index = tabs.IndexOf(view);
         if (index < 0)
@@ -94,12 +106,18 @@ public sealed partial class MainWindow
             Close();
             return;
         }
+        if (view == activeView)
+            filterTimer?.Stop();
+        if (remember)
+            closedTabs.Push(Snapshot(view));
         tabs.RemoveAt(index);
-        saved.Remove(view);
         tabStrip.Children.Remove(view.Pill);
-        view.Tab.Dispose();
+        foreach (var tab in view.Folders)
+            tab.Dispose();
         if (view == activeView)
             Activate(tabs[Math.Min(index, tabs.Count - 1)]);
+        foreach (var tab in view.Folders)
+            Saved.Remove(tab);
     }
 
     void Activate(TabView view)
@@ -107,19 +125,18 @@ public sealed partial class MainWindow
         var previous = activeView;
         if (previous != null && previous != view)
         {
-            SaveView(previous);
-            previous.Tab.Stale = true;
-        }   // non surveillé tant qu'inactif : resynchronisé à la réaffichage
+            FlushFilter();
+            foreach (var pane in panes)
+                pane.Leave();       // non surveillé tant qu'inactif : resynchronisé au réaffichage
+        }
         activeView = view;
         if (previous != null)
             Paint(previous);
         Paint(view);
         view.Pill.BringIntoView();
-        list.ItemsSource = view.Tab.Items;
         crumbPath = "";
-        shownKey = "";
-        Refresh(view.Tab);
-        RestoreView(view);
+        RefreshShell(Active);
+        LayoutPanes();
     }
 
     void Cycle(int step)
@@ -139,25 +156,44 @@ public sealed partial class MainWindow
 
     void OnTabChanged(FolderTab tab)
     {
-        var view = tabs.FirstOrDefault(v => v.Tab == tab);
+        var view = tabs.FirstOrDefault(v => v.Folders.Contains(tab));
         if (view == null)
             return;
-        if (view.Title.Text != tab.Title)
-            view.Title.Text = tab.Title;
-        if (tab == Active)
-            Refresh(tab);
+        if (view == activeView && tab == Active)
+            RefreshShell(tab);
+        else if (view != activeView && tab == view.Active)
+        {
+            if (view.Title.Text != tab.Title)
+                view.Title.Text = tab.Title;
+            PaintIcon(view);
+        }
+        if (PaneOf(tab) is { Shown: true } pane)
+            pane.Refresh();
+    }
+
+    // Les pages gardent dans l'onglet le pictogramme de la colonne latérale.
+    static void PaintIcon(TabView view)
+    {
+        string at = view.Active.Location;
+        var (symbol, glyph) = Places.IsHome(at) ? ("\ue88a", "\ue80f") : ThisPc.Is(at) ? ("\ue1db", "\ueda2")
+            : Places.IsNetwork(at) || Places.IsServer(at) ? ("\ue80d", "\ue968") : ("\ue2c7", "\ue8b7");
+        string text = M3.Symbols != null ? symbol : glyph;
+        if (view.Icon.Text != text)
+            view.Icon.Text = text;
     }
 
     // ---- vue de l'onglet actif ----
 
-    void Refresh(FolderTab tab)
+    void RefreshShell(FolderTab tab)
     {
         string title = tab.Title;
         if (activeView.Title.Text != title)
             activeView.Title.Text = title;
+        PaintIcon(activeView);
         Title = L.T("app.title") + " - " + tab.Location;
         SetEnabled(back, tab.CanBack);
         SetEnabled(forward, tab.CanForward);
+        SetEnabled(recent, tab.CanBack || tab.CanForward);
         SetEnabled(up, tab.Parent != null);
         if (crumbPath != tab.Location)
         {
@@ -166,30 +202,7 @@ public sealed partial class MainWindow
             UpdateSearchHint(tab.Location);
             sidebar.Highlight(tab.Location);
         }
-        for (int i = 0; i < chevrons.Length; i++)
-        {
-            bool sorted = (int)tab.Sort.Column == i;
-            chevrons[i].Visibility = sorted ? Visibility.Visible : Visibility.Collapsed;
-            if (sorted)
-                chevrons[i].Text = tab.Sort.Ascending ? "" : "";
-        }
-        WatchFolder(tab.Location);
         SyncFilterUi(tab);
-        SyncLocationColumn(tab);
-        bool noResult = tab.FilterEmpty;
-        bool pc = ThisPc.Is(tab.Location);
-        string key =
-            pc ? "thispc" : noResult ? "nores|" + tab.Filter : tab.State is LoadState.Loading or LoadState.Ready ? "list" : tab.State + "|"
-                + tab.Location;
-        if (key != shownKey)
-        {
-            shownKey = key;
-            content.Child = pc ? ThisPcPageView() : noResult ? NoResult(tab) : tab.State is LoadState.Loading or LoadState.Ready ? listHost
-                : EmptyFor(tab);
-        }
-        if (renaming != null && Active.Find(renaming.FullPath) == null)
-            CancelRename();
-        UpdateStatus();
     }
 
     static void SetEnabled(Button b, bool on)
@@ -198,44 +211,4 @@ public sealed partial class MainWindow
             b.IsEnabled = on;
     }
 
-    FrameworkElement EmptyFor(FolderTab tab)
-    {
-        string where = tab.Location;
-        Action explorer = () => PathRouter.LaunchExplorer(where);
-        return tab.State switch
-        {
-            LoadState.Denied => UI.EmptyState("",
-                                              "",
-                                              L.T("empty.denied"),
-                                              L.T("empty.denied.body"),
-                                              L.T("cx.openexplorer"),
-                                              explorer),
-            LoadState.NotFound => UI.EmptyState("",
-                                                "",
-                                                L.T("empty.notfound"),
-                                                L.T("empty.notfound.body"),
-                                                L.T("empty.goup"),
-                                                () => Active.Up()),
-            LoadState.Failed => UI.EmptyState("", "", L.T("empty.failed"), tab.Error, L.T("cx.openexplorer"), explorer),
-            _ => UI.EmptyState("", "", L.T("empty.empty"), L.T("empty.empty.body"))
-        };
-    }
-
-    void UpdateStatus()
-    {
-        if (ThisPc.Is(Active.Location))
-        {
-            status.Text = L.N("status.drives.one", "status.drives.many", ThisPcCards.Count);
-            UpdateCommands();
-            return;
-        }
-        int n = Active.Items.Count, m = list.SelectedItems.Count;
-        string count = Active.Filter.Length > 0 ? L.N("status.filtered.one", "status.filtered.many", Active.Total, n, Active.Total)
-            : L.N("status.items.one", "status.items.many", n);
-        status.Text = count
-            + (m > 0 ? " · " + L.N("status.selected.one", "status.selected.many", m) + SelectionSummary(m) : "")
-            + (Active.Searching ? " · " + L.T("status.searching") : "");
-        selActions.Visibility = m > 0 ? Visibility.Visible : Visibility.Collapsed;
-        UpdateCommands();
-    }
 }

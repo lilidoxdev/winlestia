@@ -18,7 +18,7 @@ internal sealed partial class Sidebar
 {
     // ---- quick access --------------------------------------------------------------------------------------------
 
-    string DefaultLabel(string path)
+    internal string DefaultLabel(string path)
     {
         if (known.TryGetValue(Key(path), out var place))
             return place.Label;
@@ -47,32 +47,34 @@ internal sealed partial class Sidebar
             hint.Margin = new Thickness(M3.Sp2, M3.Pad1, M3.Sp2, M3.Pad1);
             quickHost.Children.Add(hint);
         }
-        quickHost.Children.Add(RecyclePill());
+        quickHost.Children.Add(recycle = RecyclePill());
+        ApplyCollapsed();
         Highlight(current);
         _ = Recheck();
     }
 
     // Corbeille : non navigable dans l'app, donc hors liste épinglée et hors modèle (pas d'Entry) ; l'Explorateur la montre.
-    static FrameworkElement RecyclePill()
+    static Border RecyclePill()
     {
         var icon = UI.Symbol("\uE872", "\uE74D", 20);
         var text = UI.Text(L.T("sb.recycle"), M3.FontSmall, UI.White);
         text.TextTrimming = TextTrimming.CharacterEllipsis;
         var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(32) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Metrics.SideIcon) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         Grid.SetColumn(text, 1);
         text.VerticalAlignment = VerticalAlignment.Center;
+        icon.HorizontalAlignment = HorizontalAlignment.Center;
+        grid.Margin = new Thickness(8, 0, 8, 0);
         grid.Children.Add(icon);
         grid.Children.Add(text);
         var pill = new Border
         {
             Child = grid,
-            Height = 36,
-            CornerRadius = new CornerRadius(18),
+            Height = Metrics.SideRow,
+            CornerRadius = new CornerRadius(Metrics.SideRadius),
             Background = Brushes.Transparent,
             Cursor = Cursors.Hand,
-            Padding = new Thickness(M3.Sp2, 0, M3.Sp2, 0),
             Margin = new Thickness(0, 1, 0, 1),
             ToolTip = L.T("sb.recycle")
         };
@@ -134,6 +136,7 @@ internal sealed partial class Sidebar
         if (ReferenceEquals(e.Icon, icon))
             return;
         e.Row.Children.Remove(e.Icon);
+        icon.HorizontalAlignment = HorizontalAlignment.Center;
         e.Row.Children.Add(icon);
         e.Icon = icon;
     }
@@ -148,7 +151,7 @@ internal sealed partial class Sidebar
             SetIcon(e, e.FileIcon ??= UI.Symbol(FileMat, FileFluent, 20));
         else
             SetIcon(e, e.BaseIcon);
-        e.Pill.ToolTip = e.Kind == TargetKind.Missing ? L.T("sb.missing", e.Path) : e.Path;
+        Tip(e);
         Paint(e);
     }
 
@@ -178,12 +181,22 @@ internal sealed partial class Sidebar
         catch (Exception ex) { App.CrashLog(ex); }
     }
 
-    const uint CmdRelocate = 1, CmdRemove = 2, CmdUp = 3, CmdDown = 4, CmdRename = 5, CmdLocation = 6;
+    const uint CmdRelocate = 1, CmdRemove = 2, CmdUp = 3, CmdDown = 4, CmdRename = 5, CmdLocation = 6, CmdMore = 7;
+
+    internal static readonly Dictionary<uint, string> MenuIcons = new()
+    {
+        [CmdRemove] = "\uE77A",
+        [CmdUp] = "\uE74A",
+        [CmdDown] = "\uE74B",
+        [CmdRename] = "\uE8AC",
+        [CmdLocation] = "\uE8B7",
+        [CmdMore] = "\uE712"
+    };
 
     void ShowBrokenMenu(string path)
     {
         uint id = NativeMenu.Show(Hwnd, new NativeMenu.Item?[] { new(CmdRemove, L.T("sb.removeshortcut")), new(CmdRelocate,
-            L.T("sb.relocate")) });
+            L.T("sb.relocate")) }, MenuIcons);
         Perform(path, id);
     }
 
@@ -208,7 +221,12 @@ internal sealed partial class Sidebar
         if (!missing)
             items.Add(new(CmdRemove, L.T("sb.removequick")));
         items.Add(new(CmdLocation, L.T("sb.openlocation"), false, ParentOf(path) == null));
-        Perform(path, NativeMenu.Show(Hwnd, items));
+        if (!missing)
+        {
+            items.Add(null);
+            items.Add(new(CmdMore, L.T("cx.more")));
+        }
+        Perform(path, NativeMenu.Show(Hwnd, items, MenuIcons));
     }
 
     static string? ParentOf(string path)
@@ -234,6 +252,9 @@ internal sealed partial class Sidebar
                 break;
             case CmdRemove:
                 QuickAccess.RemoveAt(i);
+                break;
+            case CmdMore:
+                ShellMenu?.Invoke(path);
                 break;
             case CmdRename:
                 BeginRenameLabel(path);
@@ -290,6 +311,8 @@ internal sealed partial class Sidebar
         var e = entries.FirstOrDefault(x => x.Quick && string.Equals(Key(x.Path), Key(path), StringComparison.OrdinalIgnoreCase));
         if (e == null)
             return;
+        if (Collapsed)
+            ExpandRequested?.Invoke();
         var box = new TextBox
         {
             Text = e.Text.Text,

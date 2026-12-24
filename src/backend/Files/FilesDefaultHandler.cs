@@ -66,13 +66,19 @@ internal static class FilesDefaultHandler
         lock (gate)
         {
             bool tripped = FilesHandlerGuard.ConsumeFlag(FilesHandler.DataDir);
+            bool rescued = FilesHandlerGuard.ConsumeFlag(FilesHandler.DataDir, FilesHandlerGuard.RescuedFile);
             var o = HandlerOptions.FromEnvironment();
             bool pref = Store.State.FilesDefaultHandler;
             switch (FilesHandlerGuard.DecideStartup(pref, File.Exists(ExePath), tripped,
-                FilesHandlerGuard.HasPendingCrash(FilesHandler.DataDir)))
+                FilesHandlerGuard.HasPendingCrash(FilesHandler.DataDir), rescued))
             {
                 case HandlerStartup.Ensure:
-                    if (!FilesHandler.IsRegistered(o, ExePath))
+                    if (!FilesHandlerGuard.CanStart(ExePath))
+                        Disable(FilesHandler.Restore(o), "Winlestia Fichiers ne démarre pas : Explorer rouvre à nouveau les dossiers.");
+                    else if (FilesHandler.ChosenElsewhere(o))        // choix de l'utilisateur respecté, jamais écrasé au démarrage
+                        Disable(FilesHandler.Restore(o),
+                            "Un autre gestionnaire de dossiers a été choisi : « Fichiers par défaut » est désactivé.");
+                    else if (!FilesHandler.IsRegistered(o, ExePath))
                         FilesHandler.Register(o, ExePath);      // idempotent ; suit une installation déplacée
                     break;
                 case HandlerStartup.RestoreAndDisable:
@@ -81,8 +87,12 @@ internal static class FilesDefaultHandler
                 case HandlerStartup.TrippedDisable:
                     Disable(FilesHandler.Restore(o), "Winlestia Fichiers a planté trois fois : Explorer rouvre à nouveau les dossiers.");
                     break;
+                case HandlerStartup.RescuedDisable:
+                    Disable(FilesHandler.Restore(o),
+                        "Les dossiers ont été rendus à Windows : « Fichiers par défaut » est désactivé.");
+                    break;
             }
-            return tripped;
+            return tripped || rescued;
         }
     }
 
@@ -110,6 +120,7 @@ internal static class FilesDefaultHandler
                 }
                 Store.State.FilesDefaultsMigrated = true;
                 Store.Save();
+                FilesRouting.NotifyChanged();
             });
         }
     }
@@ -149,7 +160,7 @@ internal static class FilesDefaultHandler
             {
                 try
                 {
-                    if (FilesPipe.TrySend(FilesPipe.Build(Array.Empty<string>(), "", null), 300))
+                    if (FilesPipe.Request(FilesPipe.Build(Array.Empty<string>(), "", null), 300) == PipeReply.Accepted)
                         return;
                     if (File.Exists(ExePath))
                     {
@@ -163,7 +174,8 @@ internal static class FilesDefaultHandler
                 catch (Exception ex) { Store.Log("FilesDefaultHandler open: " + ex.Message); }
                 try
                 {
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe")
+                    ExplorerPass.Allow();
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(SystemExe.Explorer)
                     {
                         UseShellExecute = true
                     })?.Dispose();
@@ -186,6 +198,7 @@ internal static class FilesDefaultHandler
             {
                 Store.State.FilesDefaultHandler = false;
                 Store.Save();
+                FilesRouting.NotifyChanged();
                 Toast.Show(toast);
             }
             else
@@ -200,7 +213,7 @@ internal static class FilesDefaultHandler
     {
         string dir = FilesHandler.DataDir;
         Directory.CreateDirectory(dir);
-        watcher = new FileSystemWatcher(dir, FilesHandlerGuard.FlagFile)
+        watcher = new FileSystemWatcher(dir, "handler-*.flag")
         {
             NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite
         };

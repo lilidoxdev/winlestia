@@ -12,13 +12,57 @@ namespace Winlestia.Shared;
 
 internal enum HandlerStartup
 {
-    Nothing, Ensure, RestoreAndDisable, TrippedDisable
+    Nothing, Ensure, RestoreAndDisable, TrippedDisable, RescuedDisable
 }
 
 internal static class FilesHandlerGuard
 {
     internal const int Limit = 3, WindowMs = 60000;
     internal const string StampsFile = "startup-crashes.txt", FlagFile = "handler-tripped.flag";
+    // Posé par une restauration demandée (secours natif, --restore-taskbar) ; consommé comme le drapeau de plantage.
+    internal const string RescuedFile = "handler-rescued.flag";
+    // Code de sortie de Fichiers mort au démarrage après avoir déjà confié le dossier à l'Explorateur.
+    internal const int ExplorerShownExitCode = 76;
+    const string FallbackFile = "explorer-fallback.txt";
+    const int LoopMs = 10_000;
+
+    // Borne anti-boucle : si explorer.exe suivait notre verbe par défaut, le même dossier reviendrait aussitôt. Une seule fois
+    // par dossier et par fenêtre de 10 s, tous processus confondus.
+    internal static bool ClaimExplorer(string dir, string? arg, long nowMs)
+    {
+        try
+        {
+            string key = (arg ?? "").Trim().Trim('"').TrimEnd('\\').ToUpperInvariant();
+            string file = Path.Combine(dir, FallbackFile);
+            var last = File.Exists(file) ? File.ReadAllLines(file) : Array.Empty<string>();
+            if (last.Length == 2 && last[1] == key && long.TryParse(last[0], out var at) && nowMs - at >= 0 && nowMs - at < LoopMs)
+                return false;
+            Directory.CreateDirectory(dir);
+            File.WriteAllLines(file, new[] { nowMs.ToString(), key });
+        }
+        catch (Exception)
+        {
+            // Au mieux : sans fichier, le repli reste prioritaire.
+        }
+        return true;
+    }
+
+    // Sonde au démarrage du backend : faux si l'exe ne peut pas démarrer (bloqué, abîmé, runtime absent). Trop lent : on ne
+    // conclut pas.
+    internal static bool CanStart(string exe, string arguments = "--probe", int timeoutMs = 10_000)
+    {
+        try
+        {
+            var start = new System.Diagnostics.ProcessStartInfo(exe, arguments) { UseShellExecute = false, CreateNoWindow = true };
+            start.Environment["DOTNET_DISABLE_GUI_ERRORS"] = "1";   // runtime absent : code d'erreur au lieu d'une boîte
+            using var process = System.Diagnostics.Process.Start(start)!;
+            if (process.WaitForExit(timeoutMs))
+                return process.ExitCode == 0;
+            process.Kill();
+            return true;
+        }
+        catch (Exception) { return false; }
+    }
 
     // Pur : plantages dans la fenêtre qui se termine à nowMs (celui qui vient d'être consigné inclus).
     internal static bool ShouldTrip(IEnumerable<long> stampsMs, long nowMs) => stampsMs.Count(s => nowMs - s >= 0
@@ -29,9 +73,11 @@ internal static class FilesHandlerGuard
 
     // Décision pure au démarrage du backend. tripped = le fichier drapeau a été trouvé.
     // crashPending = un plantage au démarrage de Files n'a pas été effacé par un démarrage sain : on ne ré-enregistre pas le verbe.
-    internal static HandlerStartup DecideStartup(bool prefOn, bool exeExists, bool tripped, bool crashPending = false) =>
+    internal static HandlerStartup DecideStartup(bool prefOn, bool exeExists, bool tripped, bool crashPending = false,
+        bool rescued = false) =>
         !prefOn ? HandlerStartup.Nothing
         : tripped ? HandlerStartup.TrippedDisable
+        : rescued ? HandlerStartup.RescuedDisable
         : !exeExists ? HandlerStartup.RestoreAndDisable
         : crashPending ? HandlerStartup.Nothing
         : HandlerStartup.Ensure;
@@ -120,11 +166,11 @@ internal static class FilesHandlerGuard
     }
 
     // Vrai une seule fois si le drapeau existe (et le supprime).
-    internal static bool ConsumeFlag(string dir)
+    internal static bool ConsumeFlag(string dir, string name = FlagFile)
     {
         try
         {
-            string f = Path.Combine(dir, FlagFile);
+            string f = Path.Combine(dir, name);
             if (!File.Exists(f))
                 return false;
             File.Delete(f);

@@ -21,7 +21,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 if (-not $Exe) { $Exe = Join-Path $here '..\..\src\files\bin\Debug\net8.0-windows10.0.19041.0\win-x64\Winlestia.Files.exe' }
-if ($Seconds -gt 120) { $Seconds = 120 }
+if ($Seconds -gt 240) { $Seconds = 240 }
 # Les auto-tests ne sont compilés qu'avec : dotnet build src/files/Winlestia.Files.csproj -p:SelfTest=true
 if ($Mode -notin 'handler', 'idle' -and (Test-Path $Exe)) {
   $dll = Join-Path (Split-Path $Exe) 'Winlestia.Files.dll'

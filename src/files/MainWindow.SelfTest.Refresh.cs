@@ -47,7 +47,7 @@ public sealed partial class MainWindow
 
     string TopPathNow()
     {
-        var sv = ListScroller();
+        var sv = ActivePane.ListScroller();
         if (sv == null)
             return "";
         int i = (int)sv.VerticalOffset;
@@ -81,7 +81,7 @@ public sealed partial class MainWindow
         Check("selection preserved (1 + 20)", SelKept());
 
         // l'ancre de défilement est conservée malgré un changement en masse
-        var sv = ListScroller();
+        var sv = ActivePane.ListScroller();
         if (sv != null && sv.ScrollableHeight > 12)
         {
             sv.ScrollToVerticalOffset(10);
@@ -118,9 +118,9 @@ public sealed partial class MainWindow
         ms = await WaitMatch(() => Active.Find(grow)?.Size > 4000);
         Check("size change", ms >= 0, $"{ms:F0} ms");
         Check("selection preserved (end)", SelKept());
-        Check("status bar consistent", StatusOk(), status.Text);
-        T($"refresh: events {WatchEvents}, batches {WatchBatches}, resets {RangeObservableCollection<FileItem>.Resets - resets0}, max UI " +
-            $"stall {Perf.Stall?.Max ?? -1:F1} ms");
+        Check("status bar consistent", StatusOk(), ActivePane.Status.Text);
+        T($"refresh: events {FilePane.WatchEvents}, batches {FilePane.WatchBatches}, " +
+            $"resets {RangeObservableCollection<FileItem>.Resets - resets0}, max UI stall {Perf.Stall?.Max ?? -1:F1} ms");
 
         // un changement de tri conserve la sélection
         Active.SetSort(SortColumn.Size);
@@ -168,8 +168,9 @@ public sealed partial class MainWindow
         Active.SetFilter("ITEM01");
         list.UpdateLayout();
         double applyMs = Perf.Ms(f0);
-        Check("filter case/diacritic-insensitive", Active.Items.Count == 100 && Active.Total == 2000 && status.Text.Contains("sur 2000"),
-            $"{Active.Items.Count} shown, status '{status.Text}'");
+        Check("filter case/diacritic-insensitive", Active.Items.Count == 100 && Active.Total == 2000
+            && ActivePane.Status.Text.Contains("sur 2000"),
+            $"{Active.Items.Count} shown, ActivePane.Status '{ActivePane.Status.Text}'");
         T($"filter apply {applyMs:F1} ms");
         Active.SetFilter("ITEM0150-E.TXT");
         Check("filter ignores case and diacritics", Active.Items.Count == 1 && Active.Items[0].Name == "item0150-é.txt",
@@ -182,10 +183,10 @@ public sealed partial class MainWindow
         T($"filter clear {clearMs:F1} ms");
         Active.SetFilter("zzzz-none");
         await Task.Delay(PauseTickMs);
-        Check("no-result state", Active.FilterEmpty && content.Child != listHost);
+        Check("no-result state", Active.FilterEmpty && ActivePane.Host.Child != ActivePane.ListHost);
         Active.SetFilter("");
         await Task.Delay(PauseTickMs);
-        Check("list back after clear", content.Child == listHost);
+        Check("list back after clear", ActivePane.Host.Child == ActivePane.ListHost);
         Active.Go(F);
         await WaitLoaded();
         Check("filter cleared by navigation", Active.Filter.Length == 0);
@@ -228,7 +229,7 @@ public sealed partial class MainWindow
         await WaitLoaded();
         await Task.Delay(PauseStabilisationMs);
         Shot(Path.Combine(dir, "files-step5-empty.png"));
-        Check("empty state shown", content.Child != listHost && Active.State == LoadState.Empty);
+        Check("empty state shown", ActivePane.Host.Child != ActivePane.ListHost && Active.State == LoadState.Empty);
         Active.Go(@"C:\System Volume Information");
         await WaitLoaded();
         await Task.Delay(PauseStabilisationMs);

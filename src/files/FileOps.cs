@@ -27,16 +27,27 @@ internal sealed class OpResult
     internal readonly List<string> Removed = new();      // chemins qui ont quitté leur dossier (déplacés, renommés depuis, supprimés)
     // éléments apparus (copiés, déplacés vers, renommés en, créés), déjà interrogés par stat
     internal readonly List<FileItem> Added = new();
+    // identité de ce que l'opération a posé, lue par elle avant de rendre la main : le journal n'annulera rien d'autre
+    internal readonly Dictionary<string, FileSnapshot> Photos = new(StringComparer.OrdinalIgnoreCase);
     internal bool Aborted;
+    // renommage en série : le journal entier s'annule d'un coup, dans l'ordre inverse
+    internal bool Batch;
     // une destination existait avant et a été écrasée : l'original ne peut pas être restauré par une annulation
     internal bool Replaced;
     internal string? Error;
+    // refusée avant de commencer à cause d'un nom ambigu : Error est la phrase entière, à montrer
+    internal bool Refused;
 }
 
-internal static class FileOps
+internal static partial class FileOps
 {
     // Crochet de test : aucune interface native de progression / confirmation / erreur.
     internal static bool Quiet;
+#if WINLESTIA_SELFTEST || WINLESTIA_TESTS
+    internal static bool NoBin;   // banc et tests : rien ne part dans la vraie Corbeille
+    internal static bool BinMissing;   // tests : comme sur un volume sans Corbeille
+    internal static Action<string>? ItemDone;   // tests : appelé dès qu'un élément est posé, l'opération encore en cours
+#endif
     internal static string OddHr = "";      // diagnostic : HRESULT non nuls vus par le collecteur
 
     // Opérations en cours. Quand la dernière se termine, Idle est levé sur le thread de travail (l'instance résidente y revérifie son
@@ -44,11 +55,45 @@ internal static class FileOps
     static int active;
     internal static int Active => Volatile.Read(ref active);
     internal static event Action? Idle;
+    // Juste avant toute opération, sur le thread appelant : l'aperçu y rend le fichier qu'il lit.
+    internal static event Action? Starting;
+
+    // Travail hors IFileOperation (archives, Corbeille) : retarde le recyclage de l'instance résidente comme le reste.
+    internal static IDisposable Busy()
+    {
+        Interlocked.Increment(ref active);
+        return new Done_();
+    }
+    sealed class Done_ : IDisposable
+    {
+        public void Dispose()
+        {
+            if (Interlocked.Decrement(ref active) == 0)
+                Safe.Try(() => Idle?.Invoke());
+        }
+    }
+
+    // L'intérieur d'une archive et la Corbeille sont en lecture seule : le shell ne doit jamais les modifier.
+    static bool ReadOnlyPath(string path) => VirtualFolders.IsRecycle(path) || ArchivePath.IsInside(path);
+    static Task<OpResult> Refused() => Task.FromResult(new OpResult { Error = L.T("zip.readonly"), Aborted = true });
+
+    // Une phrase à montrer si l'un de ces chemins porte un nom que Windows confondrait avec son voisin (`x.` et `x`) ; null = aucun.
+    internal static string? Ambiguous(IEnumerable<string> paths) => paths.Select(Links.Ambiguous).FirstOrDefault(n => n != null) is { } name
+        ? L.T("ops.ambiguous", name, name.TrimEnd('.', ' ') is { Length: > 0 } meant ? meant : ".") : null;
+
+    // Tout est vérifié avant de commencer : une sélection qui contient un tel nom est refusée en entier.
+    static bool Unsafe(IEnumerable<string> paths, out Task<OpResult> refused)
+    {
+        string? told = Ambiguous(paths);
+        refused = Task.FromResult(new OpResult { Error = told, Refused = true, Aborted = true });
+        return told != null;
+    }
 
     const uint FOF_SILENT = 0x4, FOF_RENAMEONCOLLISION = 0x8, FOF_NOCONFIRMATION = 0x10, FOF_ALLOWUNDO = 0x40, FOF_NOCONFIRMMKDIR = 0x200,
-        FOF_NOERRORUI = 0x400,
+        FOF_NOERRORUI = 0x400, FOF_WANTNUKEWARNING = 0x4000,
         FOFX_RECYCLEONDELETE = 0x00080000, FOFX_ADDUNDORECORD = 0x20000000;
-    const uint FILE_ATTRIBUTE_DIRECTORY = 0x10;
+    const uint FILE_ATTRIBUTE_DIRECTORY = 0x10, TSF_DELETE_RECYCLE_IF_POSSIBLE = 0x80;
+    const int E_ABORT = unchecked((int)0x80004004);
     static readonly Guid ClsidFileOperation = new("3ad05575-8857-4850-9277-11b85bdb8e09");
     static Guid iidShellItem = new("43826d1e-e718-42ee-bc55-a1e261c37bfe");
 
@@ -60,6 +105,10 @@ internal static class FileOps
     {
         // Même dossier : « nom - Copie » de l'Explorateur au lieu d'une invite de conflit. Un déplacement sur lui-même est sans effet
         // et filtré.
+        if (VirtualFolders.IsRecycle(destFolder) || ArchivePath.TrySplit(destFolder, out _, out _) || sources.Any(ReadOnlyPath))
+            return Refused();
+        if (Unsafe(sources.Append(destFolder), out var refused))
+            return refused;
         bool sameFolder = false;
         var list = new List<string>();
         foreach (var s in sources)
@@ -94,6 +143,8 @@ internal static class FileOps
     {
         if (pairs.Count == 0)
             return Task.FromResult(new OpResult());
+        if (Unsafe(pairs.SelectMany(p => new[] { p.From, p.To }), out var refused))
+            return refused;
         return Run(owner, FOF_ALLOWUNDO | FOFX_ADDUNDORECORD | FOF_NOCONFIRMMKDIR, watch, pairs.Select(p => p.To), (op, held) =>
         {
             foreach (var (from, to) in pairs)
@@ -109,19 +160,33 @@ internal static class FileOps
         });
     }
 
-    // Corbeille sauf suppression définitive (l'appelant a déjà demandé confirmation dans ce cas).
-    internal static Task<OpResult> Delete(IntPtr owner, IReadOnlyList<string> paths, bool permanent, HashSet<string> watch)
+    // Corbeille sauf suppression définitive (l'appelant a déjà demandé confirmation dans ce cas). `binOnly` (annuler, rétablir) : un
+    // élément qui ne peut pas aller à la Corbeille arrête l'opération, intact.
+    internal static Task<OpResult> Delete(IntPtr owner, IReadOnlyList<string> paths, bool permanent, HashSet<string> watch,
+        bool binOnly = false)
     {
-        uint flags = permanent ? FOF_NOCONFIRMATION : FOF_ALLOWUNDO | FOFX_ADDUNDORECORD | FOFX_RECYCLEONDELETE;
-        return Run(owner, flags, watch, (op, held) => { foreach (var path in paths) op.DeleteItem(Item(path, held), null); });
+        if (paths.Any(ReadOnlyPath))
+            return Refused();
+        if (Unsafe(paths, out var refused))
+            return refused;
+#if WINLESTIA_SELFTEST || WINLESTIA_TESTS
+        permanent |= NoBin;
+#endif
+        return Run(owner, DeleteFlags(permanent), watch, null, (op, held) =>
+        {
+            foreach (var path in paths)
+                op.DeleteItem(Item(path, held), null);
+        }, binOnly);
     }
 
     internal static Task<OpResult> Rename(IntPtr owner, string path, string newName, HashSet<string> watch) =>
-        Run(owner, FOF_ALLOWUNDO | FOFX_ADDUNDORECORD, watch, (op, held) => op.RenameItem(Item(path, held), newName, null));
+        Unsafe(new[] { path }, out var refused) ? refused
+            : Run(owner, FOF_ALLOWUNDO | FOFX_ADDUNDORECORD, watch, (op, held) => op.RenameItem(Item(path, held), newName, null));
 
     // Nom automatiquement unique ("Nouveau dossier", "Nouveau dossier (2)", ...) choisi sur le thread de travail.
     internal static Task<OpResult> NewFolder(IntPtr owner, string parent, string baseName, HashSet<string> watch) =>
-        Run(owner, FOF_ALLOWUNDO | FOFX_ADDUNDORECORD | FOF_NOCONFIRMMKDIR, watch, (op, held) =>
+        Unsafe(new[] { parent }, out var refused) ? refused
+            : Run(owner, FOF_ALLOWUNDO | FOFX_ADDUNDORECORD | FOF_NOCONFIRMMKDIR, watch, (op, held) =>
         {
             string name = baseName;
             for (int n = 2; Directory.Exists(Path.Combine(parent, name)) || File.Exists(Path.Combine(parent, name)); n++)
@@ -131,6 +196,7 @@ internal static class FileOps
 
     static IShellItem Item(string path, List<object> held)
     {
+        Links.Demand(path);
         SHCreateItemFromParsingName(path, IntPtr.Zero, ref iidShellItem, out var item);
         held.Add(item);
         return item;
@@ -144,9 +210,10 @@ internal static class FileOps
     // d'eux
     // apparaissant dans le journal signifie qu'il a été écrasé.
     static Task<OpResult> Run(IntPtr owner, uint flags, HashSet<string> watch, IEnumerable<string>? targets, Action<IFileOperation,
-        List<object>> queue)
+        List<object>> queue, bool binOnly = false)
     {
         var done = new TaskCompletionSource<OpResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Safe.Try(() => Starting?.Invoke());
         Interlocked.Increment(ref active);
         if (Quiet)
             flags |= FOF_SILENT | FOF_NOCONFIRMATION | FOF_NOERRORUI;
@@ -178,7 +245,7 @@ internal static class FileOps
                 op.SetOperationFlags(flags);
                 if (owner != IntPtr.Zero)
                     op.SetOwnerWindow(owner);
-                sink = new Sink();
+                sink = new Sink { BinOnly = binOnly };
                 op.Advise(sink, out cookie);
                 advised = true;
                 queue(op, held);
@@ -216,6 +283,10 @@ internal static class FileOps
                 if (existing.Count > 0)
                     result.Replaced = sink.Log.Any(d => d.Kind is DoneKind.Copy or DoneKind.Move && d.Dst != null
                         && existing.Contains(d.Dst));
+                foreach (var (path, photo) in sink.Photos())
+                    result.Photos[path] = photo;
+                if (sink.NoBinFor is { } kept)
+                    result.Error = L.T("undo.cannot", L.T("undo.why.nobin", Path.GetFileName(kept)));
                 foreach (var r in sink.Results)
                 {
                     if (r.Hr < 0)
@@ -261,6 +332,15 @@ internal static class FileOps
     {
         internal readonly List<Entry> Results = new();
         internal readonly List<Done> Log = new();
+        internal bool BinOnly;
+        internal string? NoBinFor;   // refusé : la Corbeille ne peut pas le prendre
+        readonly Dictionary<string, FileSnapshot> photos = new(StringComparer.OrdinalIgnoreCase);
+        // dossier posé -> contenu de l'élément demandé dont il fait partie
+        readonly Dictionary<string, FolderContent> folders = new(StringComparer.OrdinalIgnoreCase);
+
+        // Identité de chaque élément demandé, et contenu des dossiers tel que le shell l'a posé.
+        internal IEnumerable<(string Path, FileSnapshot Photo)> Photos() => photos.Select(p =>
+            (p.Key, folders.TryGetValue(p.Key, out var content) && content.Copied ? content.Of(p.Value) : p.Value));
 
         // Extrait le chemin d'un élément du shell et libère l'enveloppe (le callback ne possède rien d'autre).
         static string? PathOf(IShellItem? item)
@@ -283,7 +363,26 @@ internal static class FileOps
         // cours d'utilisation » annulée : l'élément est intact), S_USER_IGNORED (0x270005), S_ALREADY_DONE (0x27000A).
         // S_DONT_PROCESS_CHILDREN (0x270008, dossiers) et les autres codes S_ sont de vrais succès.
         static bool Succeeded(int hr) => hr >= 0 && hr != 0x0027000B && hr != 0x00270005 && hr != 0x0027000A;
-        static string? Combine(string? folder, string? name) => folder != null && name != null ? Path.Combine(folder, name) : null;
+
+        // Lu dès que l'élément est posé : à la fin du lot, dialogues compris, un autre programme a pu le remplacer.
+        // Le shell signale un dossier avant ce qu'il contient.
+        void Placed(string now, bool copied = false)
+        {
+            if (folders.TryGetValue(Path.GetDirectoryName(now) ?? "", out var content))
+            {
+                if (content.Add(now))
+                    folders[now] = content;
+            }
+            else
+            {
+                var photo = photos[now] = FileSnapshot.Take(now, false);
+                if (photo.IsDir)
+                    folders[now] = new FolderContent(now, copied);
+            }
+#if WINLESTIA_SELFTEST || WINLESTIA_TESTS
+            ItemDone?.Invoke(now);
+#endif
+        }
 
         public void StartOperations()
         {
@@ -301,6 +400,7 @@ internal static class FileOps
             {
                 Results.Add(new Entry(hr, old, now));
                 Log.Add(new Done(DoneKind.Rename, old, now));
+                Placed(now);
             }
         }
         public void PreMoveItem(uint f, IShellItem item, IShellItem dest, string newName)
@@ -319,6 +419,7 @@ internal static class FileOps
             {
                 Results.Add(new Entry(hr, old, now));
                 Log.Add(new Done(DoneKind.Move, old, now));
+                Placed(now);
             }
         }
         public void PreCopyItem(uint f, IShellItem item, IShellItem dest, string newName)
@@ -338,10 +439,24 @@ internal static class FileOps
             {
                 Results.Add(new Entry(hr, null, now));
                 Log.Add(new Done(DoneKind.Copy, src, now));
+                Placed(now, true);
             }
         }
         public void PreDeleteItem(uint f, IShellItem item)
         {
+            string? path = PathOf(item);
+            bool bin = (f & TSF_DELETE_RECYCLE_IF_POSSIBLE) != 0;
+            if (path != null && bin)
+                photos[path] = FileSnapshot.Take(path, false);
+            if (!BinOnly)
+                return;
+#if WINLESTIA_SELFTEST || WINLESTIA_TESTS
+            bin = NoBin ? !BinMissing : bin;
+#endif
+            if (bin && (path == null || FitsBin(path)))
+                return;
+            NoBinFor ??= path ?? "";
+            throw new COMException("", E_ABORT);   // arrête l'opération, cet élément et les suivants intacts
         }
         public void PostDeleteItem(uint f, IShellItem item, int hr, IShellItem? created)
         {
@@ -368,6 +483,7 @@ internal static class FileOps
             {
                 Results.Add(new Entry(hr, null, now));
                 Log.Add(new Done(DoneKind.New, null, now));
+                Placed(now);
             }
         }
         public void UpdateProgress(uint total, uint sofar)

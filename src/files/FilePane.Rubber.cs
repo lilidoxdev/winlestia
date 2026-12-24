@@ -5,24 +5,24 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
 using PanneauxGlass;
 
 namespace WinlestiaFiles;
 
-public sealed partial class MainWindow
+internal sealed partial class FilePane
 {
-    Border? rubberBox;
-    bool rubbing, rubberMoved, rubberAdd;
     Point rubberFrom;                        // coordonnées du contenu (x, y + pixels défilés)
-    HashSet<FileItem> rubberBase = new();
-    List<FileItem> rubberSet = new();
 
     void WireRubber()
     {
-        rubberBox = new Border
+        RubberBox = new Border
         {
             BorderThickness = new Thickness(1),
             BorderBrush = UI.Accent,
@@ -32,41 +32,41 @@ public sealed partial class MainWindow
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top
         };
-        Grid.SetRowSpan(rubberBox, 2);
-        System.Windows.Controls.Panel.SetZIndex(rubberBox, 11);
-        listHost.Children.Add(rubberBox);
-        list.PreviewMouseLeftButtonDown += (_, e) =>
+        Grid.SetRowSpan(RubberBox, 2);
+        System.Windows.Controls.Panel.SetZIndex(RubberBox, 11);
+        ListHost.Children.Add(RubberBox);
+        List.PreviewMouseLeftButtonDown += (_, e) =>
         {
-            if (renaming != null || e.ClickCount != 1 || e.OriginalSource is not DependencyObject src)
+            if (Renaming != null || e.ClickCount != 1 || e.OriginalSource is not DependencyObject src)
                 return;
-            if (ItemsControl.ContainerFromElement(list, src) is ListBoxItem)
+            if (ItemsControl.ContainerFromElement(List, src) is ListBoxItem)
                 return;
-            for (DependencyObject? d = src; d != null && !ReferenceEquals(d, list);
+            for (DependencyObject? d = src; d != null && !ReferenceEquals(d, List);
                 d = d is System.Windows.Media.Visual or System.Windows.Media.Media3D.Visual3D
                 ? System.Windows.Media.VisualTreeHelper.GetParent(d) : null)
-                if (d is System.Windows.Controls.Primitives.ScrollBar)
+                if (d is System.Windows.Controls.Primitives.ScrollBar or GroupHeader)
                     return;
-            var p = e.GetPosition(list);
+            var p = e.GetPosition(List);
             RubberStart(p, (Keyboard.Modifiers & ModifierKeys.Control) != 0);
-            list.Focus();
-            list.CaptureMouse();
+            List.Focus();
+            List.CaptureMouse();
             e.Handled = true;
         };
-        list.PreviewMouseMove += (_, e) =>
+        List.PreviewMouseMove += (_, e) =>
         {
-            if (rubbing)
+            if (Rubbing)
             {
                 if (e.LeftButton != MouseButtonState.Pressed)
                 {
-                    list.ReleaseMouseCapture();
+                    List.ReleaseMouseCapture();
                     RubberEnd();
                 }
                 else
-                    RubberMove(e.GetPosition(list));
+                    RubberMove(e.GetPosition(List));
             }
         };
-        list.PreviewMouseLeftButtonUp += (_, _) => { if (rubbing) { list.ReleaseMouseCapture(); RubberEnd(); } };
-        list.LostMouseCapture += (_, _) => { if (rubbing) RubberEnd(); };
+        List.PreviewMouseLeftButtonUp += (_, _) => { if (Rubbing) { List.ReleaseMouseCapture(); RubberEnd(); } };
+        List.LostMouseCapture += (_, _) => { if (Rubbing) RubberEnd(); };
     }
 
     double ScrolledPixels()
@@ -74,81 +74,89 @@ public sealed partial class MainWindow
         var sv = ListScroller();
         if (sv == null)
             return 0;
-        return gridMode ? sv.VerticalOffset : sv.VerticalOffset * Cell.H;
+        return Pixels ? sv.VerticalOffset : sv.VerticalOffset * Cell.H;
     }
 
     // p : position dans les coordonnées propres de la liste (zone visible).
     internal void RubberStart(Point p, bool add)
     {
-        rubbing = true;
-        rubberMoved = false;
-        rubberAdd = add;
+        Rubbing = true;
+        RubberMoved = false;
+        RubberAdd = add;
         rubberFrom = new Point(p.X, p.Y + ScrolledPixels());
-        rubberBase = add ? list.SelectedItems.Cast<FileItem>().ToHashSet() : new HashSet<FileItem>();
-        rubberSet = rubberBase.ToList();
+        RubberBase = add ? List.SelectedItems.Cast<FileItem>().ToHashSet() : new HashSet<FileItem>();
+        RubberSet = RubberBase.ToList();
     }
 
     internal void RubberMove(Point p)
     {
-        if (!rubbing)
+        if (!Rubbing)
             return;
         double top = ScrolledPixels();
         var to = new Point(p.X, p.Y + top);
-        if (!rubberMoved && Math.Abs(to.X - rubberFrom.X) < 4 && Math.Abs(to.Y - rubberFrom.Y) < 4)
+        if (!RubberMoved && Math.Abs(to.X - rubberFrom.X) < 4 && Math.Abs(to.Y - rubberFrom.Y) < 4)
             return;
-        rubberMoved = true;
+        RubberMoved = true;
         double x1 = Math.Min(rubberFrom.X, to.X), x2 = Math.Max(rubberFrom.X, to.X), y1 = Math.Min(rubberFrom.Y, to.Y),
             y2 = Math.Max(rubberFrom.Y, to.Y);
-        if (rubberBox != null)
+        if (RubberBox != null)
         {
-            var host = listHost;
-            double offY = list.TranslatePoint(new Point(0, 0), host).Y;
-            rubberBox.Margin = new Thickness(x1, y1 - top + offY, 0, 0);
-            rubberBox.Width = Math.Max(1, x2 - x1);
-            rubberBox.Height = Math.Max(1, y2 - y1);
-            rubberBox.Visibility = Visibility.Visible;
+            var host = ListHost;
+            double offY = List.TranslatePoint(new Point(0, 0), host).Y;
+            RubberBox.Margin = new Thickness(x1, y1 - top + offY, 0, 0);
+            RubberBox.Width = Math.Max(1, x2 - x1);
+            RubberBox.Height = Math.Max(1, y2 - y1);
+            RubberBox.Visibility = Visibility.Visible;
         }
         var hit = RubberHit(x1, y1, x2, y2);
-        var next = rubberBase.Union(hit).ToList();
-        if (next.Count == rubberSet.Count && next.All(rubberSet.Contains))
+        var next = RubberBase.Union(hit).ToList();
+        if (next.Count == RubberSet.Count && next.All(RubberSet.Contains))
             return;
-        rubberSet = next;
-        list.Select(next);
+        RubberSet = next;
+        List.Select(next);
     }
 
     internal void RubberEnd()
     {
-        if (!rubbing)
+        if (!Rubbing)
             return;
-        rubbing = false;
-        if (rubberBox != null)
-            rubberBox.Visibility = Visibility.Collapsed;
-        if (!rubberMoved && !rubberAdd)
-            list.UnselectAll();      // un simple clic sur un espace vide désélectionne
+        Rubbing = false;
+        if (RubberBox != null)
+            RubberBox.Visibility = Visibility.Collapsed;
+        if (!RubberMoved && !RubberAdd)
+            List.UnselectAll();      // un simple clic sur un espace vide désélectionne
         UpdateStatus();
     }
 
     // Éléments touchés par le rectangle (coordonnées du contenu).
     internal List<FileItem> RubberHit(double x1, double y1, double x2, double y2)
     {
-        var items = Active.Items;
+        var items = Current.Items;
         var result = new List<FileItem>();
         if (items.Count == 0 || y2 < 0)
             return result;
         double ch = Cell.H, cw = Cell.W;
         int cols = Cols(), r1 = Math.Max(0, (int)(y1 / ch)), r2 = Math.Max(0, (int)(y2 / ch));
         int c1 = 0, c2 = 0;
-        if (gridMode)
+        if (GridMode)
         {
             c1 = Math.Clamp((int)(x1 / cw), 0, cols - 1);
             c2 = Math.Clamp((int)(x2 / cw), 0, cols - 1);
             if (x2 < 0 || x1 >= cols * cw)
                 return result;
         }
+        if (Map.On)
+        {
+            foreach (var (first, last) in Map.Ranges(y1, y2 + 0.01))
+                for (int i = first; i <= last && i < items.Count; i++)
+                    if (!GridMode || (Map.Cell(i).Col is var c && c >= c1 && c <= c2))
+                        result.Add(items[i]);
+            return result;
+        }
         for (int r = r1; r <= r2; r++)
             for (int c = c1; c <= c2; c++)
             {
-                int index = gridMode ? r * cols + c : r;
+                int index = GridMode ? r * cols + c : r;
                 if (index >= items.Count)
                     break;
                 result.Add(items[index]);

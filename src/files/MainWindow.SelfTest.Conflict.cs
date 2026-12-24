@@ -330,6 +330,8 @@ public sealed partial class MainWindow
                     string name = n == 1 ? "a.txt" : $"a{i}.txt";
                     File.WriteAllText(Path.Combine(src, name), "NEW");
                     File.WriteAllText(Path.Combine(dst, name), "OLD");
+                    // Dates distinctes : Windows peut masquer d'office les fichiers de même date et de même taille.
+                    File.SetLastWriteTime(Path.Combine(dst, name), DateTime.Now.AddDays(-2));
                 }
             }
             async Task<(OpResult? r, List<string> log)> Paste(int n, params UiaStep[] steps)

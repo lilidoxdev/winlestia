@@ -27,8 +27,9 @@ internal sealed class SortData
 {
     [JsonPropertyName("key")] public string Key { get; set; } = "modified";
     [JsonPropertyName("descending")] public bool Descending { get; set; } = true;
-    [JsonPropertyName("foldersFirst")]
-    public bool FoldersFirst
+    // Absent = dossiers à part. L'ancienne clé « foldersFirst » n'est plus lue : son « false » n'était que l'ancien défaut.
+    [JsonPropertyName("mixFolders")]
+    public bool MixFolders
     {
         get; set;
     }
@@ -51,6 +52,22 @@ internal sealed class SettingsData
     {
         get; set;
     }
+    [JsonPropertyName("density"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Density
+    {
+        get; set;
+    }
+    [JsonPropertyName("dualPane"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool DualPane
+    {
+        get; set;
+    }
+    // Part de la largeur donnée au premier volet ; absente : moitié-moitié.
+    [JsonPropertyName("dualRatio"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? DualRatio
+    {
+        get; set;
+    }
     [JsonPropertyName("startFolder"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? StartFolder
     {
@@ -58,6 +75,72 @@ internal sealed class SettingsData
     }
     [JsonPropertyName("showHidden")]
     public bool ShowHidden
+    {
+        get; set;
+    }
+    [JsonPropertyName("hideExtensions"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HideExtensions
+    {
+        get; set;
+    }
+    [JsonPropertyName("checkBoxes"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool CheckBoxes
+    {
+        get; set;
+    }
+    // Volet de droite : absent (masqué), « preview » ou « details ».
+    [JsonPropertyName("preview"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Preview
+    {
+        get; set;
+    }
+    [JsonPropertyName("previewWidth"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? PreviewWidth
+    {
+        get; set;
+    }
+    // Taille d'icône de la vue par défaut ; absent : la taille normale de cette vue.
+    [JsonPropertyName("iconSize"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int IconSize
+    {
+        get; set;
+    }
+    // Critère de groupe, « -critère » pour l'ordre inverse ; absent : aucun groupe.
+    [JsonPropertyName("groupBy"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? GroupBy
+    {
+        get; set;
+    }
+    // Arborescence dépliée dans la colonne latérale.
+    [JsonPropertyName("tree"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Tree
+    {
+        get; set;
+    }
+    [JsonPropertyName("singleClick"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool SingleClick
+    {
+        get; set;
+    }
+    [JsonPropertyName("reopenTabs"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ReopenTabs
+    {
+        get; set;
+    }
+    // Onglets de la dernière fenêtre fermée, si reopenTabs.
+    [JsonPropertyName("tabs"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? Tabs
+    {
+        get; set;
+    }
+    // Fichiers protégés du système, séparés des simples fichiers cachés.
+    [JsonPropertyName("showSystem"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ShowSystem
+    {
+        get; set;
+    }
+    [JsonPropertyName("hideStatus"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HideStatus
     {
         get; set;
     }
@@ -115,8 +198,23 @@ internal static class FilesSettings
         ["quickAccess"] = JsonSerializer.Serialize(d.QuickAccess),
         ["sort"] = JsonSerializer.Serialize(d.Sort),
         ["view"] = JsonSerializer.Serialize(d.View),
+        ["density"] = JsonSerializer.Serialize(d.Density),
+        ["dualPane"] = JsonSerializer.Serialize(d.DualPane),
+        ["dualRatio"] = JsonSerializer.Serialize(d.DualRatio),
         ["startFolder"] = JsonSerializer.Serialize(d.StartFolder),
-        ["showHidden"] = JsonSerializer.Serialize(d.ShowHidden)
+        ["showHidden"] = JsonSerializer.Serialize(d.ShowHidden),
+        ["hideExtensions"] = JsonSerializer.Serialize(d.HideExtensions),
+        ["checkBoxes"] = JsonSerializer.Serialize(d.CheckBoxes),
+        ["preview"] = JsonSerializer.Serialize(d.Preview),
+        ["previewWidth"] = JsonSerializer.Serialize(d.PreviewWidth),
+        ["iconSize"] = JsonSerializer.Serialize(d.IconSize),
+        ["groupBy"] = JsonSerializer.Serialize(d.GroupBy),
+        ["tree"] = JsonSerializer.Serialize(d.Tree),
+        ["singleClick"] = JsonSerializer.Serialize(d.SingleClick),
+        ["reopenTabs"] = JsonSerializer.Serialize(d.ReopenTabs),
+        ["tabs"] = JsonSerializer.Serialize(d.Tabs),
+        ["showSystem"] = JsonSerializer.Serialize(d.ShowSystem),
+        ["hideStatus"] = JsonSerializer.Serialize(d.HideStatus)
     };
 
     static SettingsData Parse(string text)
@@ -212,10 +310,40 @@ internal static class FilesSettings
                                 disk.Sort = mine.Sort;
                             if (Dirty("view"))
                                 disk.View = mine.View;
+                            if (Dirty("density"))
+                                disk.Density = mine.Density;
+                            if (Dirty("dualPane"))
+                                disk.DualPane = mine.DualPane;
+                            if (Dirty("dualRatio"))
+                                disk.DualRatio = mine.DualRatio;
                             if (Dirty("startFolder"))
                                 disk.StartFolder = mine.StartFolder;
                             if (Dirty("showHidden"))
                                 disk.ShowHidden = mine.ShowHidden;
+                            if (Dirty("hideExtensions"))
+                                disk.HideExtensions = mine.HideExtensions;
+                            if (Dirty("checkBoxes"))
+                                disk.CheckBoxes = mine.CheckBoxes;
+                            if (Dirty("preview"))
+                                disk.Preview = mine.Preview;
+                            if (Dirty("previewWidth"))
+                                disk.PreviewWidth = mine.PreviewWidth;
+                            if (Dirty("iconSize"))
+                                disk.IconSize = mine.IconSize;
+                            if (Dirty("groupBy"))
+                                disk.GroupBy = mine.GroupBy;
+                            if (Dirty("tree"))
+                                disk.Tree = mine.Tree;
+                            if (Dirty("singleClick"))
+                                disk.SingleClick = mine.SingleClick;
+                            if (Dirty("reopenTabs"))
+                                disk.ReopenTabs = mine.ReopenTabs;
+                            if (Dirty("tabs"))
+                                disk.Tabs = mine.Tabs;
+                            if (Dirty("showSystem"))
+                                disk.ShowSystem = mine.ShowSystem;
+                            if (Dirty("hideStatus"))
+                                disk.HideStatus = mine.HideStatus;
                             merged = disk;
                         }
                         catch (JsonException) { merged = mine; }
@@ -234,25 +362,52 @@ internal static class FilesSettings
         catch (Exception ex) { Perf.Log("settings save: " + ex.Message); }
     }
 
+    // Réglage simple : modifie puis enregistre.
+    internal static void Update(Action<SettingsData> change)
+    {
+        change(Data);
+        Save();
+    }
+
     // ---- sort ----------------------------------------------------------------------------------------------------
 
-    static readonly string[] Keys = { "name", "modified", "type", "size" };
+    static readonly string[] Keys = { "name", "modified", "type", "size", "extension", "created", "dimensions", "duration", "artist",
+        "album",
+        "dateTaken", "cloud" };
 
-    // Pas de clé "sort" = profil neuf : date de modification, la plus récente d'abord, dossiers et fichiers mélangés.
+    // Pas de clé "sort" = profil neuf : date de modification, la plus récente d'abord, dossiers à part.
     internal static SortSpec InitialSort()
     {
         var s = Data.Sort;
         if (s == null)
             return SortSpec.Default;
-        int i = Array.IndexOf(Keys, (s.Key ?? "").ToLowerInvariant());
-        return i < 0 ? SortSpec.Default : new SortSpec((SortColumn)i, !s.Descending, s.FoldersFirst);
+        int i = Array.FindIndex(Keys, k => string.Equals(k, s.Key, StringComparison.OrdinalIgnoreCase));
+        return i < 0 ? SortSpec.Default : new SortSpec((SortColumn)i, !s.Descending, s.MixFolders);
     }
+
+    // « modified » ou « -modified » (ordre décroissant).
+    internal static GroupSpec InitialGroup() => ParseGroup(Data.GroupBy);
+    internal static GroupSpec ParseGroup(string? text)
+    {
+        bool down = text?.StartsWith('-') == true;
+        return Enum.TryParse<GroupBy>(down ? text![1..] : text, true, out var by) && Enum.IsDefined(by) && by != GroupBy.None
+            ? new GroupSpec(by, !down) : GroupSpec.None;
+    }
+    internal static string? GroupText(GroupSpec spec) => spec.By == GroupBy.None ? null
+        : (spec.Ascending ? "" : "-") + spec.By.ToString().ToLowerInvariant();
 
     internal static void SaveSort(SortSpec spec)
     {
-        Data.Sort = new SortData { Key = Keys[(int)spec.Column], Descending = !spec.Ascending, FoldersFirst = spec.FoldersFirst };
+        Data.Sort = SortText(spec);
         Save();
     }
+    internal static SortData SortText(SortSpec spec) =>
+        new()
+        {
+            Key = Keys[(int)spec.Column],
+            Descending = !spec.Ascending,
+            MixFolders = spec.Mixed
+        };
 
     // ---- vue (liste / détails / moyen / grand) ----
 
@@ -260,6 +415,19 @@ internal static class FilesSettings
     internal static void SaveView(string view)
     {
         Data.View = view;
+        Save();
+    }
+
+    internal static void SaveDensity(string? density)
+    {
+        Data.Density = density;
+        Save();
+    }
+
+    internal static void SaveDual(bool on, double? ratio)
+    {
+        Data.DualPane = on;
+        Data.DualRatio = ratio;
         Save();
     }
 
@@ -271,6 +439,8 @@ internal static class FilesSettings
         string? f = Data.StartFolder;
         try
         {
+            if (Places.IsPage(f) && !Places.IsServer(f))
+                return f!;
             if (!string.IsNullOrWhiteSpace(f) && Directory.Exists(f))
                 return f;
         }
@@ -287,6 +457,18 @@ internal static class FilesSettings
     internal static void SaveShowHidden(bool value)
     {
         Data.ShowHidden = value;
+        Save();
+    }
+
+    internal static void SaveHideExtensions(bool value)
+    {
+        Data.HideExtensions = value;
+        Save();
+    }
+
+    internal static void SaveCheckBoxes(bool value)
+    {
+        Data.CheckBoxes = value;
         Save();
     }
 

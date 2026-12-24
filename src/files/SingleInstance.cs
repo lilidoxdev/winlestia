@@ -7,6 +7,7 @@ using System.IO.Pipes;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Winlestia.Shared;
 
@@ -20,15 +21,26 @@ internal sealed class SingleInstance : IDisposable
     // Reprise croissante (100 ms par échec) pour ne pas saturer le canal quand le résident est occupé.
     const int RetryStepMs = 100;
 
-    internal sealed record Request(string[] Args, string Cwd, string? Cmd);
+    internal sealed record Request(string[] Args, string Cwd, string? Cmd, bool Progress = false)
+    {
+        // Posé par le gestionnaire : terminé quand l'affichage commence.
+        internal Task? Begun
+        {
+            get; set;
+        }
+    }
 
-    readonly Action<Request> onRequest;
+    readonly Func<Request, Task<bool>> onRequest;
+    readonly Action<Exception> log;
+    readonly int answerMs;
     readonly CancellationTokenSource cts = new();
     NamedPipeServerStream? pending;
 
-    SingleInstance(Action<Request> onRequest)
+    SingleInstance(Func<Request, Task<bool>> onRequest, Action<Exception> log, int answerMs)
     {
         this.onRequest = onRequest;
+        this.log = log;
+        this.answerMs = answerMs;
     }
 
     // Plusieurs instances permises, mais au plus MaxHandlers servies à la fois : un écouteur peut ainsi toujours être créé ("all pipe
@@ -56,11 +68,12 @@ internal sealed class SingleInstance : IDisposable
 
     // Null quand une autre instance possède déjà le tube (ou qu'il ne peut pas être créé) : l'appelant tourne alors simplement en
     // autonome.
-    internal static SingleInstance? TryStart(Action<Request> onRequest)
+    internal static SingleInstance? TryStart(Func<Request, Task<bool>> onRequest, Action<Exception> log,
+        int answerMs = FilesPipe.AnswerMs)
     {
         try
         {
-            var server = new SingleInstance(onRequest) { pending = Create(true) };
+            var server = new SingleInstance(onRequest, log, answerMs) { pending = Create(true) };
             _ = server.Loop();
             return server;
         }
@@ -100,7 +113,7 @@ internal sealed class SingleInstance : IDisposable
                 if (!logged)
                 {
                     logged = true;
-                    App.CrashLog(ex);
+                    log(ex);
                 }           // une fois, jamais une ligne par tentative
                 if (++failures >= 8)
                     return;
@@ -139,8 +152,29 @@ internal sealed class SingleInstance : IDisposable
                 var request = Parse(Encoding.UTF8.GetString(buffer, 0, n));
                 if (request == null)
                     return;
-                onRequest(request);
-                await stream.WriteAsync(new[] { (byte)'1' }, limit.Token).ConfigureAwait(false);
+                // « 1 » seulement quand la demande est réellement traitée ; refus, exception ou délai : « 0 ».
+                bool done = false;
+                try
+                {
+                    var answer = onRequest(request);
+                    var begun = request.Begun ?? answer;
+                    await Task.WhenAny(answer, begun).WaitAsync(TimeSpan.FromMilliseconds(answerMs)).ConfigureAwait(false);
+                    if (!answer.IsCompleted)
+                    {
+                        if (request.Progress)
+                        {
+                            using var note = new CancellationTokenSource(2000);
+                            await stream.WriteAsync(new[] { (byte)'S' }, note.Token).ConfigureAwait(false);
+                        }
+                        await answer.WaitAsync(TimeSpan.FromMilliseconds(FilesPipe.ShowMs)).ConfigureAwait(false);
+                    }
+                    done = await answer.ConfigureAwait(false);
+                }
+                catch (TimeoutException) { /* interface figée : la demande est périmée */ }
+                catch (IOException) { throw; }
+                catch (Exception ex) { log(ex); }
+                using var reply = new CancellationTokenSource(2000);
+                await stream.WriteAsync(new[] { done ? (byte)'1' : (byte)'0' }, reply.Token).ConfigureAwait(false);
                 stream.WaitForPipeDrain();
             }
             catch (IOException)
@@ -153,7 +187,7 @@ internal sealed class SingleInstance : IDisposable
             catch (System.Text.Json.JsonException)
             {        // données parasites d'un client étranger
             }
-            catch (Exception ex) { App.CrashLog(ex); }
+            catch (Exception ex) { log(ex); }
             finally { try { slots.Release(); } catch (ObjectDisposedException) { /* Sémaphore déjà libéré à l'arrêt. */ } }
         }
     }
@@ -190,7 +224,8 @@ internal sealed class SingleInstance : IDisposable
         }
         string cwd = root.TryGetProperty("cwd", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() ?? "" : "";
         string? cmd = root.TryGetProperty("cmd", out var m) && m.ValueKind == JsonValueKind.String ? m.GetString() : null;
-        return new Request(args.ToArray(), cwd, cmd);
+        bool progress = root.TryGetProperty("v", out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int n) && n >= 2;
+        return new Request(args.ToArray(), cwd, cmd, progress);
     }
 
     public void Dispose()
@@ -202,4 +237,89 @@ internal sealed class SingleInstance : IDisposable
 
         });
     }
+}
+
+// Demandes d'ouverture en attente du fil d'interface : chacune a une échéance (au-delà elle ne s'ouvre plus) et une réponse.
+internal sealed class OpenQueue
+{
+    internal const int MaxPending = 20;
+    // Marge sur le délai du serveur : la réponse d'une demande ouverte à la dernière limite doit encore partir.
+    internal const int TtlMs = Winlestia.Shared.FilesPipe.AnswerMs - 500;
+
+    internal sealed class Item
+    {
+        internal required string Arg;
+        internal long Deadline;         // fixée à la création : un doublon ne la repousse pas
+        readonly TaskCompletionSource begun = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal Task Begun => begun.Task;
+        readonly TaskCompletionSource<bool> done = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal Task<bool> Reply => done.Task;
+        internal void Complete(bool ok) => done.TrySetResult(ok);
+
+        // Sur le fil d'interface. `present` donne vrai quand une fenêtre visible montre l'onglet demandé. L'échéance ne porte que
+        // sur le début : commencé à temps, l'affichage est attendu (au plus ShowMs).
+        internal async Task Run(Func<Task<bool>> present, long now)
+        {
+            bool ok = false;
+            try
+            {
+                if (now < Deadline)
+                {
+                    begun.TrySetResult();
+                    ok = await present().WaitAsync(TimeSpan.FromMilliseconds(Winlestia.Shared.FilesPipe.ShowMs));
+                }
+            }
+            catch (TimeoutException) { /* affichage jamais terminé : réponse négative */ }
+            finally { Complete(ok); }
+        }
+    }
+
+    readonly object gate = new();
+    readonly List<Item> pending = new();
+    bool draining;
+    Item? current;      // en cours d'affichage : un doublon attend son résultat
+
+    // `start` : l'appelant doit lancer la boucle de vidage. Même chemin déjà en attente : fusionné. File pleine : refus.
+    internal (Task<bool> Reply, Task Begun, bool Start) Add(string arg, long now)
+    {
+        lock (gate)
+        {
+            bool Same(Item p) => string.Equals(p.Arg, arg, StringComparison.OrdinalIgnoreCase);
+            var same = current is { Reply.IsCompleted: false } && Same(current) ? current : pending.Find(Same);
+            if (same != null)
+                return (same.Reply, same.Begun, false);
+            if (pending.Count >= MaxPending)
+                return (Task.FromResult(false), Task.CompletedTask, false);
+            var item = new Item { Arg = arg, Deadline = now + TtlMs };
+            pending.Add(item);
+            bool start = !draining;
+            draining = true;
+            return (item.Reply, item.Begun, start);
+        }
+    }
+
+    internal Item? Next(bool quitting)
+    {
+        lock (gate)
+        {
+            if (quitting)
+            {
+                foreach (var p in pending)
+                    p.Complete(false);
+                pending.Clear();
+            }
+            if (pending.Count == 0)
+            {
+                draining = false;
+                current = null;
+                return null;
+            }
+            var item = pending[0];
+            pending.RemoveAt(0);
+            return current = item;
+        }
+    }
+
+    internal static bool Shows(bool visible, string title, string target) =>
+        visible && title.TrimEnd('\\').EndsWith(" - " + target.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
 }

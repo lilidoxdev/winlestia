@@ -34,6 +34,7 @@ public sealed partial class MainWindow
 
     static async Task<string> ClipText()
     {
+        await ClipboardAccess.ReadAsync(IntPtr.Zero);   // attend la copie en cours
         for (int i = 0; i < 20; i++)
         {
             try
@@ -78,11 +79,11 @@ public sealed partial class MainWindow
         Check("first launch: settings.json written with quickAccess",
               json0.Contains("\"quickAccess\"") && QuickAccess.Entries.Count == firstView.Count && firstView.Count > 0,
               $"{firstView.Count} entries");
-        Check("first launch: no sort key, default sort = modified, newest first, mixed",
+        Check("first launch: no sort key, default sort = modified, newest first, folders apart",
               !json0.Contains("\"sort\"")
                   && Active.Sort == SortSpec.Default
                   && !Active.Sort.Ascending
-                  && !Active.Sort.FoldersFirst
+                  && !Active.Sort.Mixed
                   && Active.Sort.Column == SortColumn.Modified);
         Check("first launch: sidebar order = settings order", firstView.Select(v => v.Path).SequenceEqual(QuickAccess.Entries.Select(q
             => q.Path)));
@@ -105,24 +106,34 @@ public sealed partial class MainWindow
         Active.Reload();
         await WaitLoaded();
         int Idx(string p) => Active.Items.ToList().FindIndex(i => string.Equals(i.FullPath, p, StringComparison.OrdinalIgnoreCase));
-        Check("(a) recent.txt is listed BEFORE the 30-day-old folder Ancien",
-              Idx(recent) >= 0 && Idx(ancien) >= 0 && Idx(recent) < Idx(ancien),
-              $"recent {Idx(recent)} ancien {Idx(ancien)}");
-        Check("(a) folders and files are mixed by date (recent.txt < Nouveau < Ancien < vieux.txt)",
-              Idx(recent) < Idx(nouveau) && Idx(nouveau) < Idx(ancien) && Idx(ancien) < Idx(vieux));
         bool FoldersGrouped()
         {
             var l = Active.Items.ToList();
             int lastDir = l.FindLastIndex(i => i.IsDir), firstFile = l.FindIndex(i => !i.IsDir);
             return lastDir >= 0 && firstFile > lastDir;
         }
+        Check("(a) by date, folders stay apart (Nouveau < Ancien < recent.txt < vieux.txt)", FoldersGrouped()
+              && Idx(nouveau) < Idx(ancien) && Idx(ancien) < Idx(recent) && Idx(recent) < Idx(vieux));
         ApplySort(Active.Sort with
         {
-            FoldersFirst = true
+            Mixed = true
         });
-        Check("(a) 'Dossiers en premier' groups the folders", await WaitFor(FoldersGrouped));
-        Check("(a) the choice is saved in settings.json", SettingsText().Contains("\"foldersFirst\": true"));
+        ApplyViewToAll();
+        await WaitFor(() => Idx(recent) < Idx(ancien));
+        Check("(a) the choice is saved in settings.json", SettingsText().Contains("\"mixFolders\": true"));
+        Check("(a) mixed: recent.txt is listed BEFORE the 30-day-old folder Ancien",
+              Idx(recent) >= 0 && Idx(ancien) >= 0 && Idx(recent) < Idx(ancien),
+              $"recent {Idx(recent)} ancien {Idx(ancien)}");
+        Check("(a) folders and files are mixed by date (recent.txt < Nouveau < Ancien < vieux.txt)",
+              Idx(recent) < Idx(nouveau) && Idx(nouveau) < Idx(ancien) && Idx(ancien) < Idx(vieux));
+        ApplySort(Active.Sort with
+        {
+            Mixed = false
+        });
+        ApplyViewToAll();
+        Check("(a) unchecking the option groups the folders again", await WaitFor(FoldersGrouped));
         ApplySort(new SortSpec(SortColumn.Name, true));
+        ApplyViewToAll();
         await WaitFor(() =>
             Active.Items.Count > 0 && Active.Items[0].Name.StartsWith("Ancien", StringComparison.OrdinalIgnoreCase)
                 || Active.Items[0].Name.StartsWith("file001"));
@@ -131,8 +142,10 @@ public sealed partial class MainWindow
               FilesSettings.InitialSort() == new SortSpec(SortColumn.Name, true, false),
               FilesSettings.InitialSort().ToString());
         ResetSort();
+        ApplyViewToAll();
         Check("(a) 'Rétablir le tri par défaut' puts the date order back and drops the key",
-              await WaitFor(() => Active.Sort == SortSpec.Default && Idx(recent) < Idx(ancien) && Idx(recent) >= 0)
+              await WaitFor(() => Active.Sort == SortSpec.Default && FoldersGrouped() && Idx(ancien) < Idx(recent)
+                  && Idx(recent) < Idx(vieux))
                   && !SettingsText().Contains("\"sort\""));
         FilesSettings.Reload();
         Check("(a) after the reset a fresh start is the default again", FilesSettings.InitialSort() == SortSpec.Default);
@@ -372,7 +385,7 @@ public sealed partial class MainWindow
         catch { noThrow = false; }
         Check("(e) empty file: no crash, pin still saves", noThrow && SettingsText().Contains("quickAccess"));
         File.WriteAllText(FilesSettings.FilePath,
-            "{ \"sort\": { \"key\": \"size\", \"descending\": false, \"foldersFirst\": true }, \"futur\": 1 }");
+            "{ \"sort\": { \"key\": \"size\", \"descending\": false, \"mixFolders\": true }, \"futur\": 1 }");
         FilesSettings.Reload();
         Check("(e) existing sort key is respected on a profile that has one", FilesSettings.InitialSort() == new SortSpec(SortColumn.Size,
             true, true));

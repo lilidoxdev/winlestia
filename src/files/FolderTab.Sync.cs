@@ -22,8 +22,8 @@ internal sealed partial class FolderTab
     // convergent vers les mêmes lignes).
     internal void Sync(ICollection<string> paths, bool full)
     {
-        if (disposed)
-            return;
+        if (disposed || (State != LoadState.Loading && Virtual != VirtualKind.None))
+            return;              // archive / Corbeille : F5 ou rechargement après opération
         if (State == LoadState.Loading)
         {
             dirty = true;
@@ -72,11 +72,13 @@ internal sealed partial class FolderTab
                             IgnoreInaccessible = true,
                             RecurseSubdirectories = false,
                             ReturnSpecialDirectories = false,
-                            AttributesToSkip = hidden ? 0 : FileAttributes.Hidden | FileAttributes.System
+                            AttributesToSkip = HiddenRule.Skip(hidden)
                         };
                         var fresh = new Dictionary<string, FileItem>(StringComparer.OrdinalIgnoreCase);
                         foreach (var e in new DirectoryInfo(loc).EnumerateFileSystemInfos("*", options))
                         {
+                            if (HiddenRule.Off(e.Attributes, hidden))
+                                continue;
                             var f = FileItem.From(e, types);
                             fresh[f.FullPath] = f;
                         }
@@ -99,8 +101,7 @@ internal sealed partial class FolderTab
                         for (int i = 0; i < batch.Count; i++)
                         {
                             var now = FileItem.Probe(batch[i], types);
-                            if (now != null && !hidden
-                                && (File.GetAttributes(batch[i]) & (FileAttributes.Hidden | FileAttributes.System)) != 0)
+                            if (now != null && HiddenRule.Off(File.GetAttributes(batch[i]), hidden))
                                 now = null;
                             var was = visibleCheck![i];
                             if (now == null)

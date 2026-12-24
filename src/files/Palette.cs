@@ -41,6 +41,7 @@ internal static class PaletteLoader
                 Theme.Current.Set(palette);
                 UI.RepaintAll();
                 applied();
+                GlassBackdrop.PaletteChanged();
                 Perf.Log($"palette UI-thread cost {Perf.Ms(t):F1} ms");
                 Perf.Log($"palette applied ({(Store.State.AutoTheme ? "wallpaper" : Store.State.Theme)}) after {Perf.Ms(started):F0} ms");
             });
@@ -65,7 +66,15 @@ internal static class PaletteLoader
                 palette = Resolve() ?? M3Palette.DarkDefault();
             }
             catch (Exception ex) { App.CrashLog(ex); return; }
-            ui.BeginInvoke(() => { if (mine != generation) return; Theme.Current.Set(palette); UI.RepaintAll(); applied(); });
+            ui.BeginInvoke(() =>
+            {
+                if (mine != generation)
+                    return;
+                Theme.Current.Set(palette);
+                UI.RepaintAll();
+                applied();
+                GlassBackdrop.PaletteChanged();
+            });
         });
     }
 

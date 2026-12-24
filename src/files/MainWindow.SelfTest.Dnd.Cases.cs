@@ -238,7 +238,7 @@ public sealed partial class MainWindow
                 await ExecuteMenuCommand(s, IdOf("rename"), default, false);
                 await Task.Delay(PauseTransitionMs);
                 Check("intercepted 'rename' starts our inline rename",
-                      renaming != null && renaming.Name == "ctxtest.txt" && renamePanel.Visibility == Visibility.Visible);
+                      renaming != null && renaming.Name == "ctxtest.txt" && ActivePane.RenamePanel.Visibility == Visibility.Visible);
                 CancelRename();
                 await ExecuteMenuCommand(s, IdOf("copy"), default, false);
                 Check("intercepted 'copy' uses our clipboard (CF_HDROP, no cut)",
@@ -291,7 +291,7 @@ public sealed partial class MainWindow
                           Directory.Exists(P("Nouveau dossier")) && renaming != null && DiskMatches());
                     CancelRename();
                     var del = await FileOps.Delete(Hwnd, new[] { P("Nouveau dossier") }, true, WatchSet());
-                    ApplyResult(del, false);
+                    ApplyResult(del, false, Target());
                     Check("test folder removed (permanent, no Recycle Bin)", !Directory.Exists(P("Nouveau dossier")));
                 }
                 else
@@ -354,10 +354,9 @@ public sealed partial class MainWindow
         var s2 = Snap();
         T($"MEASURE after 20 MORE cycles: handles {s2.handles}, threads {s2.threads}, gdi {s2.gdi}, user {s2.user} (delta vs first " +
             $"batch: gdi {(int)s2.gdi - (int)s1.gdi:+#;-#;0}, handles {s2.handles - s1.handles:+#;-#;0})");
-        // GDI : +8 objets par cycle (linéaire, 60 par 20 cycles), indépendant de la partie glisser (WINLESTIA_FILES_NODRAG=1 donne la
-        // même chose), absent des variantes ctxleak isolées (59 -> 59) : pas encore attribué,
-        // probablement une extension du shell chargée après les étapes précédentes. Signalé, pas en échec (voir
-        // files-lot3-tests.md).
+        // GDI : +8 objets par cycle dès qu'un menu de fond suit un menu de fichier, même avec QueryContextMenu seul (ctxleak, chain-*). Ils
+        // viennent de l'extension NVIDIA App (nvui.dll) : créée seule, sans ShellMenu, elle en perd 4 par instance (ext-NvApp), les autres
+        // extensions et nos ajouts 0. Signalé, pas en échec.
         T("WARN gdi growth per 20 cycles: " + ((int)s1.gdi - (int)s0.gdi) + " then " + ((int)s2.gdi - (int)s1.gdi));
         Check("list still consistent", DiskMatches() && OrderOk());
 

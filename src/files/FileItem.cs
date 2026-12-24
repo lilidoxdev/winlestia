@@ -10,15 +10,27 @@ using System.Runtime.InteropServices;
 
 namespace WinlestiaFiles;
 
+// Éléments cachés (Ctrl+H) et fichiers protégés du système (cachés ET système), ces derniers derrière leur propre réglage.
+internal static class HiddenRule
+{
+    internal static bool System;
+
+    internal static FileAttributes Skip(bool hidden) => hidden ? 0 : FileAttributes.Hidden | FileAttributes.System;
+
+    internal static bool Off(FileAttributes a, bool hidden) => (a & Skip(hidden)) != 0
+        || (!System && (a & (FileAttributes.Hidden | FileAttributes.System)) == (FileAttributes.Hidden | FileAttributes.System));
+}
+
 internal enum SortColumn
 {
-    Name, Modified, Type, Size
+    // Les quatre premières sont les clés de départ des réglages ; ordre partagé avec FilesSettings.Keys.
+    Name, Modified, Type, Size, Extension, Created, Dimensions, Duration, Artist, Album, DateTaken, Cloud
 }
-// FoldersFirst false = dossiers et fichiers mélangés, chacun selon sa propre valeur. Par défaut : date de modification, la plus
-// récente d'abord.
-internal sealed record SortSpec(SortColumn Column, bool Ascending, bool FoldersFirst = false)
+// Les dossiers restent groupés avant les fichiers, dans les deux sens ; Mixed les mélange, chacun selon sa propre valeur. Par défaut :
+// date de modification, la plus récente d'abord.
+internal sealed record SortSpec(SortColumn Column, bool Ascending, bool Mixed = false)
 {
-    internal static readonly SortSpec Default = new(SortColumn.Modified, false, false);
+    internal static readonly SortSpec Default = new(SortColumn.Modified, false);
 }
 
 public sealed class FileItem : INotifyPropertyChanged
@@ -56,6 +68,9 @@ public sealed class FileItem : INotifyPropertyChanged
     {
         get;
     }
+    // Nom affiché dans la liste : sans extension quand l'option le demande ; Name reste le nom réel (tri, renommage, chemins).
+    internal static bool HideExtensions;
+    public string DisplayName => PaneActions.DisplayName(Name, IsDir, HideExtensions);
     public string FullPath
     {
         get;
@@ -79,6 +94,9 @@ public sealed class FileItem : INotifyPropertyChanged
     // Recherche profonde seulement : dossier du résultat relatif au dossier recherché ("" = le dossier lui-même).
     public string Where { get; internal set; } = "";
     public string Icon => IsDir ? (UseMaterial ? "" : "") : (UseMaterial ? "" : "");
+    // Clé de tri lue sur le disque (colonne paresseuse) : posée par le dernier tri, null si elle n'a pas été lue ou manque.
+    internal SortColumn LazyFor;
+    internal IComparable? LazyKey;
     public string ModifiedText => L.DateTime(Modified);
     public string SizeText => IsDir ? "" : L.Bytes(Size);
 
@@ -152,25 +170,73 @@ internal static class FileSort
 {
     [DllImport("shlwapi.dll", CharSet = CharSet.Unicode)] static extern int StrCmpLogicalW(string a, string b);
 
-    // Ordre naturel des noms en départage ; dossiers groupés d'abord seulement si le spec le demande.
-    internal static Comparison<FileItem> Comparer(SortSpec spec)
+    // Ordre naturel des noms en départage ; dossiers groupés d'abord, sauf si le spec les mélange.
+    internal static Comparison<FileItem> Comparer(SortSpec spec) => Comparer(spec, i => i.LazyFor == spec.Column ? i.LazyKey : null);
+
+    // Colonnes dont la valeur demande une lecture du fichier : jamais sur le fil de l'interface.
+    internal static bool Lazy(SortColumn column) => column >= SortColumn.Created;
+
+    static Comparison<FileItem> Comparer(SortSpec spec, Func<FileItem, IComparable?> key)
     {
         int sign = spec.Ascending ? 1 : -1;
         return (a, b) =>
         {
-            if (spec.FoldersFirst && a.IsDir != b.IsDir)
+            if (!spec.Mixed && a.IsDir != b.IsDir)
                 return a.IsDir ? -1 : 1;
             int c = spec.Column switch
             {
                 SortColumn.Modified => a.Modified.CompareTo(b.Modified),
                 SortColumn.Type => string.Compare(a.TypeLabel, b.TypeLabel, StringComparison.OrdinalIgnoreCase),
                 SortColumn.Size => a.Size.CompareTo(b.Size),
-                _ => StrCmpLogicalW(a.Name, b.Name)
+                SortColumn.Extension => string.Compare(ColumnText.Immediate(a, ColumnId.Extension),
+                    ColumnText.Immediate(b, ColumnId.Extension),
+                    StringComparison.OrdinalIgnoreCase),
+                SortColumn.Name => StrCmpLogicalW(a.Name, b.Name),
+                _ => Compare(key(a), key(b))
             };
             return c != 0 ? c * sign : StrCmpLogicalW(a.Name, b.Name);
         };
     }
 
+    static int Compare(IComparable? a, IComparable? b) => a is string x && b is string y
+        ? string.Compare(x, y, StringComparison.CurrentCultureIgnoreCase)
+        : a == null ? (b == null ? 0 : -1) : b == null ? 1 : a.CompareTo(b);
+
+    // Tri avec lecture des clés paresseuses (fil de travail) ; `stop` abandonne la lecture.
+    // Les éléments ne reçoivent leur clé qu'à la fin :
+    // deux tris concurrents ne se gênent pas.
+    internal static List<FileItem> Read(IReadOnlyList<FileItem> source, SortSpec spec, Func<bool> stop)
+    {
+        if (!Lazy(spec.Column))
+            return Sorted(source, spec);
+        var id = Enum.Parse<ColumnId>(spec.Column.ToString());
+        var keys = new Dictionary<FileItem, IComparable?>(source.Count);
+        var reader = new System.Threading.Thread(() =>
+        {
+            foreach (var item in source)
+            {
+                if (stop())
+                    return;
+                keys[item] = ColumnText.ReadKey(item.FullPath, id);
+            }
+        })
+        {
+            IsBackground = true,
+            Name = "sort-keys"
+        };
+        reader.SetApartmentState(System.Threading.ApartmentState.STA);
+        reader.Start();
+        reader.Join();
+        var list = new List<FileItem>(source);
+        if (stop())
+            return list;
+        list.Sort(Comparer(spec, i => keys.GetValueOrDefault(i)));
+        foreach (var (item, key) in keys)
+            (item.LazyFor, item.LazyKey) = (spec.Column, key);
+        return list;
+    }
+
+    // Tri immédiat : une colonne paresseuse se contente des clés déjà lues, le nom départage.
     internal static List<FileItem> Sorted(IEnumerable<FileItem> source, SortSpec spec)
     {
         var list = new List<FileItem>(source);

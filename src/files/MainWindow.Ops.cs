@@ -3,7 +3,6 @@
 // résultats RÉUSSIS.
 using System;
 using System.Collections.Generic;
-using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
@@ -23,11 +22,9 @@ namespace WinlestiaFiles;
 public sealed partial class MainWindow
 {
     // Le presse-papiers est parfois verrouillé par une autre application : nouvel essai bref.
-    const int ClipboardRetryMs = 100;
     [DllImport("user32.dll")] static extern bool AddClipboardFormatListener(IntPtr hwnd);
     [DllImport("user32.dll")] static extern bool RemoveClipboardFormatListener(IntPtr hwnd);
     [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
-    [DllImport("user32.dll")] static extern uint GetDoubleClickTime();
     [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = true)]
     static extern int SHOpenWithDialog(IntPtr parent,
         ref OpenAsInfo info);
@@ -39,25 +36,14 @@ public sealed partial class MainWindow
         public string File; public string? Class; public uint Flags;
     }
 
-    readonly TextBox renameBox = new();
-    readonly TextBlock renameError = UI.Text("", M3.FontSmall, UI.T(M3Role.Error));
-    readonly StackPanel renamePanel = new()
-    {
-        HorizontalAlignment = HorizontalAlignment.Left,
-        VerticalAlignment = VerticalAlignment.Top,
-        Visibility = Visibility.Collapsed
-    };
-    FileItem? renaming;
-    int clickArm;
-    (FileItem item, bool alone, bool onName)? pressed;
     uint cutSequence;
     HwndSource? clipSource;
 
-    IntPtr Hwnd => new WindowInteropHelper(this).Handle;
+    internal IntPtr Hwnd => new WindowInteropHelper(this).Handle;
     static string Norm(string path) => path.TrimEnd('\\');
     static string? ParentOf(string path) => Path.GetDirectoryName(path) is { } p ? Norm(p) : null;
-    HashSet<string> WatchSet() => new(tabs.Select(t => Norm(t.Tab.Location)), StringComparer.OrdinalIgnoreCase);
-    static async void Fire(Func<Task> work)
+    internal HashSet<string> WatchSet() => new(AllTabs.Select(t => Norm(t.Location)), StringComparer.OrdinalIgnoreCase);
+    internal static async void Fire(Func<Task> work)
     {
         try
         {
@@ -68,83 +54,6 @@ public sealed partial class MainWindow
 
     void WireOps()
     {
-        journal.Owner = () => Hwnd;
-        journal.Watch = WatchSet;
-        renameBox.Template = RenameTemplate();
-        renameBox.Height = double.NaN;
-        renameBox.MinHeight = 28;
-        renameBox.FontSize = M3.FontSmall;
-        renameBox.FontFamily = M3.Body;
-        renameBox.Foreground = UI.White;
-        renameBox.CaretBrush = UI.White;
-        renameBox.Padding = new Thickness(M3.Pad2, 2, M3.Pad2, 2);
-        renameBox.VerticalContentAlignment = VerticalAlignment.Center;
-        renameBox.BorderThickness = new Thickness(2);
-        renameBox.BorderBrush = UI.T(M3Role.Primary);
-        renameBox.Background = UI.T(M3Role.SurfaceHigh);
-        renameBox.TextChanged += (_, _) => ValidateRename();
-        renameBox.KeyDown += (_, e) =>
-        {
-            if (e.Key == Key.Enter)
-            {
-                e.Handled = true;
-                Fire(CommitRename);
-            }
-            else if (e.Key == Key.Escape)
-            {
-                e.Handled = true;
-                CancelRename();
-            }
-        };
-        renameBox.LostKeyboardFocus += (_, _) => { if (renaming != null) Fire(CommitRename); };
-        renameError.Margin = new Thickness(M3.Pad2, 2, 0, 0);
-        renameError.Visibility = Visibility.Collapsed;
-        renameError.TextWrapping = TextWrapping.Wrap;
-        renamePanel.Children.Add(renameBox);
-        renamePanel.Children.Add(renameError);
-        Grid.SetRowSpan(renamePanel, 2);
-        Panel.SetZIndex(renamePanel, 10);
-        listHost.Children.Add(renamePanel);
-        list.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) =>
-        {
-            if (renaming != null
-            && e.VerticalChange != 0 && !PlaceRename(renaming))
-                CancelRename();
-        }));
-
-        list.PreviewMouseLeftButtonDown += (_, e) =>
-        {
-            clickArm++;
-            pressed = null;
-            if (e.OriginalSource is not DependencyObject src || ItemsControl.ContainerFromElement(list, src) is not ListBoxItem
-                {
-                    DataContext: FileItem item
-                })
-                return;
-            if (e.ClickCount == 1 && Keyboard.Modifiers == ModifierKeys.None)
-                pressed = (item, list.SelectedItems.Count == 1 && ReferenceEquals(list.SelectedItem, item), e.OriginalSource is TextBlock t
-                    && t.Text == item.Name);
-        };
-        list.PreviewMouseLeftButtonUp += (_, _) =>
-        {
-            if (pressed is not { alone: true, onName: true } p || list.SelectedItems.Count != 1 || !ReferenceEquals(list.SelectedItem,
-                p.item))
-                return;
-            Fire(() => SlowClick(p.item));
-        };
-        list.PreviewMouseDown += (_, e) =>
-        {
-            if (e.ChangedButton != MouseButton.Middle)
-                return;
-            if (e.OriginalSource is DependencyObject src && ItemsControl.ContainerFromElement(list, src) is ListBoxItem
-                {
-                    DataContext: FileItem { IsDir: true } dir
-                })
-            {
-                AddTab(dir.FullPath);
-                e.Handled = true;
-            }
-        };
         SourceInitialized += (_, _) =>
         {
             clipSource = HwndSource.FromHwnd(Hwnd);
@@ -185,13 +94,24 @@ public sealed partial class MainWindow
         return bar;
     }
 
-    List<FileItem> Selection() => list.SelectedItems.Cast<FileItem>().ToList();
+    List<FileItem> Selection() => ActivePane.Selection().ToList();
 
     // ---- open ------------------------------------------------------------------------------------------------
 
-    void Open(FileItem item, bool newTab = false)
+    internal void Open(FileItem item, bool newTab = false)
     {
-        if (item.IsDir)
+        if (InRecycle && Active.Find(item.FullPath) != null)
+        {
+            Toast(L.T("bin.restorefirst"));
+            return;
+        }
+        if (!item.IsDir && ArchivePath.IsInside(item.FullPath))
+        {
+            Fire(() => OpenFromArchive(item.FullPath, newTab));
+            return;
+        }
+        // Un .zip s'ouvre ici, jamais par son association (qui peut être nous).
+        if (item.IsDir || ArchivePath.IsZipName(item.FullPath))
         {
             if (newTab)
                 AddTab(item.FullPath);
@@ -199,7 +119,21 @@ public sealed partial class MainWindow
                 Active.Go(item.FullPath);
             return;
         }
-        string path = item.FullPath;
+        if (item.FullPath.EndsWith(".library-ms", StringComparison.OrdinalIgnoreCase)
+            && Libraries.Folders(item.FullPath) is { Count: > 0 } folders)
+        {
+            string to = folders.Count == 1 ? folders[0] : Places.Libraries;
+            if (newTab)
+                AddTab(to);
+            else
+                Active.Go(to);
+            return;
+        }
+        LaunchFile(item.FullPath);
+    }
+
+    void LaunchFile(string path)
+    {
         IntPtr owner = Hwnd;
         // Verbe par défaut sur un thread STA éphémère (un gestionnaire lent ne bloque jamais l'UI). Sans association : la boîte «
         // Ouvrir avec » de Windows.
@@ -227,7 +161,7 @@ public sealed partial class MainWindow
         thread.Start();
     }
 
-    void OpenSelected(bool newTab)
+    internal void OpenSelected(bool newTab)
     {
         var sel = Selection();
         if (sel.Count == 1)
@@ -239,27 +173,31 @@ public sealed partial class MainWindow
 
     // ---- result patching -------------------------------------------------------------------------------------
 
-    // Corrige chaque onglet qui montre un dossier concerné, puis sélectionne les nouveaux éléments de l'onglet actif.
-    void ApplyResult(OpResult r, bool select)
+    // Corrige chaque onglet qui montre un dossier concerné, puis sélectionne les nouveaux éléments dans le volet de l'opération.
+    internal void ApplyResult(OpResult r, bool select, PaneTarget at)
     {
         if (r.Error != null)
             Perf.Log("fileop: " + r.Error);
-        foreach (var view in tabs.ToList())
+        if (r.Refused)
+            Toast(r.Error!);   // Windows n'a rien affiché : l'opération n'a pas commencé
+        foreach (var tab in AllTabs.ToList())
         {
-            string where = Norm(view.Tab.Location);
-            var removed = r.Removed.Where(p => view.Tab.DeepActive || string.Equals(ParentOf(p), where,
+            string where = Norm(tab.Location);
+            var removed = r.Removed.Where(p => tab.DeepActive || string.Equals(ParentOf(p), where,
                 StringComparison.OrdinalIgnoreCase)).ToList();
             var added = r.Added.Where(i => string.Equals(ParentOf(i.FullPath), where, StringComparison.OrdinalIgnoreCase)).ToList();
             if (removed.Count > 0 || added.Count > 0)
-                view.Tab.ApplyChanges(removed, added);
+                tab.ApplyChanges(removed, added);
         }
-        if (!select)
+        // Le résultat n'est sélectionné que si le volet d'origine montre encore l'onglet de l'opération.
+        if (!select || !ReferenceEquals(at.Pane.Tab, at.Tab))
             return;
-        var shown = r.Added.Select(i => Active.Find(i.FullPath)).Where(i => i != null).Cast<FileItem>().ToList();
+        var shown = r.Added.Select(i => at.Tab.Find(i.FullPath)).Where(i => i != null).Cast<FileItem>().ToList();
         if (shown.Count == 0)
             return;
-        list.Select(shown);
-        list.ScrollIntoView(shown[0]);
+        at.Pane.Unfold(shown);
+        at.Pane.List.Select(shown);
+        at.Pane.List.ScrollIntoView(shown[0]);
     }
 
     // ---- clipboard -------------------------------------------------------------------------------------------
@@ -271,31 +209,51 @@ public sealed partial class MainWindow
         var sel = Selection();
         if (sel.Count == 0 || renaming != null)
             return Task.CompletedTask;
+        if (InRecycle || (InArchive && cut))
+        {
+            RefuseVirtual();
+            return Task.CompletedTask;
+        }
         return SetClipboardAsync(sel.Select(i => i.FullPath).ToList(), cut);
     }
 
-    // WPF réessaie déjà OpenClipboard ; si un autre processus (historique du presse-papiers, visionneuse) le retient encore, on
-    // réessaie ici sans bloquer l'UI.
+    // Séquence de l'écriture ; null = pas écrit, ou pas encore (message affiché dans les deux cas).
+    async Task<uint?> Written(Task<ClipWrite> write)
+    {
+        var done = await write;
+        if (done.Unsure)
+            Toast(L.T(done.State == ClipState.Late ? "clip.late" : "clip.busy"));
+        return done.State == ClipState.Done ? done.Sequence : null;
+    }
+
     internal async Task<bool> SetClipboardAsync(IReadOnlyList<string> paths, bool cut)
     {
-        var files = new StringCollection();
-        files.AddRange(paths.ToArray());
-        for (int attempt = 0; ; attempt++)
+        // Éléments d'une archive : on met au presse-papiers des copies temporaires réelles.
+        if (paths.Count > 0 && ArchivePath.IsInside(paths[0]))
         {
-            var data = new DataObject();
-            data.SetFileDropList(files);
-            data.SetData("Preferred DropEffect", new MemoryStream(BitConverter.GetBytes(cut ? 2 : 1)));
-            try
-            {
-                Clipboard.SetDataObject(data, true);
-                break;
-            }
-            catch (Exception ex) when (attempt < 4) { Perf.Log("clipboard set retry: " + ex.Message); await Task.Delay(ClipboardRetryMs); }
-            catch (Exception ex) { Perf.Log("clipboard set failed: " + ex.Message); return false; }
+            if (await ExtractToTemp(paths.ToArray()) is not { Count: > 0 } copies)
+                return false;
+            paths = copies;
+            cut = false;
         }
-        // notre propre écriture ; toute séquence ultérieure signifie que quelqu'un d'autre a pris le presse-papiers
-        cutSequence = GetClipboardSequenceNumber();
+        // Un autre programme collerait le voisin.
+        if (paths.Count == 0 || RefuseAmbiguous(paths.ToArray())
+            || await Written(ClipboardAccess.WriteFilesAsync(Hwnd, paths, cut)) is not { } sequence)
+            return false;
+        // Toute séquence ultérieure signifie que quelqu'un d'autre a pris le presse-papiers.
+        cutSequence = sequence;
+        if (GetClipboardSequenceNumber() != sequence)
+            return true;
         SetCut(cut ? new HashSet<string>(paths, StringComparer.OrdinalIgnoreCase) : new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+        return true;
+    }
+
+    // Un nom que Windows confondrait avec son voisin : rien n'est tenté, et le message dit lequel.
+    bool RefuseAmbiguous(params string[] paths)
+    {
+        if (FileOps.Ambiguous(paths) is not { } told)
+            return false;
+        Toast(told);
         return true;
     }
 
@@ -305,8 +263,8 @@ public sealed partial class MainWindow
         if (before.Count == 0 && next.Count == 0)
             return;
         FileItem.CutPaths = next;
-        foreach (var view in tabs)
-            view.Tab.RaiseCut(before, next);
+        foreach (var tab in AllTabs)
+            tab.RaiseCut(before, next);
     }
 
     IntPtr ClipHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)

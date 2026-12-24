@@ -62,6 +62,7 @@ internal static class SettingsDialog
             choices.Children.Add(b);
         }
         AddOption(L.T("thispc"), "");
+        AddOption(Places.HomeLabel, Places.Home);
         AddOption(L.T("sb.desktop"), Known(Environment.SpecialFolder.DesktopDirectory));
         AddOption(L.T("sb.documents"), Known(Environment.SpecialFolder.MyDocuments));
         string dl = Sidebar.DownloadsPath();
@@ -79,18 +80,34 @@ internal static class SettingsDialog
         };
         choices.Children.Add(customBtn);
 
-        var hidden = UI.Flat("", 36, new CornerRadius(M3.Small));
-        hidden.Padding = new Thickness(M3.Sp4, 0, M3.Sp4, 0);
-        hidden.HorizontalContentAlignment = HorizontalAlignment.Left;
-        void PaintHidden()
+        var toggles = new StackPanel();
+        void AddToggle(string label, Func<bool> get, Action<bool> set)
         {
-            bool on = FolderTab.ShowHidden;
-            hidden.Content = (on ? "\u2611  " : "\u2610  ") + L.T("set.hidden");
-            Mark(hidden, on);
+            var b = UI.Flat("", 36, new CornerRadius(M3.Small));
+            b.Padding = new Thickness(M3.Sp4, 0, M3.Sp4, 0);
+            b.HorizontalContentAlignment = HorizontalAlignment.Left;
+            void Show()
+            {
+                b.Content = (get() ? "\u2611  " : "\u2610  ") + label;
+                Mark(b, get());
+            }
+            b.Click += (_, _) => { set(!get()); Show(); };
+            Show();
+            toggles.Children.Add(b);
         }
-        hidden.Click += (_, _) => { applyHidden(!FolderTab.ShowHidden); PaintHidden(); };
+        AddToggle(Words.Of("Reopen the last tabs at startup", "Rouvrir les derniers onglets au démarrage",
+            "Reabrir las últimas pestañas al iniciar", "Открывать последние вкладки при запуске"),
+            () => FilesSettings.Data.ReopenTabs, on => FilesSettings.Update(s => s.ReopenTabs = on));
+        AddToggle(Words.Of("Open items with a single click", "Ouvrir d'un simple clic", "Abrir con un solo clic",
+            "Открывать одним щелчком"),
+            () => FilesSettings.Data.SingleClick, on => FilesSettings.Update(s => s.SingleClick = on));
+        AddToggle(L.T("set.hidden"), () => FolderTab.ShowHidden, applyHidden);
+        AddToggle(Words.Of("Show protected system files", "Afficher les fichiers protégés du système",
+            "Mostrar archivos protegidos del sistema", "Показывать защищённые системные файлы"),
+            () => FilesSettings.Data.ShowSystem, MainWindow.SetShowSystem);
+        AddToggle(Words.Of("Show the status bar", "Afficher la barre d'état", "Mostrar la barra de estado", "Показывать строку состояния"),
+            () => !FilesSettings.Data.HideStatus, MainWindow.SetStatusBar);
         Paint();
-        PaintHidden();
 
         var close = UI.Flat(L.T("set.close"), 36, new CornerRadius(M3.Small), UI.T(M3Role.SecondaryContainer));
         close.Padding = new Thickness(M3.Sp4, 0, M3.Sp4, 0);
@@ -104,7 +121,7 @@ internal static class SettingsDialog
         openLabel.Margin = new Thickness(0, M3.Sp3, 0, 0);
         stack.Children.Add(openLabel);
         stack.Children.Add(choices);
-        stack.Children.Add(hidden);
+        stack.Children.Add(toggles);
         stack.Children.Add(close);
         win.Content = new Border
         {

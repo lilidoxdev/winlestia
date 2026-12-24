@@ -43,16 +43,17 @@ public sealed partial class MainWindow : Window
     {
         EndOpsState();
         StopWatch();
-        saved.Clear();
-        foreach (var view in tabs)
-            view.Tab.Dispose();      // annule les énumérations, vide les éléments
+        foreach (var pane in panes)
+            pane.Release();
+        Saved.Clear();
+        filterTimer?.Stop();
+        foreach (var tab in AllTabs)
+            tab.Dispose();      // annule les énumérations, vide les éléments
         tabs.Clear();
         tabStrip.Children.Clear();
         tabStrip.Children.Add(plus);
-        list.ItemsSource = null;
         Thumbs.Reset();
         activeView = null!;
-        shownKey = "";
         crumbPath = "";
     }
 
@@ -72,7 +73,7 @@ public sealed partial class MainWindow : Window
     // masquage et à la fin de la dernière opération.
     void TryRecycle()
     {
-        if (!App.Resident || App.Quitting || App.Recycling || IsVisible)
+        if (!App.Resident || App.Quitting || App.Recycling || Windows().Any(w => w.IsVisible))
             return;
         if (ShellMenu.Builds <= App.RecycleMenus)
             return;
@@ -91,45 +92,50 @@ public sealed partial class MainWindow : Window
 
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
-        if (App.Resident && !App.Quitting)
+        if (IsVisible)
+        {
+            if (FullScreen)
+                ToggleFullScreen();   // la place d'avant est celle qu'on retrouve
+            WindowPlacement.Save(this, PlacementFile);
+            if (Others().Count == 0)
+                SaveTabs();
+        }
+        if (App.Resident && !App.Quitting && Others().Count == 0)
         {
             e.Cancel = true;
             HideResident();
             return;
         }
         base.OnClosing(e);
+        if (!e.Cancel)
+            HandOver();
     }
 
     protected override void OnClosed(EventArgs e)
     {
         closed = true;
-        deferred.Clear();
+        shows.Drop(false);
         toastTimer?.Stop();
         StopWatch();
         filterTimer?.Stop();
         // un client qui arrive maintenant obtient un démarrage à froid plutôt qu'une ouverture sur une fenêtre morte
-        (Application.Current as App)?.StopServer();
+        if (Windows().Count == 0)
+            (Application.Current as App)?.StopServer();
         base.OnClosed(e);
-        foreach (var view in tabs)
-            view.Tab.Dispose();
+        foreach (var tab in AllTabs)
+            tab.Dispose();
     }
 
     // ---- sort ------------------------------------------------------------------------------------------------
 
-    // Un seul tri pour tous les onglets, enregistré dans settings.json.
+    // Le tri choisi vaut pour ce dossier et y est mémorisé.
     internal void ApplySort(SortSpec spec)
     {
-        foreach (var view in tabs.ToList())
-            view.Tab.SetSort(spec);
-        FilesSettings.SaveSort(spec);
+        Active.SetSort(spec);
+        RememberView(Active);
     }
 
-    internal void ResetSort()
-    {
-        foreach (var view in tabs.ToList())
-            view.Tab.SetSort(SortSpec.Default);
-        FilesSettings.ClearSort();
-    }
+    internal void ResetSort() => ApplySort(SortSpec.Default);
 
     void ShowSortMenu()
     {
@@ -137,13 +143,14 @@ public sealed partial class MainWindow : Window
         var id = NativeMenu.Show(Hwnd, new NativeMenu.Item?[] {
             new(1, L.T("sort.name"), s.Column == SortColumn.Name), new(2,
                                                             L.T("sort.modified"),
-                                                            s.Column == SortColumn.Modified), new(3, L.T("sort.type"), s.Column == SortColumn.Type),
+                                                            s.Column == SortColumn.Modified),
+                                                                new(3, L.T("sort.type"), s.Column == SortColumn.Type),
                                                                 new(
                                                                 4,
                                                                 L.T("sort.size"),
                                                                 s.Column == SortColumn.Size),
             null, new(5, L.T("sort.asc"), s.Ascending), new(6, L.T("sort.desc"), !s.Ascending),
-            null, new(7, L.T("sort.foldersfirst"), s.FoldersFirst),
+            null, new(7, L.T("sort.mix"), s.Mixed),
             null, new(8, L.T("sort.reset")) });
         switch (id)
         {
@@ -174,7 +181,7 @@ public sealed partial class MainWindow : Window
             case 7:
                 ApplySort(s with
                 {
-                    FoldersFirst = !s.FoldersFirst
+                    Mixed = !s.Mixed
                 });
                 break;
             case 8:
@@ -190,6 +197,8 @@ public sealed partial class MainWindow : Window
             // reconstruit la liste des lecteurs et revérifie les épingles ; DBT_DEVICEARRIVAL, DBT_DEVICEREMOVECOMPLETE,
             // DBT_DEVNODES_CHANGED
             sidebar.ScheduleRecheck();
+        if (msg == 0x0024)
+            FitWorkArea(lParam);
         return IntPtr.Zero;
     }
 
@@ -220,6 +229,19 @@ public sealed partial class MainWindow : Window
         bool editing = addressBox.IsKeyboardFocusWithin || renameBox.IsKeyboardFocusWithin || sidebar.Editing;
         bool typing = editing || filterBox.IsKeyboardFocusWithin;
         clickArm++;
+        // Dans l'arborescence, aucune touche ne doit agir sur la sélection de la liste, qu'on ne regarde plus.
+        if (sidebar.InTree && !alt)
+        {
+            if (key == Key.Apps || (shift && key == Key.F10))
+            {
+                Dispatcher.BeginInvoke(sidebar.RequestTreeMenu, System.Windows.Threading.DispatcherPriority.Input);
+                return true;
+            }
+            if (key is Key.Delete or Key.F2 || (ctrl && key is Key.C or Key.X or Key.V or Key.A or Key.I or Key.Space))
+                return true;
+            if (key == Key.F5)
+                return false;
+        }
         if (alt && key == Key.Left)
             Active.Back();
         else if (alt && key == Key.Right)
@@ -234,22 +256,29 @@ public sealed partial class MainWindow : Window
             BeginEdit();
         else if (!typing && ctrl && shift && !alt && key == Key.C)
             CopyPaths(Selection());
-        else if (ctrl && key == Key.T)
+        else if (ctrl && shift && !alt && key == Key.T)
+            ReopenTab();
+        else if (!typing && ctrl && !shift && !alt && key == Key.N)
+            OpenWindow(Active.Location);
+        else if (ctrl && shift && !alt && !typing && key is Key.PageUp or Key.PageDown)
+            MoveTab(activeView, tabs.IndexOf(activeView) + (key == Key.PageUp ? -1 : 1));
+        else if (ctrl && !shift && !alt && key is >= Key.D1 and <= Key.D9)
+            Activate(key == Key.D9 ? tabs[^1] : tabs[Math.Min(key - Key.D1, tabs.Count - 1)]);
+        else if (ctrl && !shift && key == Key.T)
             AddTab(Active.Location);
         else if (ctrl && key == Key.W)
             CloseTab(activeView);
         else if (ctrl && key == Key.Tab)
             Cycle(shift ? -1 : 1);
-        else if (ctrl && shift && key == Key.D1)
-            SetView(ViewMode.Details);
-        else if (ctrl && shift && key == Key.D2)
-            SetView(ViewMode.Large);
-        else if (ctrl && shift && key == Key.D3)
-            SetView(ViewMode.Medium);
-        else if (ctrl && shift && key == Key.D5)
-            SetView(ViewMode.List);
-        else if (ctrl && shift && key == Key.D6)
-            SetView(ViewMode.Details);
+        else if (alt && !ctrl && key == Key.P)
+            TogglePreview(shift ? PreviewMode.Details : PreviewMode.Preview);
+        else if (key == Key.F6 && mod == ModifierKeys.None && !editing)
+            ToggleDual();
+        else if (dual && key == Key.Tab && !ctrl && !alt && !typing
+            && (Keyboard.FocusedElement is null or Window || ActivePane.IsKeyboardFocusWithin))
+            SwitchPane();
+        else if (ctrl && shift && !alt && key is >= Key.D1 and <= Key.D8)
+            SetView(viewDigits[key - Key.D1]);
         else if (!typing && ctrl && !shift && !alt && key == Key.Z)
             Fire(() => UndoAsync());
         else if (!typing && ((ctrl && !shift && !alt && key == Key.Y) || (ctrl && shift && !alt && key == Key.Z)))
@@ -261,7 +290,9 @@ public sealed partial class MainWindow : Window
         else if (!typing && ctrl && !shift && !alt && key == Key.V)
             Fire(() => PasteAsync());
         else if (!typing && ctrl && !shift && !alt && key == Key.A)
-            list.SelectAll();
+            ActivePane.SelectAll();
+        else if (!typing && ctrl && shift && !alt && key == Key.I)
+            InvertSelection();
         else if (!typing && ctrl && !shift && !alt && key == Key.Space)
             ToggleFocused();
         else if (!typing && ctrl && shift && key == Key.N)
@@ -286,13 +317,15 @@ public sealed partial class MainWindow : Window
                 Active.CancelDeep();
                 if (Active.Filter.Length > 0)
                     ClearFilter(true);
-                UpdateStatus();
+                ActivePane.UpdateStatus();
             }
             else if (Active.Filter.Length > 0)
                 ClearFilter(true);
             else
                 list.UnselectAll();
         }
+        else if (key == Key.F11 && mod == ModifierKeys.None)
+            ToggleFullScreen();
         else if (key == Key.F5)
             Active.Reload();
         else if (ctrl && key == Key.H)
@@ -322,6 +355,9 @@ public sealed partial class MainWindow : Window
     protected override void OnPreviewMouseDown(MouseButtonEventArgs e)
     {
         base.OnPreviewMouseDown(e);
+        // Avant tout autre geste : le volet cliqué devient le volet actif (boutons Précédent/Suivant compris).
+        if (PaneOver(e.OriginalSource as DependencyObject) is { } over)
+            SelectPane(over);
         if (e.ChangedButton == MouseButton.XButton1)
         {
             Active.Back();

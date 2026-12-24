@@ -10,6 +10,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Input;
 
 namespace WinlestiaFiles;
 
@@ -51,13 +52,22 @@ public sealed partial class MainWindow
         return o.Trim();
     }
 
-    static (int handles, int threads, uint gdi, uint user, double mb, double cpuMs) Snap(bool gc = true)
+    (int handles, int threads, uint gdi, uint user, double mb, double cpuMs) Snap(bool gc = true)
     {
         if (gc)
         {
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            GC.Collect();
+            // Hors du fil d'interface et borné : un finaliseur coincé (objet COM d'une extension) arrêterait le banc sans rien dire.
+            var collected = Task.Run(() =>
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+            });
+            if (!collected.Wait(PauseTresLongueMs))
+            {
+                testFails++;
+                T("FAIL finalizers answer within 10 s");
+            }
         }
         using var p = Process.GetCurrentProcess();
         return (p.HandleCount, p.Threads.Count, GetGuiResources(p.Handle,
@@ -91,7 +101,7 @@ public sealed partial class MainWindow
     void SelectNames(IEnumerable<string> names)
         => list.Select(names.Select(n => Active.Find(Path.Combine(Active.Location, n))).Where(i => i != null).Cast<FileItem>().ToList());
     static IEnumerable<string> Files(int from, int to) => Enumerable.Range(from, to - from + 1).Select(i => $"file{i:000}.txt");
-    bool StatusOk() => status.Text.StartsWith($"{Active.Items.Count} élément");
+    bool StatusOk() => ActivePane.Status.Text.StartsWith($"{Active.Items.Count} élément");
     static string Recycled()
         => "(New-Object -ComObject Shell.Application).NameSpace(10).Items() | ?{ $_.ExtendedProperty('System.Recycle.DeletedFrom') " +
             "-like " +
@@ -105,8 +115,34 @@ public sealed partial class MainWindow
         if (!noBin)
             return await DeleteAsync(items, false);
         var result = await FileOps.Delete(Hwnd, items.Select(i => i.FullPath).ToList(), true, WatchSet());
-        ApplyResult(result, false);
+        ApplyResult(result, false, Target());
         return result;
+    }
+
+    // Le champ de renommage doit rester ouvert après « Nouveau dossier » ; sinon, qui a pris le focus, et par quel chemin ?
+    async Task RenameHolds(int times)
+    {
+        string lost = "";
+        void Lost(object s, KeyboardFocusChangedEventArgs e) =>
+            lost += $"[lost to {e.NewFocus?.GetType().Name ?? "none"}, active={IsActive}: {Environment.StackTrace.Replace("\r\n", " < ")}]";
+        ActivePane.RenameBox.LostKeyboardFocus += Lost;
+        Activated += (_, _) => T("window activated");
+        Deactivated += (_, _) => T("window deactivated");
+        for (int i = 0; i < times; i++)
+        {
+            lost = "";
+            var made = await NewFolderAsync();
+            bool open = made != null && renaming == made;
+            if (!open)
+                Check("rename field stays open " + i, false,
+                    $"made={made?.Name} active={IsActive} focus={Keyboard.FocusedElement?.GetType().Name} "
+                    + $"placed={made != null && ActivePane.PlaceRename(made)} "
+                    + $"same item as the list={made != null && ReferenceEquals(Active.Find(made.FullPath), made)} {lost}");
+            CancelRename();
+            if (made != null)
+                await TDelete(new[] { made });
+        }
+        T($"rename loop over, {times} folders");
     }
 
     async Task OpsTest()
@@ -125,6 +161,13 @@ public sealed partial class MainWindow
         string F = fixture;
         Check("initial load", Active.Items.Count == 62 && DiskMatches() && OrderOk(), $"{Active.Items.Count} items");
 
+        if (int.TryParse(Environment.GetEnvironmentVariable("WINLESTIA_FILES_OPS_RENAME"), out int times))
+        {
+            await RenameHolds(times);
+            T($"DONE fails={testFails}");
+            Close();
+            return;
+        }
         // 1. nouveau dossier (+ nom unique automatique + renommage en place)
         var n1 = await NewFolderAsync();
         Check("new folder created",
@@ -132,22 +175,24 @@ public sealed partial class MainWindow
                   && OrderOk(),
               n1?.Name ?? "null");
         Check("new folder enters rename mode",
-              renaming == n1 && renamePanel.Visibility == Visibility.Visible && renameBox.SelectionLength == "Nouveau dossier".Length);
+              renaming == n1 && ActivePane.RenamePanel.Visibility == Visibility.Visible
+                  && renameBox.SelectionLength == "Nouveau dossier".Length);
         CancelRename();
         var n2 = await NewFolderAsync();
         Check("new folder auto-unique name", n2 != null && n2.Name == "Nouveau dossier (2)" && DiskMatches() && OrderOk(), n2?.Name
             ?? "null");
         renameBox.Text = "a/b";
-        Check("rename invalid chars shows inline error", renameError.Visibility == Visibility.Visible && !ValidateRename());
+        Check("rename invalid chars shows inline error", ActivePane.RenameError.Visibility == Visibility.Visible
+            && !ActivePane.ValidateRename());
         renameBox.Text = "Nouveau dossier";
-        Check("rename duplicate shows inline error", renameError.Visibility == Visibility.Visible);
+        Check("rename duplicate shows inline error", ActivePane.RenameError.Visibility == Visibility.Visible);
         renameBox.Text = "Cible";
         await CommitRename();
         Check("rename folder (Nouveau dossier (2) -> Cible)", Directory.Exists(Path.Combine(F, "Cible"))
             && !Directory.Exists(Path.Combine(F, "Nouveau dossier (2)"))
             && DiskMatches()
             && OrderOk()
-            && Active.Find(Path.Combine(F, "Cible")) is { } c && list.SelectedItem == c && StatusOk(), status.Text);
+            && Active.Find(Path.Combine(F, "Cible")) is { } c && list.SelectedItem == c && StatusOk(), ActivePane.Status.Text);
         BeginRename(Active.Find(Path.Combine(F, "Nouveau dossier"))!);
         renameBox.Text = "Sub";
         await CommitRename();
@@ -164,20 +209,20 @@ public sealed partial class MainWindow
                   && DiskMatches()
                   && OrderOk()
                   && Active.Find(Path.Combine(F, "file060.txt")) == null);
-        Check("rename leaves overlay closed", renaming == null && renamePanel.Visibility == Visibility.Collapsed);
+        Check("rename leaves overlay closed", renaming == null && ActivePane.RenamePanel.Visibility == Visibility.Collapsed);
 
         // 2. copie de 50 fichiers vers un sous-dossier (aller-retour par le presse-papiers), puis un collage dans le même dossier
         SelectNames(Files(1, 50));
-        await CopySelectedAsync(false);
-        Check("copy puts CF_HDROP on the clipboard", Clipboard.ContainsFileDropList() && Clipboard.GetFileDropList().Count == 50);
+        await SteadyCopy(false);
+        Check("copy puts CF_HDROP on the clipboard", await ClipCount() == 50);
         int before = Active.Items.Count;
-        var r = await PasteAsync(Path.Combine(F, "Cible"));
+        var r = await SteadyPaste(Path.Combine(F, "Cible"));
         Check("paste 50 copies into Cible",
               r != null && Directory.GetFiles(Path.Combine(F, "Cible")).Length == 50 && Active.Items.Count == before && DiskMatches(),
               $"{Directory.GetFiles(Path.Combine(F, "Cible")).Length} files");
         SelectNames(new[] { "file055.txt" });
-        await CopySelectedAsync(false);
-        r = await PasteAsync();
+        await SteadyCopy(false);
+        r = await SteadyPaste();
         Check("paste in same folder renames (no overwrite)", r != null
             && Active.Items.Count == before + 1
             && DiskMatches()
@@ -187,23 +232,37 @@ public sealed partial class MainWindow
 
         // 3. état couper + couper/coller de 10 fichiers dans Sub
         SelectNames(Files(31, 40));
-        await CopySelectedAsync(true);
+        await SteadyCopy(true);
         Check("cut dims the items (0.5)", Files(31, 40).All(n => Active.Find(Path.Combine(F, n))?.CutOpacity == 0.5));
         SelectNames(new[] { "file041.txt" });
-        await CopySelectedAsync(false);
+        await SteadyCopy(false);
         await Task.Delay(PauseTransitionMs);
         Check("another copy clears the cut state (WM_CLIPBOARDUPDATE)", Files(31, 40).All(n => Active.Find(Path.Combine(F,
             n))?.CutOpacity == 1.0));
         SelectNames(Files(31, 40));
-        await CopySelectedAsync(true);
+        await SteadyCopy(true);
         before = Active.Items.Count;
-        r = await PasteAsync(Path.Combine(F, "Sub"));
+        // Un autre programme peut garder le presse-papiers plus longtemps que l'attente du produit : le vidage est alors abandonné.
+        var sink = ClipboardAccess.Sink;
+        var clearing = ClipState.Done;
+        ClipboardAccess.Sink = (owner, data, only, turn) =>
+        {
+            var done = sink(owner, data, only, turn);
+            if (only != null)
+                clearing = done.State;
+            return done;
+        };
+        r = await SteadyPaste(Path.Combine(F, "Sub"));
+        ClipboardAccess.Sink = sink;
         Check("cut/paste 10 files into Sub", r != null
             && Directory.GetFiles(Path.Combine(F, "Sub")).Length == 10
             && Files(31, 40).All(n => !File.Exists(Path.Combine(F, n)))
             && Active.Items.Count == before - 10 && DiskMatches() && OrderOk() && StatusOk(),
-                $"{Active.Items.Count} items, {status.Text}");
-        Check("clipboard cleared after cut-paste", !Clipboard.ContainsFileDropList() && FileItem.CutPaths.Count == 0);
+                $"{Active.Items.Count} items, {ActivePane.Status.Text}");
+        if (clearing is ClipState.Busy or ClipState.Late)
+            T("SKIP clipboard cleared after cut-paste: kept by another program");
+        else
+            Check("clipboard cleared after cut-paste", await ClipCount() == 0 && FileItem.CutPaths.Count == 0);
 
         // 4. suppression vers la Corbeille (5 par chemin unique, puis 10 = chemin groupé)
         string binBefore = noBin ? "0" : await Ps(Recycled());
@@ -233,9 +292,10 @@ public sealed partial class MainWindow
 
         // 5. interopérabilité du presse-papiers avec des consommateurs/producteurs à la manière de l'Explorateur
         SelectNames(Files(21, 23));
-        await CopySelectedAsync(false);
+        await SteadyCopy(false);
         string outCopy =
-            await Ps("Add-Type -AssemblyName System.Windows.Forms; $f=(Get-Clipboard -Format FileDropList | %{ $_.Name }) -join '|'; " +
+            await SteadyPs("Add-Type -AssemblyName System.Windows.Forms; $f=(Get-Clipboard -Format FileDropList | %{ $_.Name }) " +
+                "-join '|'; " +
                 "$s=[Windows.Forms.Clipboard]::GetData('Preferred DropEffect'); $b=New-Object byte[] 4; $null=$s.Read($b,0,4); " +
                 "\"effect=$([BitConverter]::ToInt32($b,0));$f\"");
         Check("interop out: copy seen by PowerShell (FileDropList + DropEffect=1)",
@@ -244,12 +304,12 @@ public sealed partial class MainWindow
                       StringComparer.Ordinal)) == "file021.txt|file022.txt|file023.txt",
               outCopy);
         SelectNames(Files(21, 23));
-        await CopySelectedAsync(true);
+        await SteadyCopy(true);
         string outCut =
-            await Ps("Add-Type -AssemblyName System.Windows.Forms; $s=[Windows.Forms.Clipboard]::GetData('Preferred DropEffect'); " +
+            await SteadyPs("Add-Type -AssemblyName System.Windows.Forms; $s=[Windows.Forms.Clipboard]::GetData('Preferred DropEffect'); " +
                 "$b=New-Object byte[] 4; $null=$s.Read($b,0,4); \"effect=$([BitConverter]::ToInt32($b,0))\"");
         Check("interop out: cut has DropEffect=2", outCut == "effect=2", outCut);
-        await CopySelectedAsync(false);   // on abandonne à nouveau l'état « couper »
+        await SteadyCopy(false);   // on abandonne à nouveau l'état « couper »
         string ext = Path.Combine(F, "ext");
         string setIn(int effect, string[] names)
             => "Add-Type -AssemblyName System.Windows.Forms; $sc=New-Object Collections.Specialized.StringCollection; "
@@ -258,9 +318,9 @@ public sealed partial class MainWindow
                 $"IO.MemoryStream(,[byte[]]({effect},0,0,0)); $d.SetData('Preferred DropEffect',$ms); " +
                 $"[Windows.Forms.Clipboard]::SetDataObject($d,$true); 'ok'";
         string setPlain = $"Set-Clipboard -Path '{Path.Combine(ext, "x1.txt")}'; 'ok'";
-        await Ps(setPlain);
+        await SteadyPs(setPlain, "x1.txt");
         before = Active.Items.Count;
-        r = await PasteAsync();
+        r = await SteadyPaste();
         Check("interop in: Set-Clipboard -Path then our paste (copy)",
               r != null
                   && File.Exists(Path.Combine(F, "x1.txt"))
@@ -269,18 +329,18 @@ public sealed partial class MainWindow
                   && Active.Find(Path.Combine(F, "x1.txt")) != null
                   && DiskMatches()
                   && OrderOk());
-        await Ps(setIn(1, new[] { "x2.txt" }));
-        r = await PasteAsync();
+        await SteadyPs(setIn(1, new[] { "x2.txt" }), "x2.txt");
+        r = await SteadyPaste();
         Check("interop in: DropEffect=1 paste", File.Exists(Path.Combine(F, "x2.txt")) && File.Exists(Path.Combine(ext, "x2.txt"))
             && DiskMatches());
-        await Ps(setIn(2, new[] { "m1.txt" }));
-        r = await PasteAsync();
+        await SteadyPs(setIn(2, new[] { "m1.txt" }), "m1.txt");
+        r = await SteadyPaste();
         Check("interop in: DropEffect=2 paste moves",
               File.Exists(Path.Combine(F, "m1.txt"))
                   && !File.Exists(Path.Combine(ext, "m1.txt"))
                   && DiskMatches()
                   && OrderOk()
-                  && !Clipboard.ContainsFileDropList());
+                  && await ClipCount() == 0);
 
         // 6. copie de 500 fichiers : blocage de l'UI pendant l'opération et la correction de la liste
         Directory.CreateDirectory(Path.Combine(F, "Big2"));
@@ -288,11 +348,11 @@ public sealed partial class MainWindow
         Active.Go(Path.Combine(F, "Big2"));
         await WaitLoaded();
         var bigPaths = Directory.GetFiles(Path.Combine(F, "big")).ToList();
-        await SetClipboardAsync(bigPaths, false);
+        await Steady(() => SetClipboardAsync(bigPaths, false), wrote => !wrote);
         var stall = new StallMonitor();
         stall.Reset();
         long t0 = Stopwatch.GetTimestamp();
-        r = await PasteAsync();
+        r = await SteadyPaste();
         double op = Perf.Ms(t0);
         await Task.Delay(PauseDebounceMs);
         Check("paste 500 files into the open folder",
@@ -308,6 +368,9 @@ public sealed partial class MainWindow
         stall.Stop();
         Active.Go(F);
         await WaitLoaded();
+
+        // 6 bis. presse-papiers gardé par un autre programme
+        await HeldClipboardTest(F);
 
         // 7. resource cycles
         await Task.Delay(PauseScanMs);
@@ -325,8 +388,8 @@ public sealed partial class MainWindow
             await CommitRename();
             string cyc = Path.Combine(F, "cyc" + i);
             SelectNames(Files(16, 20));
-            await CopySelectedAsync(false);
-            await PasteAsync(cyc);
+            await SteadyCopy(false);
+            await SteadyPaste(cyc);
             await TDelete(new[] { Active.Find(cyc)! });
         }
         Check("cycles leave the list consistent",
@@ -347,9 +410,20 @@ public sealed partial class MainWindow
 
         // 8. idle CPU
         await Task.Delay(PauseCopieMs);
+        Perf.Stall?.Stop();   // minuterie de mesure à 16 ms, présente seulement avec WINLESTIA_FILES_PERF=1
         var c0 = Snap(false);
-        await Task.Delay(PauseTresLongueMs);
-        var c1 = Snap(false);
+        var c1 = c0;
+        for (int pass = 1; pass <= 6; pass++)
+        {
+            c0 = Snap(false);
+            var wakes = new IdleWakes();
+            await Task.Delay(PauseTresLongueMs);
+            T("MEASURE idle wakes over 10 s: " + wakes.Stop());
+            c1 = Snap(false);
+            if (!wakes.Mouse)
+                break;
+            T($"RETRY idle CPU: real mouse over the window ({c1.cpuMs - c0.cpuMs:F0} ms)");
+        }
         T($"MEASURE idle CPU over 10 s: {c1.cpuMs - c0.cpuMs:F0} ms");
         Check("idle CPU ~0", c1.cpuMs - c0.cpuMs < 50, $"{c1.cpuMs - c0.cpuMs:F0} ms / 10 s");
 

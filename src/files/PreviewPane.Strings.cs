@@ -1,0 +1,106 @@
+// Textes du volet d'aperçu et du renommage groupé (en / fr, langue de L ; L n'est pas partiel).
+using System.Collections.Generic;
+
+namespace WinlestiaFiles;
+
+internal static class PreviewText
+{
+    static readonly Dictionary<string, (string En, string Fr)> Map = new()
+    {
+        ["pane"] = ("Preview pane", "Volet d’aperçu"),
+        ["preview"] = ("Preview", "Aperçu"),
+        ["details"] = ("Details", "Détails"),
+        ["mode"] = ("Pane content", "Contenu du volet"),
+        ["none"] = ("Select an item to preview it", "Sélectionnez un élément pour l’apercevoir"),
+        ["loading"] = ("Loading…", "Chargement…"),
+        ["missing"] = ("This item no longer exists", "Cet élément n’existe plus"),
+        ["unreadable"] = ("This file cannot be read", "Impossible de lire ce fichier"),
+        ["badimage"] = ("Damaged or unsupported image", "Image abîmée ou non prise en charge"),
+        ["hugeimage"] = ("Image too large to preview", "Image trop grande pour un aperçu"),
+        ["badpdf"] = ("Damaged or unreadable PDF", "PDF abîmé ou illisible"),
+        ["lockedpdf"] = ("Password-protected PDF", "PDF protégé par mot de passe"),
+        ["hugepdf"] = ("PDF too large to preview", "PDF trop volumineux pour un aperçu"),
+        ["badzip"] = ("Damaged or unreadable archive", "Archive abîmée ou illisible"),
+        ["badmedia"] = ("This file cannot be played", "Lecture impossible"),
+        ["binary"] = ("Not a text file", "Ce fichier ne contient pas de texte"),
+        ["cloud"] = ("Online only: not downloaded for a preview", "En ligne seulement : non téléchargé pour l’aperçu"),
+        ["network"] = ("Network file: not read for a preview", "Fichier réseau : non lu pour l’aperçu"),
+        ["truncated"] = ("Beginning of the file only", "Début du fichier seulement"),
+        ["emptyfile"] = ("Empty file", "Fichier vide"),
+        ["emptyfolder"] = ("Empty folder", "Dossier vide"),
+        ["play"] = ("Play", "Lire"),
+        ["stop"] = ("Stop", "Arrêter"),
+        ["measure"] = ("Calculate size", "Calculer la taille"),
+        ["cancel"] = ("Cancel", "Annuler"),
+        ["measuring"] = ("{0} files · {1}…", "{0} fichiers · {1}…"),
+        ["measured"] = ("{0} files, {1} folders · {2}", "{0} fichiers, {1} dossiers · {2}"),
+        ["denied"] = ("{0} inaccessible", "{0} inaccessible(s)"),
+        ["selected"] = ("{0} items selected", "{0} éléments sélectionnés"),
+        ["more"] = ("… and {0} more", "… et {0} de plus"),
+        ["zipsum"] = ("{0} files · {1} uncompressed", "{0} fichiers · {1} décompressés"),
+        ["d.name"] = ("Name", "Nom"),
+        ["d.type"] = ("Type", "Type"),
+        ["d.size"] = ("Size", "Taille"),
+        ["d.total"] = ("Total size of files", "Taille totale des fichiers"),
+        ["d.files"] = ("Files", "Fichiers"),
+        ["d.folders"] = ("Folders", "Dossiers"),
+        ["d.created"] = ("Created", "Créé le"),
+        ["d.modified"] = ("Modified", "Modifié le"),
+        ["d.accessed"] = ("Last access", "Dernier accès"),
+        ["d.dimensions"] = ("Dimensions", "Dimensions"),
+        ["d.duration"] = ("Duration", "Durée"),
+        ["d.content"] = ("Content", "Contenu"),
+        ["d.location"] = ("Location", "Emplacement"),
+        ["d.availability"] = ("Availability", "Disponibilité"),
+        ["a.cloud"] = ("Online only", "En ligne seulement"),
+        ["a.network"] = ("Network", "Réseau"),
+
+        ["r.title"] = ("Rename {0} items", "Renommer {0} éléments"),
+        ["r.find"] = ("Find", "Rechercher"),
+        ["r.replace"] = ("Replace with", "Remplacer par"),
+        ["r.regex"] = ("Regular expression", "Expression régulière"),
+        ["r.matchcase"] = ("Match case", "Respecter la casse"),
+        ["r.prefix"] = ("Prefix", "Préfixe"),
+        ["r.suffix"] = ("Suffix", "Suffixe"),
+        ["r.number"] = ("Numbering", "Numérotation"),
+        ["r.start"] = ("Start", "Départ"),
+        ["r.step"] = ("Step", "Pas"),
+        ["r.digits"] = ("Digits", "Chiffres"),
+        ["r.date"] = ("File date", "Date du fichier"),
+        ["r.case"] = ("Letter case", "Casse"),
+        ["r.none"] = ("None", "Non"),
+        ["r.before"] = ("Before", "Avant"),
+        ["r.after"] = ("After", "Après"),
+        ["r.keep"] = ("Keep", "Garder"),
+        ["r.lower"] = ("abc", "abc"),
+        ["r.upper"] = ("ABC", "ABC"),
+        ["r.titlecase"] = ("Abc Def", "Abc Def"),
+        ["r.sentence"] = ("Abc def", "Abc def"),
+        ["r.lower.a"] = ("Lower case", "Minuscules"),
+        ["r.upper.a"] = ("Upper case", "Majuscules"),
+        ["r.titlecase.a"] = ("Capitalize each word", "Majuscule à chaque mot"),
+        ["r.sentence.a"] = ("Capitalize the first letter", "Majuscule initiale"),
+        ["r.ext"] = ("Also change the extension", "Modifier aussi l’extension"),
+        ["r.old"] = ("Current name", "Nom actuel"),
+        ["r.new"] = ("New name", "Nouveau nom"),
+        ["r.apply"] = ("Rename", "Renommer"),
+        ["r.summary"] = ("{0} to rename · {1} unchanged", "{0} à renommer · {1} inchangé(s)"),
+        ["r.problems"] = ("{0} problem(s): fix them to continue", "{0} problème(s) à corriger pour continuer"),
+        ["r.Empty"] = ("Empty name", "Nom vide"),
+        ["r.InvalidChars"] = ("Forbidden characters", "Caractères interdits"),
+        ["r.Reserved"] = ("Reserved name", "Nom réservé"),
+        ["r.TooLong"] = ("Too long", "Trop long"),
+        ["r.Duplicate"] = ("Duplicate", "En double"),
+        ["r.Exists"] = ("Already exists", "Existe déjà"),
+        ["r.BadRegex"] = ("Invalid expression", "Expression invalide"),
+        ["r.Timeout"] = ("Expression too slow", "Expression trop lente"),
+    };
+
+    internal static string T(string id, params object[] args)
+    {
+        if (!Map.TryGetValue(id, out var pair))
+            return id;
+        string s = L.Lang == "fr" ? pair.Fr : pair.En;
+        return args.Length == 0 ? s : string.Format(L.Culture, s, args);
+    }
+}

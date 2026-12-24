@@ -26,8 +26,9 @@ public sealed partial class MainWindow
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        plus = UI.Flat(UI.Glyph("", 14), 32, new CornerRadius(16));
-        plus.Width = 32;
+        plus = UI.Flat(UI.Glyph("", 14), Metrics.TabHeight, new CornerRadius(17));
+        plus.Width = Metrics.TabHeight;
+        Accessible(plus, L.T("tab.new"));
         plus.ToolTip = L.Tip("tab.new", "Ctrl+T");
         plus.Click += (_, _) => AddTab(Active.Location);
         tabStrip.Children.Add(plus);
@@ -43,9 +44,11 @@ public sealed partial class MainWindow
         WindowChrome.SetIsHitTestVisibleInChrome(scroll, true);
         var controls = new StackPanel { Orientation = Orientation.Horizontal };
         controls.Children.Add(Caption("", () => WindowState = WindowState.Minimized));
-        controls.Children.Add(Caption("", () => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal
-            : WindowState.Maximized));
+        controls.Children.Add(Caption("", ToggleMaximized));
         controls.Children.Add(Caption("", Close));
+        string[] names = { L.T("win.minimize"), L.T("win.maximize"), L.T("tab.close.window") };
+        for (int i = 0; i < names.Length; i++)
+            Accessible((Button)controls.Children[i], names[i]);
         Grid.SetColumn(controls, 1);
         grid.Children.Add(scroll);
         grid.Children.Add(controls);
@@ -54,7 +57,7 @@ public sealed partial class MainWindow
 
     FrameworkElement NavRow()
     {
-        var grid = new Grid { Margin = new Thickness(0, M3.Pad1, 0, 0) };
+        var grid = new Grid { VerticalAlignment = VerticalAlignment.Center };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -62,19 +65,24 @@ public sealed partial class MainWindow
         var right = new StackPanel { Orientation = Orientation.Horizontal };
         right.Children.Add(BuildFilter());
         Grid.SetColumn(right, 2);
-        var nav = new StackPanel { Orientation = Orientation.Horizontal };
+        var nav = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, M3.Pad2, 0) };
         back = NavButton("", L.Tip("nav.back", "Alt+Left"), () => Active.Back());
         forward = NavButton("", L.Tip("nav.forward", "Alt+Right"), () => Active.Forward());
         up = NavButton("", L.Tip("nav.up", "Alt+Up"), () => Active.Up());
         nav.Children.Add(back);
         nav.Children.Add(forward);
+        recent = NavButton("", Words.Of("Recent locations", "Emplacements récents", "Ubicaciones recientes", "Недавние расположения"),
+            ShowHistory);
+        recent.Content = UI.Glyph("\uE70D", 9);
+        recent.Width = 22;
+        nav.Children.Add(recent);
         nav.Children.Add(up);
 
         crumbs = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(M3.Pad1, 0, M3.Pad1, 0)
+            Margin = new Thickness(M3.Pad2, 0, M3.Pad2, 0)
         };
         crumbScroll = new ScrollViewer
         {
@@ -83,10 +91,11 @@ public sealed partial class MainWindow
             Content = crumbs,
             VerticalAlignment = VerticalAlignment.Center
         };
-        crumbs.SizeChanged += (_, _) => crumbScroll.ScrollToRightEnd();
+        crumbs.SizeChanged += (_, _) => { FitCrumbs(); crumbScroll.ScrollToRightEnd(); };
+        crumbScroll.SizeChanged += (_, _) => { FitCrumbs(); crumbScroll.ScrollToRightEnd(); };
         addressBox = new TextBox
         {
-            Height = 36,
+            Height = Metrics.FieldHeight - 2,
             VerticalContentAlignment = VerticalAlignment.Center,
             Padding = new Thickness(M3.Sp3, 0, M3.Sp3, 0),
             Background = Brushes.Transparent,
@@ -100,7 +109,7 @@ public sealed partial class MainWindow
         };
         addressBox.LostKeyboardFocus += (_, _) => EndEdit();
         addressBox.GotKeyboardFocus += (_, _) => addressPill.BorderBrush = UI.T(M3Role.Primary);
-        addressBox.LostKeyboardFocus += (_, _) => addressPill.BorderBrush = UI.Hairline;
+        addressBox.LostKeyboardFocus += (_, _) => addressPill.BorderBrush = Brushes.Transparent;
         addressBox.KeyDown += (_, e) =>
         {
             if (e.Key == Key.Enter)
@@ -118,12 +127,12 @@ public sealed partial class MainWindow
         var pill =
             addressPill = new Border
             {
-                Height = 36,
-                CornerRadius = new CornerRadius(18),
-                Background = UI.T(M3Role.SurfaceContainer),
-                BorderBrush = UI.Hairline,
+                Height = Metrics.FieldHeight,
+                CornerRadius = new CornerRadius(20),
+                Background = GlassSurface.Field,
+                BorderBrush = Brushes.Transparent,
                 BorderThickness = new Thickness(1),
-                Margin = new Thickness(M3.Sp2, 0, M3.Sp2, 0),
+                Margin = new Thickness(0, 0, Metrics.Gap, 0),
                 Cursor = Cursors.IBeam,
                 ClipToBounds = true,
                 SnapsToDevicePixels = true
@@ -139,7 +148,7 @@ public sealed partial class MainWindow
             if (addressBox.IsVisible)
                 return;
             var button = FindAncestor<Button>(e.OriginalSource as DependencyObject, pill);
-            if (button == null || button == crumbs.Children.OfType<Button>().LastOrDefault())
+            if (button == null || button == currentCrumb)
             {
                 BeginEdit();
                 e.Handled = true;
@@ -167,87 +176,35 @@ public sealed partial class MainWindow
 
     Button NavButton(string glyph, string tip, Action action)
     {
-        var b = UI.Flat(UI.Glyph(glyph, 16), 36, new CornerRadius(18));
+        var b = UI.Flat(UI.Glyph(glyph, 15), 38, new CornerRadius(19));
+        b.Margin = new Thickness(0, 0, 2, 0);
         b.ToolTip = tip;
         b.IsEnabled = false;
         b.Opacity = .38;
-        if (b.Content is TextBlock g)
-            g.Foreground = UI.Accent;
+        Accessible(b, tip);
         b.Click += (_, _) => action();
         return b;
     }
 
+    // Nom lu par les lecteurs d'écran et anneau de focus clavier des boutons à icône.
+    static void Accessible(Button b, string name)
+    {
+        System.Windows.Automation.AutomationProperties.SetName(b, name);
+        b.SetResourceReference(FrameworkElement.FocusVisualStyleProperty, "FocusRing");
+    }
+
+    // Commandes partagées au-dessus, volet(s) au-dessous. Un seul volet : une carte unique. Deux volets : MainWindow.Dual.cs.
     FrameworkElement MainCard()
     {
-        list.Style = (Style)Resources["ListStyle"];
-        list.ItemTemplate = (DataTemplate)Resources["RowTemplate"];
-        list.ItemContainerStyle = (Style)Resources["RowStyle"];
-        list.SelectionMode = SelectionMode.Extended;
-        list.Background = Brushes.Transparent;
-        list.BorderThickness = new Thickness(0);
-        list.Foreground = UI.White;
-        list.FontSize = M3.FontSmall;
-        list.Padding = new Thickness(M3.Pad1, 0, 0, M3.Pad1);
-        VirtualizingPanel.SetIsVirtualizing(list, true);
-        VirtualizingPanel.SetVirtualizationMode(list, VirtualizationMode.Recycling);
-        VirtualizingPanel.SetScrollUnit(list, ScrollUnit.Item);
-        ScrollViewer.SetCanContentScroll(list, true);
-        ScrollViewer.SetVerticalScrollBarVisibility(list, ScrollBarVisibility.Visible);
-        ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
-        list.SelectionChanged += (_, _) => UpdateStatus();
-        if (Perf.Enabled)
-            list.ItemContainerGenerator.StatusChanged += (_,
-                                                          _) =>
-            {
-                if (list.ItemContainerGenerator.Status == System.Windows.Controls.Primitives.GeneratorStatus.ContainersGenerated
-                && !containersLogged)
-                {
-                    containersLogged = true;
-                    Perf.Mark("first containers generated");
-                }
-            };
-        list.MouseDoubleClick += (_, e) =>
-        {
-            if (e.ChangedButton == MouseButton.Left
-                && e.OriginalSource is DependencyObject source
-                && ItemsControl.ContainerFromElement(list, source) is ListBoxItem { DataContext: FileItem item })
-            {
-                clickArm++;
-                Open(item);
-            }
-        };
-        list.KeyDown += (_, e) =>
-        {
-            if (e.Key == Key.Enter
-                && !renameBox.IsKeyboardFocusWithin
-                && Keyboard.Modifiers is ModifierKeys.None or ModifierKeys.Control
-                && list.SelectedItem != null)
-            {
-                OpenSelected(Keyboard.Modifiers == ModifierKeys.Control);
-                e.Handled = true;
-            }
-        };
-
-        listHost = new Grid();
-        listHost.RowDefinitions.Add(new RowDefinition { Height = new GridLength(34) });
-        listHost.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        var header = headerRow = Header();
-        list.SetValue(Grid.RowProperty, 1);
-        listHost.Children.Add(header);
-        listHost.Children.Add(list);
-
         var card = new Grid();
         card.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         card.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        card.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var cmdBar = CommandBar();
-        var statusBar = StatusBar();
-        Grid.SetRow(content, 1);
-        Grid.SetRow(statusBar, 2);
-        card.Children.Add(cmdBar);
-        card.Children.Add(content);
-        card.Children.Add(statusBar);
-        SetView(ParseView(FilesSettings.InitialView()), false);
+        commandCard = new Border { Child = CommandBar(), CornerRadius = new CornerRadius(Metrics.PanelRadius) };
+        PaneGrid();
+        Grid.SetRow(panesHost, 1);
+        card.Children.Add(commandCard);
+        card.Children.Add(panesHost);
+        BuildPane(panes[0]);
         toastText = UI.Text("", M3.FontSmall, UI.T(M3Role.OnSecondaryContainer));
         toast = new Border
         {
@@ -257,27 +214,21 @@ public sealed partial class MainWindow
             Padding = new Thickness(M3.Sp3, 6, M3.Sp3, 6),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Bottom,
-            Margin = new Thickness(0, 0, 0, M3.Sp2),
+            Margin = ToastMargin,
             Visibility = Visibility.Collapsed,
             IsHitTestVisible = false
         };
-        Grid.SetRowSpan(toast, 3);
+        Grid.SetRowSpan(toast, 2);
         card.Children.Add(toast);
-        return new Border
-        {
-            Background = UI.Panel,
-            CornerRadius = new CornerRadius(M3.Normal),
-            Child = card,
-            BorderBrush = UI.Hairline,
-            BorderThickness = new Thickness(1),
-            ClipToBounds = true
-        };
+        mainCard = new Border { Child = card, CornerRadius = new CornerRadius(Metrics.PanelRadius), ClipToBounds = true };
+        PaintPanes();
+        return mainCard;
     }
 
     static ControlTemplate AddressTemplate()
     {
         var border = new FrameworkElementFactory(typeof(Border));
-        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(18));
+        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(20));
         border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
         var host = new FrameworkElementFactory(typeof(ScrollViewer)) { Name = "PART_ContentHost" };
         host.SetValue(Control.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
@@ -288,8 +239,8 @@ public sealed partial class MainWindow
 
     static Button Caption(string glyph, Action action)
     {
-        var b = UI.Flat(UI.Glyph(glyph, 12), 32, new CornerRadius(16));
-        b.Width = 40;
+        var b = UI.Flat(UI.Glyph(glyph, 11), 34, new CornerRadius(17));
+        b.Width = 42;
         b.Click += (_, _) => action();
         WindowChrome.SetIsHitTestVisibleInChrome(b, true);
         return b;
@@ -304,12 +255,14 @@ public sealed partial class MainWindow
         if (hwnd == IntPtr.Zero)
             return;
         var source = HwndSource.FromHwnd(hwnd);
-        if (source?.CompositionTarget != null)
-            source.CompositionTarget.BackgroundColor = Colors.Transparent;
         int dark = Theme.Current.IsDark ? 1 : 0;
         DwmSetWindowAttribute(hwnd, 20, ref dark, 4);
         int corner = 2;
         DwmSetWindowAttribute(hwnd, 33, ref corner, 4);
+        if (GlassBackdrop.IsActive)
+            return;                     // le verre gère lui-même le fond de la fenêtre
+        if (source?.CompositionTarget != null)
+            source.CompositionTarget.BackgroundColor = Colors.Transparent;
         int backdrop = reduced ? 1 : 2;
         DwmSetWindowAttribute(hwnd, 38, ref backdrop, 4);
     }

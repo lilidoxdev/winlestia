@@ -118,16 +118,15 @@ public sealed partial class MainWindow
     const uint OwnTab = 1, OwnPath = 2, OwnExplorer = 3, OwnPin = 4, OwnResetSort = 5;
     static readonly Guid ClsidDragDropHelper = new("4657278A-411B-11d2-839A-00C04FD918D0");
 
-    sealed record DropSpot(string Path, FileItem? Item, TabView? Tab, bool Side);
+    sealed record DropSpot(string Path, FileItem? Item, TabView? Tab, bool Side, FilePane? Pane = null, FolderNode? Node = null);
 
     OleDropTarget? dropTarget;
     ComIDataObject? dndData;
     string[] dndFiles = Array.Empty<string>();
+    ArchiveDrop? dndArchive;
     IDropTargetHelper? dndHelper;
     DropSpot? dndSpot;
     DispatcherTimer? tabTimer;
-    FileItem? dragItem, swallowedPress;
-    Point dragFrom;
     internal Task LastDrop = Task.CompletedTask;
 
     void WireDnd()
@@ -136,65 +135,6 @@ public sealed partial class MainWindow
         ContentRendered += (_, _) => { if (!OwnsDropTarget()) RegisterDrop(); };       // WPF a pu enregistrer le sien entre-temps
         Closed += (_, _) => { Safe.Try(() => RevokeDragDrop(Hwnd)); };
 
-        list.PreviewMouseLeftButtonDown += (_, e) =>
-        {
-            dragItem = null;
-            swallowedPress = null;
-            if (e.ClickCount != 1 || Keyboard.Modifiers != ModifierKeys.None || renaming != null)
-                return;
-            if (e.OriginalSource is not DependencyObject src || ItemsControl.ContainerFromElement(list, src) is not ListBoxItem
-                {
-                    DataContext: FileItem item
-                })
-                return;
-            dragItem = item;
-            dragFrom = e.GetPosition(this);
-            // Appuyer dans une multi-sélection doit la conserver (WPF la réduirait à l'appui) : la sélection est tranchée au
-            // relâchement si aucun glisser n'a démarré.
-            if (list.SelectedItems.Count > 1 && list.SelectedItems.Contains(item))
-            {
-                swallowedPress = item;
-                e.Handled = true;
-                list.Focus();
-            }
-        };
-        list.PreviewMouseMove += (_, e) =>
-        {
-            if (dragItem == null)
-                return;
-            if (e.LeftButton != MouseButtonState.Pressed)
-            {
-                dragItem = null;
-                swallowedPress = null;
-                return;
-            }
-            var d = e.GetPosition(this) - dragFrom;
-            if (Math.Abs(d.X) < SystemParameters.MinimumHorizontalDragDistance
-                && Math.Abs(d.Y) < SystemParameters.MinimumVerticalDragDistance)
-                return;
-            dragItem = null;
-            swallowedPress = null;
-            Dispatcher.BeginInvoke(StartDrag, DispatcherPriority.Input);      // d'abord hors de l'événement d'entrée
-        };
-        list.PreviewMouseLeftButtonUp += (_, _) =>
-        {
-            if (swallowedPress != null)
-            {
-                var item = swallowedPress;
-                list.Select(new[] { item });
-            }
-            dragItem = null;
-            swallowedPress = null;
-        };
-        list.PreviewMouseRightButtonUp += (_, e) =>
-        {
-            var src = e.OriginalSource as DependencyObject;
-            for (var d = src; d != null; d = d is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : null)
-                if (d is ScrollBar)
-                    return;
-            e.Handled = true;
-            Dispatcher.BeginInvoke(() => ShowContextMenu(src), DispatcherPriority.Input);
-        };
     }
 
     // ---- enregistrement de la cible de dépôt ----
@@ -267,8 +207,10 @@ public sealed partial class MainWindow
     internal int DndEnter(ComIDataObject data, int key, NPoint pt, int allowed)
     {
         DndReset();
+        dndRight = (key & MK_RBUTTON) != 0;
         dndData = data;
         dndFiles = ReadFiles(data);
+        dndArchive = dndFiles.Length == 0 ? ReadArchiveDrop(data) : null;
         try
         {
             dndHelper = (IDropTargetHelper)Activator.CreateInstance(Type.GetTypeFromCLSID(ClsidDragDropHelper)!)!;
@@ -287,8 +229,11 @@ public sealed partial class MainWindow
 
     internal int DndOver(int key, NPoint pt, int allowed, bool helper)
     {
-        var spot = dndFiles.Length == 0 ? null : SpotAt(pt);
-        int effect = spot == null ? 0 : DecideEffect(dndFiles, spot.Path, key, allowed);
+        var spot = dndFiles.Length == 0 && dndArchive == null ? null : SpotAt(pt);
+        int effect = spot == null ? 0
+            : dndArchive != null ? ArchiveDropEffect(spot.Path, allowed)
+                : dndRight ? RightEffect(dndFiles, spot.Path, allowed)
+                : DecideEffect(dndFiles, spot.Path, key, allowed);
         SetHot(effect != 0 ? spot : null);
         if (helper)
         {
@@ -321,8 +266,13 @@ public sealed partial class MainWindow
     {
         var files = ReadFiles(data);
         dndFiles = files;
-        var spot = files.Length == 0 ? null : SpotAt(pt);
-        int effect = spot == null ? 0 : DecideEffect(files, spot.Path, key, allowed);
+        // Relu et revalidé au dépôt : la valeur vue à l'entrée ne sert qu'au survol.
+        var archive = files.Length == 0 ? ReadArchiveDrop(data) : null;
+        var spot = files.Length == 0 && archive == null ? null : SpotAt(pt);
+        int effect = spot == null ? 0
+            : archive != null ? ArchiveDropEffect(spot.Path, allowed)
+                : dndRight ? RightEffect(files, spot.Path, allowed)
+                : DecideEffect(files, spot.Path, key, allowed);
         try
         {
             dndHelper?.Drop(data, ref pt, effect);
@@ -331,10 +281,26 @@ public sealed partial class MainWindow
         {
             App.LogLine("MainWindow.Dnd.DndDrop : " + ex.GetType().Name + ": " + ex.Message);
         }
+        bool right = dndRight;
         DndReset();
         if (effect == 0 || spot == null)
             return 0;
-        LastDrop = RunDrop(files, spot.Path, effect == DROPEFFECT_MOVE);
+        if (archive != null)
+        {
+            LastDrop = DropArchiveAsync(archive, spot.Path, spot.Pane);
+            return effect;
+        }
+        if (right)
+        {
+            LastDrop = RunRightDrop(files, spot.Path, allowed, spot.Pane);
+            return 0;                       // rien n'est encore choisi : la source ne doit rien supprimer
+        }
+        if (effect == DROPEFFECT_LINK)
+        {
+            LastDrop = RunLinkDrop(files, spot.Path, spot.Pane);
+            return effect;
+        }
+        LastDrop = RunDrop(files, spot.Path, effect == DROPEFFECT_MOVE, spot.Pane);
         // Le déplacement est effectué ici, par FileOps : on annonce NONE pour qu'une source qui supprime sur MOVE (convention du
         // déplacement optimisé) ne retire jamais rien elle-même.
         return effect == DROPEFFECT_MOVE ? 0 : effect;
@@ -350,5 +316,7 @@ public sealed partial class MainWindow
         }
         dndData = null;
         dndFiles = Array.Empty<string>();
+        dndArchive = null;
+        dndRight = false;
     }
 }

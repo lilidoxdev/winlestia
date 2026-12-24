@@ -4,10 +4,12 @@
 // Propriétaire = Winlestia.Files.exe : c'est le seul artefact que l'installeur livre et que le désinstalleur / la garde de plantage
 // peuvent appeler sans backend ni UI.
 //
-// Clés écrites (sous <Base>\<ClassesPath>, normalement HKCU\Software\Classes), uniquement pour Directory et Drive, JAMAIS Folder :
+// Clés écrites (sous <Base>\<ClassesPath>, normalement HKCU\Software\Classes), pour Directory, Drive et CompressedFolder, JAMAIS Folder
+// ni UserChoice / .zip / .7z / .rar (le choix WinRAR de l'utilisateur reste) :
 //   <T>\shell                      (Default) = winlestia
 //   <T>\shell\winlestia            (Default) = MUIVerb = "Ouvrir avec Winlestia Fichiers", Icon = "<exe>",0
 //   <T>\shell\winlestia\command    (Default) = "<exe>" "%1"
+// CompressedFolder : notre verbe par défaut a sa propre commande, le DelegateExecute HKLM du verbe Open n'est donc pas appelé.
 // Tout est relatif à Options, donc les tests tournent sur un bac à sable comme HKCU\Software\WinlestiaTest\Sandbox\Classes (aucun effet
 // sur le shell).
 using System;
@@ -27,6 +29,8 @@ internal sealed class HandlerOptions
     internal string ClassesPath = @"Software\Classes";
     internal string BackupPath = Path.Combine(FilesHandler.DataDir, "handler-backup.json");
     internal bool Notify = true;           // SHChangeNotify ; jamais pour une racine de bac à sable
+    // Exe à nous en plus de celui de la sauvegarde : un verbe winlestia qui lance autre chose n'est jamais touché.
+    internal string[] OwnExes = { Path.Combine(AppContext.BaseDirectory, "Winlestia.Files.exe") };
 
     // La surcharge de sauvegarde n'est honorée que sous %TEMP% (tout le reste est ignoré).
     internal static bool UnderTemp(string path)
@@ -63,7 +67,7 @@ internal sealed record HandlerResult(bool Ok, string Message);
 internal static class FilesHandler
 {
     internal const string Verb = "winlestia", Label = "Ouvrir avec Winlestia Fichiers";
-    static readonly string[] Targets = { "Directory", "Drive" };
+    static readonly string[] Targets = { "Directory", "Drive", "CompressedFolder" };
 
     internal static string DataDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Winlestia",
         "Files");
@@ -124,7 +128,7 @@ internal static class FilesHandler
 
     internal static bool BackupExists(HandlerOptions o) => File.Exists(o.BackupPath);
 
-    // Vrai quand Directory et Drive pointent tous deux exactement vers cet exe.
+    // Vrai quand toutes les cibles pointent exactement vers cet exe.
     internal static bool IsRegistered(HandlerOptions o, string exe)
     {
         foreach (var t in Targets)
@@ -153,6 +157,25 @@ internal static class FilesHandler
         }
         return false;
     }
+
+    // Depuis notre enregistrement, l'utilisateur a-t-il donné un de ces types à un autre gestionnaire ?
+    internal static bool ChosenElsewhere(HandlerOptions o)
+    {
+        if (LoadBackup(o.BackupPath) is not { } backup)
+            return false;
+        foreach (var t in Targets)
+        {
+            if (!backup.Entries.ContainsKey(t))
+                continue;
+            using var shell = o.Base.OpenSubKey(P(o, t + @"\shell"));
+            if (IsOtherDefault(shell?.GetValue("") as string))
+                return true;
+        }
+        return false;
+    }
+
+    static bool IsOtherDefault(string? value) =>
+        !string.IsNullOrEmpty(value) && !string.Equals(value, Verb, StringComparison.OrdinalIgnoreCase);
 
     // ---- register ----------------------------------------------------------------------------------------------
 
@@ -197,11 +220,24 @@ internal static class FilesHandler
                 return new(false, "exe not found: " + exe);
             var backup = LoadBackup(o.BackupPath);
             bool fresh = backup == null;
-            if (backup == null)
-            {                       // idempotent : une sauvegarde existante contient les VRAIS originaux et n'est jamais écrasée
-                backup = new Backup { Exe = exe };
-                foreach (var t in Targets)
-                    backup.Entries[t] = Capture(o, t);
+            backup ??= new Backup { Exe = exe };
+            // Idempotent : les VRAIS originaux déjà sauvegardés ne sont jamais écrasés ; une ancienne sauvegarde est complétée.
+            var missing = Array.FindAll(Targets, t => !backup.Entries.ContainsKey(t));
+            bool changed = missing.Length > 0;
+            foreach (var t in missing)
+                backup.Entries[t] = Capture(o, t);
+            // Activation demandée alors qu'un autre choix a été fait entre-temps : c'est lui qu'il faudra rendre.
+            foreach (var t in Targets)
+            {
+                var now = Capture(o, t);
+                if (!now.DefaultExisted || !IsOtherDefault(now.Default))
+                    continue;
+                var kept = backup.Entries[t];
+                (kept.DefaultExisted, kept.Default, kept.DefaultKind) = (true, now.Default, now.DefaultKind);
+                changed = true;
+            }
+            if (changed)
+            {
                 touched = true;
                 // sauvegarde d'abord, clés ensuite : un plantage entre les deux ne laisse rien à annuler
                 WriteBackup(o.BackupPath, backup);
@@ -267,12 +303,40 @@ internal static class FilesHandler
 
     internal static HandlerResult Restore(HandlerOptions o) => Locked(() => RestoreCore(o));
 
+    // Restauration demandée par l'utilisateur (--restore-taskbar, comme le secours natif) : le témoin laissé au backend
+    // désactive la préférence, pour que le démarrage suivant ne réinscrive pas Fichiers.
+    internal static HandlerResult RestoreRequested(HandlerOptions o)
+    {
+        bool active = IsActive(o);
+        var r = Restore(o);
+        if (active)
+        {
+            string dir = Path.GetDirectoryName(o.BackupPath)!;
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, FilesHandlerGuard.RescuedFile), "");
+        }
+        return r;
+    }
+
+    // Même règle que Restore-FolderHandler.ps1 et FolderRescueCore.h.
+    static bool ForeignVerb(HandlerOptions o, Backup? backup, string t)
+    {
+        using var cmd = o.Base.OpenSubKey(P(o, t + @"\shell\" + Verb + @"\command"));
+        if (cmd?.GetValue("") is not string line || line.Length == 0)
+            return false;
+        foreach (var exe in o.OwnExes)
+            if (line.StartsWith("\"" + exe + "\"", StringComparison.OrdinalIgnoreCase))
+                return false;
+        return backup is not { Exe.Length: > 0 } || !line.StartsWith("\"" + backup.Exe + "\"", StringComparison.OrdinalIgnoreCase);
+    }
+
     // Par cible : (Default) d'abord, puis notre clé de verbe, pour que le shell n'ait jamais un Default nommant un verbe absent. Un
     // Default qui n'est ni le nôtre ni absent a été posé par quelqu'un d'autre depuis : conservé.
     static HandlerResult RestoreCore(HandlerOptions o)
     {
         var errors = new List<string>();
         bool changed = false;
+        int skipped = 0;
         Backup? backup = LoadBackup(o.BackupPath);
         foreach (var t in Targets)
         {
@@ -281,6 +345,11 @@ internal static class FilesHandler
                 Entry? e = null;
                 backup?.Entries.TryGetValue(t, out e);
                 string shellPath = P(o, t + @"\shell");
+                if (ForeignVerb(o, backup, t))
+                {
+                    skipped++;
+                    continue;
+                }
                 using (var shell = o.Base.OpenSubKey(shellPath, true))
                 {
                     if (shell != null)
@@ -325,6 +394,10 @@ internal static class FilesHandler
         }
         if (errors.Count > 0)
             return new(false, string.Join("; ", errors));   // garder la sauvegarde : une nouvelle tentative connaît encore les originaux
+        if (changed && o.Notify)
+            NotifyAssoc();
+        if (skipped > 0)   // la sauvegarde reste : une cible ignorée pourra encore être rendue
+            return new(true, "restored (" + skipped + " foreign verb(s) left, backup kept)");
         try
         {
             if (File.Exists(o.BackupPath))
@@ -334,8 +407,6 @@ internal static class FilesHandler
         {
             // Nettoyage au mieux : la sauvegarde a pu disparaître ou être verrouillée.
         }
-        if (changed && o.Notify)
-            NotifyAssoc();
         return new(true, backup == null ? (changed ? "restored (no backup: our keys removed)" : "nothing to restore") : "restored");
     }
 

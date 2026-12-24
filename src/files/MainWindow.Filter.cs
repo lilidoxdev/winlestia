@@ -66,7 +66,12 @@ public sealed partial class MainWindow
             {
                 if (!Active.CancelDeep())
                     ClearFilter(true);
-                UpdateStatus();
+                ActivePane.UpdateStatus();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Tab && Keyboard.Modifiers == ModifierKeys.None && chips.IsOpen)
+            {
+                chipsRow.Children.OfType<Button>().FirstOrDefault()?.Focus();
                 e.Handled = true;
             }
             else if (e.Key is Key.Down or Key.Enter)
@@ -77,12 +82,22 @@ public sealed partial class MainWindow
                 e.Handled = true;
             }
         };
-        filterBox.GotKeyboardFocus += (_, _) => filterHost.BorderBrush = UI.T(M3Role.Primary);
-        filterBox.LostKeyboardFocus += (_, _) => filterHost.BorderBrush = UI.Hairline;
+        filterBox.GotKeyboardFocus += (_, _) =>
+        {
+            filterHost.BorderBrush = UI.T(M3Role.Primary);
+            ShowChips(true);
+        };
+        filterBox.LostKeyboardFocus += (_, _) =>
+        {
+            filterHost.BorderBrush = Brushes.Transparent;
+            if (!chipsHost.IsKeyboardFocusWithin)
+                ShowChips(false);
+        };
         filterClose = UI.Flat(UI.Glyph("", 10), 24, new CornerRadius(12));
         filterClose.Width = 24;
         filterClose.Margin = new Thickness(0, 0, M3.Pad1, 0);
         filterClose.ToolTip = L.Tip("filter.clear", "Esc");
+        System.Windows.Automation.AutomationProperties.SetName(filterClose, L.T("filter.clear"));
         filterClose.Click += (_, _) => ClearFilter(true);
         deepToggle = UI.Flat(L.T("filter.subfolders"), 24, new CornerRadius(12));
         deepToggle.Margin = new Thickness(0, 0, M3.Pad1, 0);
@@ -106,15 +121,16 @@ public sealed partial class MainWindow
         // Toujours visible, à droite de la zone d'adresse ; même fond surfaceContainer, bordure d'accent quand il a le focus.
         filterHost = new Border
         {
-            Height = 36,
-            Width = 250,
-            CornerRadius = new CornerRadius(18),
-            Background = UI.T(M3Role.SurfaceContainer),
-            BorderBrush = UI.Hairline,
+            Height = Metrics.FieldHeight,
+            Width = Metrics.SearchMax,
+            CornerRadius = new CornerRadius(20),
+            Background = GlassSurface.Field,
+            BorderBrush = Brushes.Transparent,
             BorderThickness = new Thickness(1),
             Child = row,
             SnapsToDevicePixels = true
         };
+        BuildChips();
         UpdateFilterChrome();
         return filterHost;
     }
@@ -128,7 +144,15 @@ public sealed partial class MainWindow
             return;
         bool has = filterBox.Text.Length > 0;
         searchHint.Visibility = has ? Visibility.Collapsed : Visibility.Visible;
+        PaintChips();
         filterClose.Visibility = deepToggle.Visibility = has ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    // Frappe en attente : appliquée au volet où elle a été faite avant d'en changer.
+    void FlushFilter()
+    {
+        if (filterTimer is { IsEnabled: true })
+            ApplyFilter(null, EventArgs.Empty);
     }
 
     void ApplyFilter(object? sender, EventArgs e)
@@ -195,14 +219,13 @@ public sealed partial class MainWindow
     protected override void OnPreviewTextInput(TextCompositionEventArgs e)
     {
         base.OnPreviewTextInput(e);
-        if (e.Handled || activeView == null || e.Text.Length == 0 || char.IsControl(e.Text[0]) || char.IsWhiteSpace(e.Text[0]))
+        if (e.Handled || activeView == null || e.Text.Length == 0 || char.IsControl(e.Text[0]))
             return;
         if (!list.IsKeyboardFocusWithin || renameBox.IsKeyboardFocusWithin || addressBox.IsKeyboardFocusWithin)
             return;
-        ShowFilter(e.Text);
-        e.Handled = true;
+        e.Handled = ActivePane.TypeTo(e.Text, e.Timestamp);
     }
 
-    FrameworkElement NoResult(FolderTab tab) =>
+    internal FrameworkElement NoResult(FolderTab tab) =>
         UI.EmptyState("", "", L.T("filter.none"), L.T("filter.none.body", tab.Filter));
 }

@@ -75,7 +75,14 @@ internal interface IContextMenu3
     [PreserveSig] int HandleMenuMsg2(uint msg, IntPtr wParam, IntPtr lParam, out IntPtr result);
 }
 
-// Les éléments (ou un dossier) d'un seul parent : IShellFolder + PIDL enfants, tous libérés dans Dispose.
+[ComImport, Guid("b63ea76d-1f85-456f-a19c-48159efa858b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IShellItemArray
+{
+    [PreserveSig] int BindToHandler(IntPtr pbc, ref Guid bhid, ref Guid riid, out IntPtr ppv);
+}
+
+// Les éléments (ou un dossier), libérés dans Dispose. Un seul parent : IShellFolder + PIDL enfants. Plusieurs parents (résultats de
+// recherche) : tableau d'éléments du shell, qui accepte des PIDL absolus de dossiers différents.
 internal sealed class ShellItems : IDisposable
 {
     static Guid iidFolder = new("000214E6-0000-0000-C000-000000000046");
@@ -88,33 +95,42 @@ internal sealed class ShellItems : IDisposable
     [DllImport("shell32.dll")] static extern int SHBindToParent(IntPtr pidl, ref Guid riid, out IntPtr ppv, out IntPtr pidlLast);
     [DllImport("ole32.dll")] static extern void CoTaskMemFree(IntPtr pointer);
 
+    [DllImport("shell32.dll")]
+    static extern int SHCreateShellItemArrayFromIDLists(uint count, IntPtr[] pidls, out IShellItemArray? array);
+    static Guid bhidData = new("b8c0bd9f-ed24-455c-83e6-d5390c4fe8c4");
+
     readonly List<IntPtr> full = new();
     readonly List<IntPtr> children = new();
     IShellFolder? folder;
+    IShellItemArray? several;   // non nul : les éléments viennent de plusieurs dossiers
     bool background, disposed;
     // les objets COM ci-dessous vivent dans ce STA ; les appeler depuis un autre thread ou après Dispose est un plantage natif, pas une
     // exception
     readonly int owner = Environment.CurrentManagedThreadId;
-    string? parentDir;
 
-    // Éléments d'un même dossier (tous les chemins doivent partager le parent ; le premier décide). Null si rien ne s'analyse.
+    static string ParentOf(string path) => System.IO.Path.GetDirectoryName(path) ?? "";
+
+    // Null si rien ne s'analyse. `Count` dit combien d'éléments sont réellement portés : un chemin disparu n'en fait pas partie.
+    // Null aussi pour un nom que Windows confondrait avec son voisin : le menu ou le glisser agirait sur celui-ci.
     internal static ShellItems? Of(IReadOnlyList<string> paths)
     {
+        if (FileOps.Ambiguous(paths) != null)
+            return null;
         var s = new ShellItems();
         try
         {
+            // Les PIDL enfants sont relatifs à UN dossier : un chemin d'un autre parent serait confié au mauvais IShellFolder
+            // (violation d'accès dans GetUIObjectOf).
+            bool mixed = false;
+            foreach (var path in paths)
+                mixed |= !string.Equals(ParentOf(paths[0]), ParentOf(path), StringComparison.OrdinalIgnoreCase);
             foreach (var path in paths)
             {
-                // Les PIDL enfants sont relatifs à UN dossier : un chemin d'un autre parent serait confié au mauvais IShellFolder
-                // (violation d'accès dans GetUIObjectOf).
-                string dir = System.IO.Path.GetDirectoryName(path) ?? "";
-                if (s.parentDir == null)
-                    s.parentDir = dir;
-                else if (!string.Equals(s.parentDir, dir, StringComparison.OrdinalIgnoreCase))
-                    continue;
                 if (SHParseDisplayName(path, IntPtr.Zero, out var pidl, 0, out _) != 0 || pidl == IntPtr.Zero)
                     continue;
                 s.full.Add(pidl);
+                if (mixed)
+                    continue;
                 if (SHBindToParent(pidl, ref iidFolder, out var ppv, out var last) != 0)
                     continue;
                 if (s.folder == null)
@@ -131,6 +147,9 @@ internal sealed class ShellItems : IDisposable
             }
             if (s.folder != null && s.children.Count > 0)
                 return s;
+            if (mixed && s.full.Count > 0 && SHCreateShellItemArrayFromIDLists((uint)s.full.Count, s.full.ToArray(), out s.several) == 0
+                && s.several != null)
+                return s;
         }
         catch (Exception ex) { App.CrashLog(ex); }
         s.Dispose();
@@ -140,6 +159,8 @@ internal sealed class ShellItems : IDisposable
     // Le dossier lui-même (menu de fond).
     internal static ShellItems? OfFolder(string path)
     {
+        if (Links.Ambiguous(path) != null)
+            return null;
         var s = new ShellItems { background = true };
         try
         {
@@ -170,12 +191,18 @@ internal sealed class ShellItems : IDisposable
     }
 
     internal bool IsBackground => background;
-    internal int Count => children.Count;
+    internal int Count => several != null ? full.Count : children.Count;
 
     // Pointeur d'interface brut (l'appelant libère avec Marshal.Release), ou Zero.
     internal IntPtr Ui(Guid iid, IntPtr hwnd)
     {
-        if (disposed || folder == null || Environment.CurrentManagedThreadId != owner || (!background && children.Count == 0))
+        if (disposed || Environment.CurrentManagedThreadId != owner)
+            return IntPtr.Zero;
+        // Plusieurs dossiers : Windows donne les données de tous les éléments, mais aucun menu commun (l'appelant prévient).
+        if (several != null)
+            return iid == IidDataObject && several.BindToHandler(IntPtr.Zero, ref bhidData, ref iid, out var bound) == 0
+                ? bound : IntPtr.Zero;
+        if (folder == null || (!background && children.Count == 0))
             return IntPtr.Zero;
         int hr = background ? folder.CreateViewObject(hwnd, ref iid, out var p) : folder.GetUIObjectOf(hwnd, (uint)children.Count,
             children.ToArray(), ref iid, IntPtr.Zero, out p);
@@ -206,6 +233,11 @@ internal sealed class ShellItems : IDisposable
         {
             Safe.Try(() => Marshal.FinalReleaseComObject(folder));
             folder = null;
+        }
+        if (several != null)
+        {
+            Safe.Try(() => Marshal.FinalReleaseComObject(several));
+            several = null;
         }
         foreach (var p in full)
             CoTaskMemFree(p);
@@ -286,7 +318,8 @@ internal sealed class ShellMenu : IDisposable
     static int builds;
     internal static int Builds => Volatile.Read(ref builds);
 
-    internal static ShellMenu? Create(IntPtr hwnd, ShellItems items, bool extended)
+    // `renamable` : faux pour une cible hors de la liste (lecteur, favori, arbre), que rien ici ne peut renommer sur place.
+    internal static ShellMenu? Create(IntPtr hwnd, ShellItems items, bool extended, bool renamable = true)
     {
         var m = new ShellMenu(items);
         try
@@ -306,7 +339,7 @@ internal sealed class ShellMenu : IDisposable
             m.c2 = m.com as IContextMenu2;
             m.c3 = m.com as IContextMenu3;
             m.menu = CreatePopupMenu();
-            uint flags = (items.IsBackground ? 0u : CMF_CANRENAME) | (extended ? CMF_EXTENDEDVERBS : 0);
+            uint flags = (items.IsBackground || !renamable ? 0u : CMF_CANRENAME) | (extended ? CMF_EXTENDEDVERBS : 0);
             Interlocked.Increment(ref builds);
             if (m.c1.QueryContextMenu(m.menu, 0, First, Last, flags) < 0)
             {
@@ -332,6 +365,7 @@ internal sealed class ShellMenu : IDisposable
     // dont les extensions ont besoin ("Ouvrir avec", "Envoyer vers", "Nouveau").
     internal uint Track(IntPtr hwnd, int x, int y)
     {
+        shiftFree = !ShiftDown;
         var source = HwndSource.FromHwnd(hwnd);
         source?.AddHook(Hook);
         try
@@ -342,8 +376,17 @@ internal sealed class ShellMenu : IDisposable
         finally { source?.RemoveHook(Hook); }
     }
 
+    const int WM_MENUSELECT = 0x011F, WM_ENTERIDLE = 0x0121;
+    [DllImport("user32.dll", EntryPoint = "GetAsyncKeyState")] static extern short KeyNow(int key);
+    static bool ShiftDown => (KeyNow(0x10) & 0x8000) != 0;
+    bool shiftFree;   // Maj a été vu relâché depuis l'ouverture
+
+    internal bool PermanentNow() => WindowRules.Permanent(shiftFree, ShiftDown);
+
     IntPtr Hook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
+        if (msg is WM_MENUSELECT or WM_ENTERIDLE)
+            shiftFree |= !ShiftDown;
         if (msg != WM_INITMENUPOPUP && msg != WM_DRAWITEM && msg != WM_MEASUREITEM && msg != WM_MENUCHAR)
             return IntPtr.Zero;
         try

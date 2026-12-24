@@ -143,6 +143,7 @@ public sealed partial class MainWindow
         await PasteAsync(dest);
         string copied = Path.Combine(dest, "c.log");
         await WaitFor(() => File.Exists(copied));
+        await Task.Delay(PauseBreveMs);   // la photo du journal est prise en arrière-plan, juste après la copie
         File.SetLastWriteTimeUtc(copied, DateTime.UtcNow.AddHours(1));
         string r2 = await UndoAsync();
         Check("(1b) undo of a copy refuses when the copy was modified", File.Exists(copied) && r2.Contains("modifié"), r2);
@@ -228,7 +229,7 @@ public sealed partial class MainWindow
         Check("(4) Ctrl+Maj+3 = medium icons", CurrentView == ViewMode.Medium);
         Press(Key.D5, ModifierKeys.Control | ModifierKeys.Shift);
         Check("(4) Ctrl+Maj+5 = list", CurrentView == ViewMode.List);
-        Check("(4) view saved in settings.json under 'view'", SettingsText().Contains("\"view\": \"list\""));
+        Check("(4) view remembered for this folder", Prefs.Get(Active.Location, CommonView()).View == "list");
         Press(Key.D6, ModifierKeys.Control | ModifierKeys.Shift);
         Check("(4) Ctrl+Maj+6 = details", CurrentView == ViewMode.Details);
         FilesSettings.Reload();
@@ -238,19 +239,20 @@ public sealed partial class MainWindow
         Check("(4) folder size empty, file size in Ko/Mo",
               string.IsNullOrEmpty(di.SizeText) && fi.SizeText.Length > 0,
               $"dir '{di.SizeText}' file '{fi.SizeText}'");
-        double w0 = ColumnLayout.Instance.ModW.Value;
-        ColumnLayout.Instance.Resize("mod", 30);
-        Check("(4) column resize changes the layout width", ColumnLayout.Instance.ModW.Value != w0,
-            $"{w0} -> {ColumnLayout.Instance.ModW.Value}");
-        ColumnLayout.Instance.Resize("mod", -30);
+        double w0 = ActivePane.Layout.ModW.Value;
+        ActivePane.Layout.Resize("mod", 30);
+        Check("(4) column resize changes the layout width", ActivePane.Layout.ModW.Value != w0,
+            $"{w0} -> {ActivePane.Layout.ModW.Value}");
+        ActivePane.Layout.Resize("mod", -30);
         ApplySort(Active.Sort with
         {
             Column = SortColumn.Name,
             Ascending = true
         });
-        await WaitFor(() => chevrons[0].Visibility == Visibility.Visible, 2000);
+        await WaitFor(() => ActivePane.Chevrons[0]!.Visibility == Visibility.Visible, 2000);
         Check("(4) header click sort = persisted sort (name) with a chevron",
-              Active.Sort.Column == SortColumn.Name && chevrons[0].Visibility == Visibility.Visible && SettingsText().Contains("\"sort\""),
+              Active.Sort.Column == SortColumn.Name && ActivePane.Chevrons[0]!.Visibility == Visibility.Visible
+                  && Prefs.Get(Active.Location, CommonView()).Sort == Active.Sort,
               Active.Sort.ToString());
         ResetSort();
 
@@ -271,21 +273,21 @@ public sealed partial class MainWindow
         list.UpdateLayout();
         list.UnselectAll();
         int n = Active.Items.Count;
-        RubberStart(new Point(300, 32 * 4 + 20), false);
-        RubberMove(new Point(120, 32 * 1 + 5));
-        RubberEnd();
+        ActivePane.RubberStart(new Point(300, 32 * 4 + 20), false);
+        ActivePane.RubberMove(new Point(120, 32 * 1 + 5));
+        ActivePane.RubberEnd();
         Check("(5) rectangle (details) selects rows 1..4",
               list.SelectedItems.Count == Math.Min(4, n - 1) && list.SelectedItems.Contains(Active.Items[1]),
               $"{list.SelectedItems.Count}");
         int before = list.SelectedItems.Count;
-        RubberStart(new Point(300, 32 * 6 + 5), true);
-        RubberMove(new Point(120, 32 * 6 + 20));
-        RubberEnd();
+        ActivePane.RubberStart(new Point(300, 32 * 6 + 5), true);
+        ActivePane.RubberMove(new Point(120, 32 * 6 + 20));
+        ActivePane.RubberEnd();
         Check("(5) Ctrl+rectangle adds to the selection",
               list.SelectedItems.Count >= before && (n <= 6 || list.SelectedItems.Contains(Active.Items[6])),
               $"{before} -> {list.SelectedItems.Count}");
-        RubberStart(new Point(300, 700), false);
-        RubberEnd();
+        ActivePane.RubberStart(new Point(300, 700), false);
+        ActivePane.RubberEnd();
         Check("(5) plain click on empty space deselects", list.SelectedItems.Count == 0);
         foreach (var vm in new[] { ViewMode.Large, ViewMode.Medium, ViewMode.List })
         {
@@ -293,10 +295,10 @@ public sealed partial class MainWindow
             await Task.Delay(PauseAnimationLongueMs);
             list.UpdateLayout();
             list.UnselectAll();
-            var c = Cell;
-            RubberStart(new Point(2, 2), false);
-            RubberMove(new Point(c.W * 1.5, c.H * 0.5));
-            RubberEnd();
+            var c = ActivePane.Cell;
+            ActivePane.RubberStart(new Point(2, 2), false);
+            ActivePane.RubberMove(new Point(c.W * 1.5, c.H * 0.5));
+            ActivePane.RubberEnd();
             Check($"(5) rectangle in {vm} selects the first 2 cells", list.SelectedItems.Count == Math.Min(2, n) && n > 0,
                 $"{list.SelectedItems.Count}");
         }
@@ -334,12 +336,13 @@ public sealed partial class MainWindow
         Safe.Try(() => Directory.Delete(pinDir));
         fake.Insert(0, (@"Q:\", "Faux", 50L << 30, 100L << 30));
         Active.Go(ThisPc.Path);
-        await WaitFor(() => thisPcWrap != null && ThisPcCards.Count > 0, 4000);
+        await WaitFor(() => ActivePane.ThisPcWrap != null && ActivePane.ThisPcCards.Count > 0, 4000);
         Check("(6) 'Ce PC' cards: Error bar above 90 % only",
-              ThisPcCards.Any(c => c.Root == @"R:\" && c.Alert) && ThisPcCards.Any(c => c.Root == @"Q:\" && !c.Alert),
-              string.Join(",", ThisPcCards.Select(c => $"{c.Root}{c.Used:P0}")));
+              ActivePane.ThisPcCards.Any(c => c.Root == @"R:\" && c.Alert) && ActivePane.ThisPcCards.Any(c => c.Root == @"Q:\" && !c.Alert),
+              string.Join(",", ActivePane.ThisPcCards.Select(c => $"{c.Root}{c.Used:P0}")));
         Check("(6) 'Ce PC' title, crumb and page",
-              Active.Title == "Ce PC" && CrumbLabels().SequenceEqual(new[] { "Ce PC" }) && ReferenceEquals(content.Child, thisPcPage),
+              Active.Title == "Ce PC" && CrumbLabels().SequenceEqual(new[] { "Ce PC" })
+                  && ReferenceEquals(ActivePane.Host.Child, ActivePane.ThisPcPage),
               Active.Title + "|" + string.Join(",", CrumbLabels()));
         Check("(6) address 'Ce PC' resolves", ResolveAddress("Ce PC") is (AddressKind.Folder, var pcv) && pcv == ThisPc.Path);
         Sidebar.DriveSource = null;
@@ -364,12 +367,13 @@ public sealed partial class MainWindow
         Check("(7) file: 'Ouvrir avec', shortcut on the right, native menu entry",
               Has(mF, "Ouvrir avec") && Has(mF, "Copier\tCtrl+C") && Has(mF, "Afficher plus d'options\tMaj+F10"));
         Check("(7) folder: new tab, no 'Ouvrir avec'", Has(mD, "Ouvrir dans un nouvel onglet") && !Has(mD, "Ouvrir avec"));
-        Check("(7) multi-selection: no 'Ouvrir avec', no rename", !Has(mM, "Ouvrir avec") && !Has(mM, "Renommer") && Has(mM, "Supprimer"));
+        Check("(7) multi-selection: no 'Ouvrir avec', batch rename", !Has(mM, "Ouvrir avec") && Has(mM, "Renommer")
+            && Has(mM, "Supprimer"));
         Check("(7) background: new folder, paste, sort and view submenus",
               Has(mB, "Nouveau dossier")
                   && Has(mB, "Coller")
                   && mB.Any(i => i?.Text == "Trier par" && i.Sub?.Count > 0)
-                  && mB.Any(i => i?.Text == "Affichage" && i.Sub?.Count == 4));
+                  && mB.Any(i => i?.Text == "Affichage" && i.Sub?.Count == 8));
         Check("(7) drive: open, properties", Has(mV, "Ouvrir") && Has(mV, "Propriétés"));
         await RunContext(CxViewBase + 2, new List<FileItem>(), true);
         Check("(7) menu id switches the view", CurrentView == ViewMode.Medium);

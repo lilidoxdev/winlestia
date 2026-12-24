@@ -25,7 +25,14 @@ public sealed partial class MainWindow : Window
 
     sealed class TabView
     {
-        internal readonly FolderTab Tab = new();
+        internal FolderTab Tab = new();
+        internal TextBlock Icon = null!;
+        internal FolderTab? Second;             // dossier du second volet, créé à sa première apparition
+        internal int Index;                     // volet actif de cet onglet
+        internal string Start = "";
+        internal FolderTab Active => At(Index);
+        internal FolderTab At(int index) => index == 1 && Second != null ? Second : Tab;
+        internal IEnumerable<FolderTab> Folders => Second == null ? new[] { Tab } : new[] { Tab, Second };
         internal Border Pill = null!;
         internal TextBlock Title = null!;
         internal bool Hot, Drop;
@@ -33,14 +40,8 @@ public sealed partial class MainWindow : Window
 
     readonly List<TabView> tabs = new();
     TabView activeView = null!;
-    FolderTab Active => activeView.Tab;
+    FolderTab Active => activeView.Active;
     readonly StackPanel tabStrip = new() { Orientation = Orientation.Horizontal };
-    readonly BulkListBox list = new();
-    readonly Border content = new();
-    readonly TextBlock status = UI.Text("", M3.FontSmall, UI.Label);
-    readonly TextBlock[] chevrons = new TextBlock[4];
-    Grid listHost = null!;
-    FrameworkElement headerRow = null!;
     Button sortButton = null!;
     Border addressPill = null!;
     Button back = null!, forward = null!, up = null!, plus = null!;
@@ -48,13 +49,19 @@ public sealed partial class MainWindow : Window
     ScrollViewer crumbScroll = null!;
     TextBox addressBox = null!;
     Sidebar sidebar = null!;
-    bool containersLogged, shownOnce;
-    string shownKey = "", crumbPath = "";
+    ColumnDefinition sidebarColumn = null!;
+    // Volet d'aperçu : colonne Auto à droite de la carte (MainWindow.Preview.cs).
+    readonly Border previewHost = new() { Visibility = Visibility.Collapsed };
+    bool? sidebarChoice;          // null : la largeur de la fenêtre décide ; sinon le choix fait avec le bouton
+    bool shownOnce;
+    string crumbPath = "";
     readonly bool reduced = M3.ReducedEffects;
 
     internal MainWindow(string? path)
     {   // null : préchargement masqué, pas encore d'onglet
         Perf.Mark("ctor begin");
+        dual = FilesSettings.Data.DualPane;
+        panes.Add(new FilePane(this, 0));
         Title = L.T("app.title") + (path == null ? "" : " - " + path);
         WindowStyle = WindowStyle.None;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -72,11 +79,12 @@ public sealed partial class MainWindow : Window
         {
             App.LogLine("MainWindow.MainWindow : " + ex.GetType().Name + ": " + ex.Message);
         }
-        Background = UI.T(M3Role.Surface, reduced ? (byte)255 : (byte)0xEE);
+        // Coque opaque dans la palette ; quand le verre est actif, GlassBackdrop peint lui-même le fond puis le restitue.
+        Background = UI.T(M3Role.Surface);
         WindowChrome.SetWindowChrome(this,
                                      new WindowChrome
                                      {
-                                         CaptionHeight = 48,
+                                         CaptionHeight = Metrics.CaptionHeight,
                                          ResizeBorderThickness = new Thickness(6),
                                          GlassFrameThickness = reduced ? new Thickness(0) : new Thickness(-1),
                                          CornerRadius = new CornerRadius(0),
@@ -88,6 +96,8 @@ public sealed partial class MainWindow : Window
             Perf.Mark("SourceInitialized");
             ApplyDwm();
             Perf.Mark("dwm applied");
+            if (path != null)
+                RestorePlace();
         };
         InputBindings.Add(new KeyBinding(new Relay(() => PathRouter.LaunchExplorer(Active.Location)), Key.E,
             ModifierKeys.Control | ModifierKeys.Shift));
@@ -97,11 +107,13 @@ public sealed partial class MainWindow : Window
         Resources["IconFont"] = M3.Symbols ?? new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
         Perf.Mark("symbols font");
         Resources.MergedDictionaries.Add(Styles.Load());
+        SetDensity(FilesSettings.Data.Density == "compact", false);
+        ApplyItemOptions();
         Perf.Mark("Styles.Load");
 
-        var root = new Grid { Margin = new Thickness(M3.Sp2) };
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(40) });
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(44) });
+        var root = new Grid { Margin = new Thickness(Metrics.WindowPad) };
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(Metrics.TabRowHeight) });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(Metrics.NavRowHeight) });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         var tabRow = TabRow();
         Perf.Mark("TabRow");
@@ -116,19 +128,31 @@ public sealed partial class MainWindow : Window
         SourceInitialized += (_, _) => HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook(DeviceHook);
         Activated += (_, _) => sidebar.RecheckThrottled();
         Perf.Mark("sidebar");
-        var body = new Grid { Margin = new Thickness(0, M3.Sp1, 0, 0) };
-        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(220) });
-        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(M3.Sp2) });
+        var body = new Grid();
+        sidebarColumn = new ColumnDefinition { Width = new GridLength(Metrics.SidebarWidth) };
+        body.ColumnDefinitions.Add(sidebarColumn);
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Metrics.Gap) });
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         Grid.SetColumn(sidebar.Root, 0);
         var main = MainCard();
         Grid.SetColumn(main, 2);
+        Grid.SetColumn(previewHost, 3);
         body.Children.Add(sidebar.Root);
         body.Children.Add(main);
+        body.Children.Add(previewHost);
         Grid.SetRow(body, 2);
         root.Children.Add(body);
+        sidebar.ToggleRequested = () => { sidebarChoice = !sidebar.Collapsed; FitWidth(root.ActualWidth); };
+        sidebar.ExpandRequested = () => { sidebarChoice = false; FitWidth(root.ActualWidth); };
+        root.SizeChanged += (_, e) => FitWidth(e.NewSize.Width);
         Perf.Mark("main card");
-        Content = root;
+        // Le conteneur va d'un bord à l'autre : le liseré du verre suit la fenêtre, le contenu garde WindowPad des quatre côtés.
+        frame.Children.Add(root);
+        Content = frame;
+        StateChanged += (_, _) => FitFrame();
+        SizeChanged += (_, _) => FitFrame();
+        GlassBackdrop.Attach(this);
         Perf.Mark("BuildUi done");
 
         if (Perf.Enabled)
@@ -144,6 +168,7 @@ public sealed partial class MainWindow : Window
                     $"{(DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds:F0} ms");
         }
         FolderTab.ShowHidden = FilesSettings.Data.ShowHidden;
+        HiddenRule.System = FilesSettings.Data.ShowSystem;
         Perf.Mark("before AddTab");
         if (path != null)
             OpenFirstTab(path);
@@ -151,15 +176,99 @@ public sealed partial class MainWindow : Window
         PaletteLoader.Start(Dispatcher, ApplyDwm);
         WireOps();
         WireDnd();
-        WireRubber();
-        sidebar.DriveMenu = p => ShowContextMenu(null, p);
-        sidebar.DrivesChanged += () => { if (activeView?.Tab is { } t && ThisPc.Is(t.Location) && thisPcWrap != null) FillThisPc(); };
+        sidebar.DriveMenu = p =>
+        {
+            if (Places.IsPage(p))
+                ShowPlaceMenu(p, false);
+            else
+                ShowContextMenu(null, p);
+        };
+        sidebar.TreeMenu = ShowFolderMenu;
+        sidebar.ShellMenu = p => ShowShellMenuFor(new List<FileItem> { PathItem(p) }, true);
+        sidebar.DrivesChanged += () => { foreach (var pane in panes) pane.RefreshDrives(); };
         InitWatch();
         if (App.Resident)
-            FileOps.Idle += () => Dispatcher.BeginInvoke(TryRecycle);
+        {
+            void Recycle() => Dispatcher.BeginInvoke(TryRecycle);
+            FileOps.Idle += Recycle;
+            Closed += (_, _) => FileOps.Idle -= Recycle;
+        }
+        Closed += (_, _) => sidebar.Release();
+        // Les modèles de « Nouveau » se lisent une fois, après la première image et hors du fil d'interface.
+        ContentRendered += (_, _) => Dispatcher.BeginInvoke(() => _ = NewItems.LoadAsync(),
+            System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        WireTabDrag();
 #if WINLESTIA_SELFTEST
-        StartSelfTest();
+        if (Application.Current.Windows.OfType<MainWindow>().Count() == 1)
+            StartSelfTest();
 #endif
+    }
+
+    readonly Grid frame = new();
+
+    // Fenêtre agrandie : Windows la fait déborder de l'écran (bord de redimensionnement), la marge rend exactement ce débordement.
+    internal void FitFrame()
+    {
+        var pad = new Thickness();
+        if (WindowState == WindowState.Maximized)
+            beforeFull = null;   // agrandie par Windows : ce n'est plus le plein écran
+        if (WindowState == WindowState.Maximized && Overflow() is { } over)
+            pad = over;
+        if (frame.Margin != pad)
+            frame.Margin = pad;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct EdgeRect
+    {
+        public int Left, Top, Right, Bottom;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    struct ScreenInfo
+    {
+        public int Size;
+        public EdgeRect Monitor, Work;
+        public uint Flags;
+    }
+    [DllImport("user32.dll", EntryPoint = "GetWindowRect")] static extern bool WindowRect(IntPtr hwnd, out EdgeRect rect);
+    [DllImport("user32.dll", EntryPoint = "MonitorFromWindow")] static extern IntPtr ScreenOf(IntPtr hwnd, uint flags);
+    [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW")] static extern bool ScreenData(IntPtr monitor, ref ScreenInfo info);
+
+    Thickness? Overflow()
+    {
+        var info = new ScreenInfo { Size = Marshal.SizeOf<ScreenInfo>() };
+        if (!WindowRect(Hwnd, out var r) || !ScreenData(ScreenOf(Hwnd, 2), ref info))
+            return null;
+        double dpi = System.Windows.Media.VisualTreeHelper.GetDpi(this).DpiScaleX;
+        return WindowRules.Overflow(new Rect(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top), new Rect(info.Work.Left, info.Work.Top,
+            info.Work.Right - info.Work.Left, info.Work.Bottom - info.Work.Top), dpi);
+    }
+
+    // WM_GETMINMAXINFO : une fenêtre sans barre de titre s'agrandirait sur tout l'écran, sous la barre des tâches ou le cadre du bureau.
+    void FitWorkArea(IntPtr minMaxInfo)
+    {
+        var info = new ScreenInfo { Size = Marshal.SizeOf<ScreenInfo>() };
+        if (!ScreenData(ScreenOf(Hwnd, 2), ref info) || info.Work.Right <= info.Work.Left || info.Work.Bottom <= info.Work.Top)
+            return;
+        Marshal.WriteInt32(minMaxInfo, 8, info.Work.Right - info.Work.Left);
+        Marshal.WriteInt32(minMaxInfo, 12, info.Work.Bottom - info.Work.Top);
+        Marshal.WriteInt32(minMaxInfo, 16, info.Work.Left - info.Monitor.Left);
+        Marshal.WriteInt32(minMaxInfo, 20, info.Work.Top - info.Monitor.Top);
+    }
+
+    // Largeur disponible (hors marges) : la barre latérale se réduit en icônes et la recherche se resserre.
+    void FitWidth(double width)
+    {
+        if (width <= 0)
+            return;
+        double window = width + 2 * Metrics.WindowPad;
+        bool collapsed = sidebarChoice ?? window < Metrics.SidebarAutoCollapse;
+        sidebar.SetCollapsed(collapsed);
+        sidebarColumn.Width = new GridLength(collapsed ? Metrics.SidebarCollapsedWidth : Metrics.SidebarWidth);
+        if (filterHost != null)
+            filterHost.Width = Math.Clamp(window * Metrics.SearchRatio, Metrics.SearchMin, Metrics.SearchMax);
+        bodyWidth = width;
+        FitPreview();
     }
 
     // L'énumération tourne en parallèle du reste de la construction ; les lignes mises en file dans les 60 ms entrent dans la première
@@ -184,10 +293,10 @@ public sealed partial class MainWindow : Window
     void FitToCursorMonitor()
     {
         var work = PanneauxGlass.MonitorWork.For(this, true);
-        MinWidth = PanneauxGlass.MonitorWork.Fit(760, work.Width, 24);
+        MinWidth = PanneauxGlass.MonitorWork.Fit(Metrics.MinWindowWidth, work.Width, 24);
         MinHeight = PanneauxGlass.MonitorWork.Fit(420, work.Height, 40);
-        Width = PanneauxGlass.MonitorWork.Fit(1100, work.Width, 24);
-        Height = PanneauxGlass.MonitorWork.Fit(700, work.Height, 40);
+        Width = PanneauxGlass.MonitorWork.Fit(Metrics.DefaultWidth, work.Width, 24);
+        Height = PanneauxGlass.MonitorWork.Fit(Metrics.DefaultHeight, work.Height, 40);
         // CenterScreen centrerait sur l'écran principal : placement explicite, centré dans la même zone de travail que la taille
         // (appelée seulement à la construction et avant le premier Show()).
         WindowStartupLocation = WindowStartupLocation.Manual;
@@ -197,16 +306,16 @@ public sealed partial class MainWindow : Window
     internal void Preload()
     {
         new WindowInteropHelper(this).EnsureHandle();
-        if (Content is FrameworkElement root)
+        if (Content is FrameworkElement host)
         {
             var data = new List<FileItem>();
             for (int i = 0; i < 40; i++)
                 data.Add(new FileItem("f" + i, "f" + i, false, 1, DateTime.Now, L.T("type.file")));
             list.ItemsSource = data;
             var size = new Size(Width, Height);
-            root.Measure(size);
-            root.Arrange(new Rect(size));
-            root.UpdateLayout();
+            host.Measure(size);
+            host.Arrange(new Rect(size));
+            host.UpdateLayout();
             list.ItemsSource = null;
         }
         Dispatcher.BeginInvoke(Trim, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
@@ -217,31 +326,26 @@ public sealed partial class MainWindow : Window
     // Jamais réentrant : OpenFirstTab peut pomper le dispatcher, et une demande traitée dans ce pompage imbriquerait un autre ShowAt (un
     // niveau de pile de plus par
     // demande en file : c'est le 0xC00000FD vu avec ~450 ouvertures rapides). Un appel imbriqué est mis de côté et exécuté par le
-    // plus externe.
-    internal void ShowAt(string path)
+    // plus externe. La tâche se termine après le traitement réel de CETTE demande : vrai = la fenêtre visible la montre.
+    internal Task<bool> ShowAt(string path, string? select = null)
     {
         if (closed)
-        {
             App.LogLine("ShowAt ignored: window already closed");
-            return;
-        }
-        if (showing)
+        return shows.Run(path, select, (target, item) =>
         {
-            if (deferred.Count < MaxTabs)
-                deferred.Enqueue(path);
-            return;
-        }
-        showing = true;
-        try
-        {
-            ShowAtCore(path);
-            while (deferred.Count > 0 && !closed)
-                ShowAtCore(deferred.Dequeue());
-        }
-        finally { showing = false; }
+            if (ShowAtCore(target))
+                return true;   // confiée à un nouveau processus
+            if (closed)
+                return false;
+            bool shown = OpenQueue.Shows(IsVisible, Title, target);
+            if (shown)
+                SelectWhenReady(item);
+            return shown;
+        }, () => closed);
     }
 
-    void ShowAtCore(string path)
+    // Vrai seulement quand la fenêtre est morte et que la demande est partie dans un nouveau processus.
+    bool ShowAtCore(string path)
     {
         Perf.Log("ShowAt " + (IsVisible ? "visible" : "hidden"));
         if (!IsVisible)
@@ -251,15 +355,19 @@ public sealed partial class MainWindow : Window
                 WindowState = WindowState.Normal;
             FilesSettings.Reload();   // fenêtre préchargée : les réglages ont pu changer depuis une autre instance
             FolderTab.ShowHidden = FilesSettings.Data.ShowHidden;
+            HiddenRule.System = FilesSettings.Data.ShowSystem;
+            SetDensity(FilesSettings.Data.Density == "compact", false);
+            ApplyItemOptions();
             OpenFirstTab(path);
             if (closed)
-                return;
+                return false;
             try
             {
                 if (!shownOnce)
                 {
                     shownOnce = true;
                     FitToCursorMonitor();
+                    RestorePlace();
                 }
                 Show();
             }
@@ -273,8 +381,7 @@ public sealed partial class MainWindow : Window
                     // l'analyseur n'a pas de séparateur "--" et joint tous les arguments en un seul chemin : un processus par chemin,
                     // chemins préfixés par '-' rendus absolus
                     var all = new List<string> { path };
-                    all.AddRange(deferred);
-                    deferred.Clear();
+                    all.AddRange(shows.Drop(true));
                     foreach (var p in all)
                     {
                         var psi = new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
@@ -286,8 +393,9 @@ public sealed partial class MainWindow : Window
                     .Win32Exception or InvalidOperationException)
                 {
                     App.LogLine("MainWindow.ShowAtCore : " + err.GetType().Name + ": " + err.Message);
+                    return false;
                 }
-                return;
+                return true;
             }
             // une seule fois, hors du thread UI : prend en compte un changement de thème/fond fait pendant que la fenêtre était
             // masquée
@@ -297,7 +405,8 @@ public sealed partial class MainWindow : Window
         {
             if (WindowState == WindowState.Minimized)
                 WindowState = WindowState.Normal;
-            var same = tabs.Find(v => string.Equals(v.Tab.Location.TrimEnd('\\'), path.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));
+            var same = tabs.Find(v => string.Equals(v.Active.Location.TrimEnd('\\'),
+                path.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));
             if (same != null)
             {
                 if (same != activeView)
@@ -307,15 +416,16 @@ public sealed partial class MainWindow : Window
                 AddTab(path);
         }
         if (closed)
-            return;
+            return false;
         Activate();
         SetForegroundWindow(new WindowInteropHelper(this).Handle);
+        return false;
     }
 
     // ---- plafond d'onglets et info-bulle intégrée ----------------------------------------------------------------------------
 
     internal const int MaxTabs = 50;
-    bool closed, showing;
-    readonly Queue<string> deferred = new();
+    bool closed;
+    readonly ShowQueue shows = new(MaxTabs);
     Border? toast;
 }

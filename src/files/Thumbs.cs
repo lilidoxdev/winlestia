@@ -54,7 +54,7 @@ internal static partial class Thumbs
     [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
 
     const int SIIGBF_BIGGERSIZEOK = 1, SIIGBF_ICONONLY = 4, SIIGBF_THUMBNAILONLY = 8;
-    const uint SHGFI_SYSICONINDEX = 0x4000, SHGFI_USEFILEATTRIBUTES = 0x10;
+    const uint SHGFI_SYSICONINDEX = 0x4000, SHGFI_USEFILEATTRIBUTES = 0x10, SHGFI_ICON = 0x100, SHGFI_OVERLAYINDEX = 0x40;
 
     // ---- public surface ----------------------------------------------------------------------------------------
     internal static double Dpi = 1.0;                        // posé par la fenêtre (tailles tenant compte du DPI)
@@ -73,13 +73,15 @@ internal static partial class Thumbs
         double px = dips * Dpi;
         return px <= 16 ? 16 : px <= 32 ? 32 : px <= 48 ? 48 : 256;
     }
-    internal static int ThumbPx(double dips) => (int)Math.Clamp(Math.Round(dips * Dpi), 96, 128);
+    internal static int ThumbPx(double dips) => (int)Math.Clamp(Math.Round(dips * Dpi), 96, dips > ViewZoom.Large ? 256 : 128);
 
     static bool PerPath(string ext) => ext is ".exe" or ".ico" or ".lnk" or ".url" or ".scr" or ".msi" or ".appref-ms" or ".cur" or ".ani";
 
     // Clé de cache de l'image qu'un élément afficherait ; c'est la même clé sous laquelle le worker stocke.
     internal static string KeyOf(FileItem item, string ext, bool thumb, int px) =>
-        item.IsDir || PerPath(ext) ? "p:" + item.FullPath + "|" + px
+        item.IsDir ? "p:" + item.FullPath + "|" + px + "|" + FolderIcons.Stamp
+        : FolderIcons.DrawsArchive(ext) ? "a:" + px + "|" + FolderIcons.Stamp
+        : PerPath(ext) ? "p:" + item.FullPath + "|" + px
         : thumb && !ThumbBlocked(ext) ? "t:" + item.FullPath + "|" + px
         : "e:" + ext + "|" + px;
 
@@ -195,7 +197,11 @@ internal static partial class Thumbs
                 while (!set.Stop && (r = Next()) == null)
                     Monitor.Wait(queue);
                 if (set.Stop)
+                {
+                    // le rendu WPF des dossiers a pu créer un Dispatcher sur ce thread
+                    Dispatcher.FromThread(Thread.CurrentThread)?.InvokeShutdown();
                     return;
+                }
             }
             if (r == null)
                 continue;
@@ -229,6 +235,12 @@ internal static partial class Thumbs
     static BitmapSource? Load(Req r)
     {
         BitmapSource? bmp = null;
+        if (!r.Dir && FolderIcons.DrawsArchive(r.Ext))
+        {
+            bmp = FolderIcons.Get(r.Thumb ? IconBucketFor(r.Px) : r.Px, FolderKind.Archive, false);
+            iconCache.Put(r.Key, bmp, 0);
+            return bmp;
+        }
         if (r.Thumb)
         {
             long t0 = Stopwatch.GetTimestamp();
@@ -242,12 +254,14 @@ internal static partial class Thumbs
                 return bmp;
             }
         }
+        if (r.Dir)
+            return Folder(r);
         int bucket = r.Thumb ? IconBucketFor(r.Px) : r.Px;
-        bool unique = r.Dir ? HasDesktopIni(r.Path) : PerPath(r.Ext);
+        bool unique = PerPath(r.Ext);
         if (unique)
             bmp = Factory(r.Path, bucket, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK);
         if (bmp == null)
-            bmp = Generic(r.Dir, r.Ext, bucket);
+            bmp = Generic(r.Ext, bucket);
         if (bmp != null)
             // les images génériques sont comptées une seule fois, sous leur index d'icône
             (r.Key[0] == 't' ? thumbCache : iconCache).Put(r.Key, bmp, unique ? -1 : 0);
@@ -256,47 +270,127 @@ internal static partial class Thumbs
 
     static int IconBucketFor(int thumbPx) => thumbPx <= 48 ? 48 : 256;
 
-    static bool HasDesktopIni(string dir)
+    // Dossiers : notre dessin, sauf icône choisie par l'utilisateur ou un logiciel (celle du shell).
+    static BitmapSource Folder(Req r)
     {
+        var known = FolderIcons.Known(r.Path);
+        FolderKind? kind = known ?? FolderKind.Normal;
+        bool link = false, local = !r.Path.StartsWith(@"\\");
         try
         {
-            return File.Exists(Path.Combine(dir, "desktop.ini"));
+            var info = new DirectoryInfo(r.Path);
+            var attributes = info.Attributes;
+            link = local && (attributes & FileAttributes.ReparsePoint) != 0 && info.LinkTarget != null;
+            // Windows ne lit desktop.ini que dans un dossier « lecture seule » ou « système ».
+            if ((attributes & (FileAttributes.ReadOnly | FileAttributes.System)) != 0)
+                kind = FolderArt.Choose(FolderArt.ReadIni(r.Path), known);
         }
-        catch { return false; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Dossier illisible ou disparu : dossier simple.
+        }
+        BitmapSource? bmp = null;
+        if (kind == null)
+            bmp = Factory(r.Path, r.Px, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK);
+        bool ownSize = bmp != null;
+        if (bmp == null)
+        {
+            var overlay = local ? Overlay(r.Path, r.Px) : null;
+            bmp = FolderIcons.Get(r.Px, kind ?? FolderKind.Normal, link && overlay == null);
+            if (overlay != null)
+            {
+                bmp = Compose(bmp, overlay, r.Px);
+                ownSize = true;
+            }
+        }
+        // nos images partagées sont déjà tenues par FolderIcons : alias
+        iconCache.Put(r.Key, bmp, ownSize ? -1 : 0);
+        return bmp;
     }
 
-    // Image standard d'une extension ou d'un dossier simple : aucun accès disque (USEFILEATTRIBUTES), un bitmap par index d'icône
-    // système.
-    static BitmapSource? Generic(bool dir, string ext, int bucket)
+    // Superposition du shell (raccourci, partage, synchronisation) : image seule, à poser sur notre dossier.
+    static BitmapSource? Overlay(string path, int px)
     {
         var info = new SHFILEINFO();
-        string probe = dir ? "folder" : "file" + (ext.Length > 0 ? ext : ".");
-        if (SHGetFileInfo(probe, dir ? 0x10u : 0x80u, ref info, (uint)Marshal.SizeOf<SHFILEINFO>(),
-            SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES) == IntPtr.Zero)
+        if (SHGetFileInfo(path, 0, ref info, (uint)Marshal.SizeOf<SHFILEINFO>(), SHGFI_ICON | SHGFI_OVERLAYINDEX) == IntPtr.Zero)
             return null;
-        string key = "i:" + info.iIcon + "|" + bucket;
-        var hit = iconCache.Get(key);
-        if (hit != null)
-            return hit;
+        if (info.hIcon != IntPtr.Zero)
+            DestroyIcon(info.hIcon);
+        int overlay = (info.iIcon >> 24) & 0xFF;
+        if (overlay == 0)
+            return null;
+        IntPtr list = ImageList(px);
+        if (list == IntPtr.Zero)
+            return null;
+        // IImageList::GetOverlayImage (32e entrée de la table virtuelle).
+        var method = Marshal.GetDelegateForFunctionPointer<GetOverlayImage>(
+            Marshal.ReadIntPtr(Marshal.ReadIntPtr(list), 31 * IntPtr.Size));
+        return method(list, overlay, out int index) == 0 ? FromList(list, index) : null;
+    }
+
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    delegate int GetOverlayImage(IntPtr self, int overlay, out int index);
+
+    static BitmapSource Compose(BitmapSource folder, BitmapSource overlay, int px)
+    {
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            dc.DrawImage(folder, new Rect(0, 0, px, px));
+            dc.DrawImage(overlay, new Rect(0, 0, px, px));
+        }
+        var bitmap = new RenderTargetBitmap(px, px, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        bitmap.Freeze();
+        return bitmap;
+    }
+
+    static IntPtr ImageList(int bucket)
+    {
         int shil = bucket <= 16 ? 1 : bucket <= 32 ? 0 : bucket <= 48 ? 2 : 4;   // SMALL, LARGE, EXTRALARGE, JUMBO
         var iid = new Guid("46eb5926-582e-4017-9fdf-e8998daa0950");              // IImageList
-        if (!imageLists.TryGetValue(shil, out var list))
+        lock (imageLists)
         {
-            if (SHGetImageList(shil, ref iid, out list) != 0 || list == IntPtr.Zero)
-                return null;
-            lock (imageLists)
+            if (!imageLists.TryGetValue(shil, out var list))
+            {
+                if (SHGetImageList(shil, ref iid, out list) != 0 || list == IntPtr.Zero)
+                    return IntPtr.Zero;
                 imageLists[shil] = list;
+            }
+            return list;
         }
-        IntPtr icon = ImageList_GetIcon(list, info.iIcon, 0);
+    }
+
+    static BitmapSource? FromList(IntPtr list, int index)
+    {
+        IntPtr icon = ImageList_GetIcon(list, index, 0);
         if (icon == IntPtr.Zero)
             return null;
         try
         {
             var bmp = Imaging.CreateBitmapSourceFromHIcon(icon, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
             bmp.Freeze();
-            iconCache.Put(key, bmp);
             return bmp;
         }
         finally { DestroyIcon(icon); }
+    }
+
+    // Image standard d'une extension : aucun accès disque (USEFILEATTRIBUTES), un bitmap par index d'icône système.
+    static BitmapSource? Generic(string ext, int bucket)
+    {
+        var info = new SHFILEINFO();
+        string probe = "file" + (ext.Length > 0 ? ext : ".");
+        if (SHGetFileInfo(probe, 0x80u, ref info, (uint)Marshal.SizeOf<SHFILEINFO>(),
+            SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES) == IntPtr.Zero)
+            return null;
+        string key = "i:" + info.iIcon + "|" + bucket;
+        var hit = iconCache.Get(key);
+        if (hit != null)
+            return hit;
+        IntPtr list = ImageList(bucket);
+        var bmp = list == IntPtr.Zero ? null : FromList(list, info.iIcon);
+        if (bmp != null)
+            iconCache.Put(key, bmp);
+        return bmp;
     }
 }

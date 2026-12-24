@@ -17,7 +17,24 @@ internal sealed partial class FolderTab
     const System.Globalization.CompareOptions Loose = System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions
         .IgnoreNonSpace | System.Globalization.CompareOptions.IgnoreWidth;
 
-    List<FileItem> Visible() => deepMode ? deep : filter.Length == 0 ? all : all.FindAll(i => Compare.IndexOf(i.Name, filter, Loose) >= 0);
+    List<FileItem> Visible() => deepMode ? deep : query.IsEmpty ? all
+        : all.FindAll(i => query.Matches(i.Name, i.IsDir, i.Size, i.Modified));
+
+    // Mots et jetons (type:, taille:, date:, contenu:…) ; vide tant qu'un jeton est en cours de saisie.
+    SearchQuery query = new();
+    internal IReadOnlyList<SearchChip> Chips => query.Chips;
+    // Remarque discrète de la barre d'état : dossier hors index, résultats partiels.
+    internal string SearchNote { get; private set; } = "";
+    // Remplaçable au banc.
+    internal static Func<IndexedSearch> Searcher = () => new IndexedSearch();
+
+    static string NoteOf(SearchOutcome o) =>
+        o.ContentIgnored ? Words.Of("file contents can only be searched in indexed folders",
+            "le contenu ne se cherche que dans un dossier indexé",
+            "el contenido solo se busca en carpetas indexadas", "поиск по содержимому работает только в индексируемых папках")
+        : o.TimedOut || o.Count >= new IndexedSearch().MaxResults
+            ? Words.Of("partial results", "résultats partiels", "resultados parciales", "неполные результаты")
+        : !o.UsedIndex ? Words.Of("folder not indexed", "dossier non indexé", "carpeta no indexada", "папка не индексируется") : "";
 
     internal void SetFilter(string text)
     {
@@ -25,11 +42,12 @@ internal sealed partial class FolderTab
         if (disposed || text == filter || State is LoadState.Loading or LoadState.Denied or LoadState.NotFound or LoadState.Failed)
             return;
         filter = text;
+        query = SearchQuery.Parse(text, DateTime.Now, L.Culture.DateTimeFormat.FirstDayOfWeek);
         RestartDeep();
         Mutating?.Invoke(this, Keep.Selection);
         try
         {
-            items.Reset(Visible());
+            ResetShown();
         }
         finally { Mutating?.Invoke(this, null); }
         Changed?.Invoke(this);
@@ -60,7 +78,7 @@ internal sealed partial class FolderTab
         Mutating?.Invoke(this, Keep.Selection);
         try
         {
-            items.Reset(Visible());
+            ResetShown();
         }
         finally { Mutating?.Invoke(this, null); }
         Changed?.Invoke(this);
@@ -89,62 +107,42 @@ internal sealed partial class FolderTab
     {
         StopDeep();
         deep = new List<FileItem>();
-        deepMode = deepOption && filter.Length > 0 && State is LoadState.Ready or LoadState.Empty && !ThisPc.Is(Location);
+        SearchNote = "";
+        // « contenu: » n'a de sens que par l'index : la recherche profonde s'impose.
+        deepMode = (deepOption || query.NeedsContent) && !query.IsEmpty && State is LoadState.Ready or LoadState.Empty
+            && !Places.IsPage(Location)
+            && Virtual != VirtualKind.Recycle;
         if (!deepMode)
             return;
         var mine = deepCts = new CancellationTokenSource();
         var token = mine.Token;
-        string root = Location, text = filter;
+        string root = Location;
+        var search = query;
         bool hidden = ShowHidden;
         Searching = true;
-        Task.Run(() => DeepRun(token, root, text, hidden));
+        Task.Run(() => DeepRun(token, root, search, hidden));
     }
 
-    void DeepRun(CancellationToken token, string root, string text, bool hidden)
+    void DeepRun(CancellationToken token, string root, SearchQuery search, bool hidden)
     {
         try
         {
-            var options = new EnumerationOptions
+            if (ArchivePath.TrySplit(root, out var zip, out var inner))
             {
-                IgnoreInaccessible = true,
-                RecurseSubdirectories = true,
-                ReturnSpecialDirectories = false,
-                AttributesToSkip = hidden ? 0 : FileAttributes.Hidden | FileAttributes.System
-            };
-            var types = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            var walk = new System.IO.Enumeration.FileSystemEnumerable<FileItem>(root, (ref System.IO.Enumeration.FileSystemEntry e) =>
-            {
-                string dir = e.Directory.ToString();
-                string rel = Path.GetRelativePath(root, dir);
-                if (rel == ".")
-                    rel = "";
-                var item = FileItem.From(ref e, types);
-                item.Where = rel;
-                return item;
-            }, options)
-            {
-                ShouldIncludePredicate = (ref System.IO.Enumeration.FileSystemEntry e) => Compare.IndexOf(e.FileName.ToString(), text,
-                    Loose) >= 0,
-                ShouldRecursePredicate = (ref System.IO.Enumeration.FileSystemEntry e) => e.IsDirectory
-                    && (e.Attributes & FileAttributes.ReparsePoint) == 0,
-            };
-            var pending = new List<FileItem>();
-            long last = System.Diagnostics.Stopwatch.GetTimestamp();
-            foreach (var item in walk)
-            {
-                if (token.IsCancellationRequested)
-                    return;
-                pending.Add(item);
-                if (pending.Count >= 200 || Perf.Ms(last) >= 120)
-                {
-                    var slice = pending;
-                    pending = new List<FileItem>();
-                    last = System.Diagnostics.Stopwatch.GetTimestamp();
-                    Post(token, () => DeepBatch(slice));
-                }
+                var types0 = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                var hits = ArchiveListing.Read(zip).Under(inner).Where(e => search.Matches(e.Name, e.IsDir, e.Size, e.Modified))
+                    .Select(e => new FileItem(e.Name, Path.Combine(zip, e.Path), e.IsDir, e.Size, e.Modified,
+                        TypeOf(e.Name, e.IsDir, types0))
+                    {
+                        Where = e.Folder.Length > inner.Length ? e.Folder[(inner.Length == 0 ? 0 : inner.Length + 1)..] : ""
+                    }).ToList();
+                Post(token, () => DeepDone(hits));
+                return;
             }
-            var rest = pending;
-            Post(token, () => DeepDone(rest));
+            var outcome = Searcher().RunAsync(root, search, hidden, slice => Post(token, () => DeepBatch(slice)), token)
+                .GetAwaiter().GetResult();
+            if (!outcome.Cancelled)
+                Post(token, () => { SearchNote = NoteOf(outcome); DeepDone(new List<FileItem>()); });
         }
         catch (OperationCanceledException)
         {
@@ -158,6 +156,7 @@ internal sealed partial class FolderTab
         if (!deepMode)
             return;
         deep.AddRange(slice);
+        Arranged = false;
         items.AddRange(slice);
         Changed?.Invoke(this);
     }
@@ -172,9 +171,11 @@ internal sealed partial class FolderTab
         Mutating?.Invoke(this, Keep.Selection);
         try
         {
-            items.Reset(deep);
+            ResetShown();
         }
         finally { Mutating?.Invoke(this, null); }
+        if (FileSort.Lazy(Sort.Column))
+            StartSort();
         Changed?.Invoke(this);
     }
 }

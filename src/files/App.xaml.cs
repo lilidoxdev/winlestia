@@ -10,9 +10,6 @@ public partial class App : Application
 {
     // Cède le tour au thread UI entre deux routes en file pour que l'ouverture reste fluide.
     const int RouteYieldMs = 5;
-
-    // Espace les lancements d'Explorateur pour conserver l'ordre d'ouverture des fenêtres.
-    const int LaunchSpacingMs = 150;
     // Résident = se cache au lieu de quitter quand le dernier onglet se ferme. Posé par --background (préchargé, démarre caché) ou
     // --resident.
     internal static bool Resident, Quitting, Recycling;
@@ -35,13 +32,20 @@ public partial class App : Application
         bool background = e.Args.Any(a => a.Equals("--background", StringComparison.OrdinalIgnoreCase));
         Resident = background || e.Args.Any(a => a.Equals("--resident", StringComparison.OrdinalIgnoreCase));
         string arg = string.Join(" ", e.Args.Where(a => !IsFlag(a)));
+        PathRouter.OpenInside = path =>
+        {
+            if (MainWindow is not MainWindow { IsVisible: true } w)
+                return false;
+            w.Navigate(path);
+            return true;
+        };
         try
         {
             if (background)
             {
                 var hidden = new MainWindow(null);
                 MainWindow = hidden;
-                server = SingleInstance.TryStart(OnRequest);
+                server = SingleInstance.TryStart(OnRequest, CrashLog);
                 if (server == null)
                 {
                     Shutdown(0);
@@ -50,24 +54,31 @@ public partial class App : Application
                 hidden.Preload();
                 Perf.Mark("preloaded (hidden)");
                 ArmHealthyStart();
+                ArchiveTemp.PurgeInBackground();
                 return;
             }
             var route = PathRouter.Route(arg);
             if (!route.IsOwn)
             {
-                PathRouter.FallbackToExplorer(route.Value, background);
+                if (ClaimExplorer(route.Value))
+                    PathRouter.FallbackToExplorer(route.Value, background);
+                ExplorerFallback.Linger();     // le laissez-passer disparaît avec ce processus
                 Shutdown(0);
                 return;
             }
-            var window = new MainWindow(StartTarget(arg, route.Value));
+            var saved = Bare(arg) ? WinlestiaFiles.MainWindow.SavedTabs() : null;
+            var window = new MainWindow(saved?[0].TrimStart('|') ?? StartTarget(arg, route.Value));
             MainWindow = window;
             Perf.Mark("ctor done, Show()");
             window.Show();
+            window.SelectWhenReady(route.Select);
+            window.RestoreTabs(saved);
             Perf.Mark("Show() returned");
             ArmHealthyStart();
+            ArchiveTemp.PurgeInBackground();
             // Après le travail de la première image : la première instance avec une fenêtre héberge aussi le serveur, les lancements
             // suivants lui transmettent leur demande.
-            Dispatcher.BeginInvoke(() => { server = SingleInstance.TryStart(OnRequest); },
+            Dispatcher.BeginInvoke(() => { server = SingleInstance.TryStart(OnRequest, CrashLog); },
                 System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         }
         catch (Exception ex)
@@ -75,24 +86,38 @@ public partial class App : Application
             CrashLog(ex);
             if (Winlestia.Shared.FilesHandlerGuard.CountsAsCrash(ex))
                 RecordStartupCrash();      // accès refusé / chemin manquant : repli explorer ci-dessous, pas un crash
+            bool shown = false;
             try
             {
-                PathRouter.FallbackToExplorer(arg, background);   // --background / sans chemin : journal et sortie, jamais d'Explorateur
+                if (ClaimExplorer(arg))
+                {
+                    // --background / sans chemin : journal et sortie, jamais d'Explorateur
+                    PathRouter.FallbackToExplorer(arg, background);
+                    shown = !background && !Bare(arg) && !PathRouter.IsArchiveArg(arg);
+                }
+                if (!background && PathRouter.IsArchiveArg(arg))
+                    MessageBox.Show(L.T("zip.startfail", ex.Message), L.T("app.title"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                ExplorerFallback.Linger();
             }
             catch (Exception inner) { CrashLog(inner); }
-            Shutdown(1);
+            ProcessExitCode = shown ? 0 : 1;
+            Shutdown(ProcessExitCode);
         }
     }
 
     // Sans argument : le dossier d'ouverture des réglages (Ce PC si absent ou disparu).
+    static bool Bare(string arg) => string.IsNullOrWhiteSpace(PathRouter.Clean(arg));
+
     static string StartTarget(string arg, string routed) =>
-        string.IsNullOrWhiteSpace(PathRouter.Clean(arg)) ? FilesSettings.StartPath() : routed;
+        Bare(arg) ? FilesSettings.StartPath() : routed;
 
     internal void ReleasePipe()
     {
         server?.Dispose();
         server = null;
     }   // instance mourante : aucun nouveau client ne doit se connecter avant le démarrage du processus de remplacement
+
+    internal static bool CanOpenWindow => !Quitting && !Recycling;
 
     // Thread UI, fenêtre cachée et inactive. Le canal est fermé EN PREMIER (aucun nouveau client ne peut se connecter ; celui qui est
     // en pleine négociation échoue et retombe sur un lancement à froid),
@@ -107,7 +132,7 @@ public partial class App : Application
         server = null;
         Dispatcher.BeginInvoke(() =>
         {
-            if (MainWindow is { IsVisible: true })
+            if (WinlestiaFiles.MainWindow.Windows().Any(w => w.IsVisible))
             {
                 Resident = false;
                 Recycling = false;
@@ -123,125 +148,92 @@ public partial class App : Application
     // bornée et fusionnante servie par UN SEUL consommateur qui
     // attend la fin de chaque changement de fenêtre, pour qu'un déluge de clients (ou une UI bloquée) ne puisse jamais empiler un
     // travail illimité de dispatcher ou de processus.
-    const int MaxPending = 20;
-    readonly object gate = new();
-    readonly System.Collections.Generic.List<string> pending = new();
-    bool draining, handedOff;
-    int dropped; long lastDropLog;
+    readonly OpenQueue queue = new();
+    long lastDropLog;
 
-    void OnRequest(SingleInstance.Request r)
+    // Vrai = demande prise en charge ; pour une ouverture, seulement une fois l'onglet visible.
+    Task<bool> OnRequest(SingleInstance.Request r)
     {
         try
         {
             if (r.Cmd == "quit")
             {
                 Dispatcher.BeginInvoke(() => { Quitting = true; server?.Dispose(); Shutdown(0); });
-                return;
+                return Task.FromResult(true);
             }
             if (r.Cmd == "palette")
             {
-                PaletteLoader.Refresh(Dispatcher, () => (MainWindow as MainWindow)?.RepaintChrome());
-                return;
+                PaletteLoader.Refresh(Dispatcher, () => WinlestiaFiles.MainWindow.Windows().ForEach(w => w.RepaintChrome()));
+                return Task.FromResult(true);
             }   // backend : palette / fond d'écran / clair-sombre modifié
             if (r.Cmd == "ping" || r.Args.Any(a => a.Equals("--background", StringComparison.OrdinalIgnoreCase)))
-                return;
+                return Task.FromResult(true);
             Perf.Log("pipe request received");
             if (Recycling)
-            // accepté un instant avant la fermeture du tube : le confier à un nouveau processus plutôt que le perdre (au plus UN par
-            // recyclage, jamais de boucle de lancements)
-            {
-                lock (gate)
-                {
-                    if (handedOff)
-                    {
-                        dropped++;
-                        return;
-                    }
-                    handedOff = true;
-                }
-                var psi = new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!)
-                {
-                    UseShellExecute = false,
-                    WorkingDirectory = Path.IsPathRooted(r.Cwd) ? r.Cwd : Environment.CurrentDirectory
-                };
-                foreach (var a in r.Args)
-                    psi.ArgumentList.Add(a);
-                System.Diagnostics.Process.Start(psi)?.Dispose();
-                return;
-            }
+                return Task.FromResult(false);   // accepté un instant avant la fermeture du tube : le client s'en charge
             string arg = string.Join(" ", r.Args.Where(a => !IsFlag(a)));
-            string v = arg.Trim().Trim('"').Trim();
+            bool select = PathRouter.TrySelect(arg, out var wanted);
+            string v = (select ? wanted : arg).Trim().Trim('"').Trim();
             if (v.Length > 0 && !Path.IsPathRooted(v) && Path.IsPathRooted(r.Cwd) && !v.StartsWith("shell:",
                 StringComparison.OrdinalIgnoreCase) && !v.StartsWith("::{", StringComparison.Ordinal))
-                arg = Path.GetFullPath(v, r.Cwd);
-            Enqueue(arg);
+                arg = (select ? "--select " : "") + Path.GetFullPath(v, r.Cwd);
+            return Enqueue(r, arg);
         }
-        catch (Exception ex) { CrashLog(ex); }
+        catch (Exception ex)
+        {
+            CrashLog(ex);
+            return Task.FromResult(false);
+        }
     }
 
-    void Enqueue(string arg)
+    Task<bool> Enqueue(SingleInstance.Request r, string arg)
     {
-        lock (gate)
+        var (reply, begun, start) = queue.Add(arg, Environment.TickCount64);
+        r.Begun = begun;
+        if (reply.IsCompleted && !reply.Result && Environment.TickCount64 - lastDropLog > 5000)
         {
-            if (pending.Exists(p => string.Equals(p, arg, StringComparison.OrdinalIgnoreCase)))
-                return;      // même chemin déjà en attente : fusionné
-            if (pending.Count >= MaxPending)
-            {
-                dropped++;
-                long now = Environment.TickCount64;
-                if (now - lastDropLog > 5000)
-                {
-                    LogLine($"pipe: queue full ({MaxPending} pending), {dropped} request(s) dropped");
-                    dropped = 0;
-                    lastDropLog = now;
-                }
-                return;
-            }
-            pending.Add(arg);
-            if (draining)
-                return;
-            draining = true;
+            lastDropLog = Environment.TickCount64;
+            LogLine($"pipe: queue full ({OpenQueue.MaxPending} pending), request refused");
         }
-        _ = Task.Run(Drain);
+        if (start)
+            _ = Task.Run(Drain);
+        return reply;
     }
 
     async Task Drain()
     {
-        while (true)
+        while (queue.Next(Quitting) is { } item)
         {
-            string arg;
-            lock (gate)
-            {
-                if (pending.Count == 0 || Quitting)
-                {
-                    pending.Clear();
-                    draining = false;
-                    return;
-                }
-                arg = pending[0];
-                pending.RemoveAt(0);
-            }
             try
             {
-                var route = PathRouter.Route(arg);
+                var route = PathRouter.Route(item.Arg);
                 if (!route.IsOwn)
                 {
-                    PathRouter.LaunchExplorer(route.Value);
-                    await Task.Delay(LaunchSpacingMs).ConfigureAwait(false);
+                    item.Complete(false);   // pas pour Fichiers : le client fait son propre repli vers l'Explorateur
                     continue;
                 }
-                await Dispatcher.InvokeAsync(() =>
-                {
-                    try
-                    {
-                        (MainWindow as MainWindow)?.ShowAt(StartTarget(arg, route.Value));
-                    }
-                    catch (Exception ex) { CrashLog(ex); }
-                }, System.Windows.Threading.DispatcherPriority.Normal);
+                await await Dispatcher.InvokeAsync(() => item.Run(() => Present(item.Arg, route), Environment.TickCount64),
+                    System.Windows.Threading.DispatcherPriority.Normal);
                 await Task.Delay(RouteYieldMs).ConfigureAwait(false);
             }
-            catch (Exception ex) { CrashLog(ex); }
+            catch (Exception ex)
+            {
+                CrashLog(ex);
+                item.Complete(false);
+            }
         }
+    }
+
+    async Task<bool> Present(string arg, RouteDecision route)
+    {
+        if (MainWindow is not MainWindow window)
+            return false;
+        // Fenêtre cachée ouverte sans dossier demandé : les onglets de la dernière fois, si le réglage le veut.
+        var saved = Bare(arg) && !window.IsVisible ? WinlestiaFiles.MainWindow.SavedTabs() : null;
+        bool shown = await window.ShowAt(saved?[0].TrimStart('|') ?? StartTarget(arg, route.Value), route.Select);
+        if (shown)
+            window.RestoreTabs(saved);
+        return shown;
     }
 
     // Compteur de plantages au démarrage (3 en 60 s : Files restaure lui-même le gestionnaire de dossiers et le backend désactive
@@ -287,13 +279,24 @@ public partial class App : Application
                 return;
             if (ex == null || Winlestia.Shared.FilesHandlerGuard.CountsAsCrash(ex))
                 RecordStartupCrash();
-            PathRouter.FallbackToExplorer(RequestedArg, Resident && RequestedArg.Length == 0);
+            bool background = Resident && RequestedArg.Length == 0;
+            if (!ClaimExplorer(RequestedArg))
+                return;
+            PathRouter.FallbackToExplorer(RequestedArg, background);
+            if (ex != null && !background && !Bare(RequestedArg) && !PathRouter.IsArchiveArg(RequestedArg))
+            {
+                ExplorerFallback.Linger();
+                Environment.Exit(Winlestia.Shared.FilesHandlerGuard.ExplorerShownExitCode);
+            }
         }
         catch (Exception err)
         {
             App.LogLine("App.EarlyDeath : " + err.GetType().Name + ": " + err.Message);
         }
     }
+
+    static bool ClaimExplorer(string arg) => Winlestia.Shared.FilesHandlerGuard.ClaimExplorer(Winlestia.Shared.FilesHandler.DataDir,
+        arg, Winlestia.Shared.FilesHandlerGuard.NowMs());
 
     internal void StopServer()
     {
@@ -366,6 +369,8 @@ internal static class Program
         {
             // Identité de barre des tâches facultative.
         }
+        if (args.Length == 1 && args[0] == "--probe")
+            return 0;   // sonde du backend : le runtime et l'exe démarrent
         // Ligne de commande seule (installeur, désinstalleur, tests) : ni fenêtre, ni tube, ni WPF. --register "<exe>" | --restore
         if (args.Length > 0 && (args[0].Equals("--register", StringComparison.OrdinalIgnoreCase) || args[0].Equals("--restore",
             StringComparison.OrdinalIgnoreCase)))
@@ -381,7 +386,8 @@ internal static class Program
     {
         try
         {
-            return Winlestia.Shared.FilesPipe.TrySend(Winlestia.Shared.FilesPipe.Build(args, Environment.CurrentDirectory, null));
+            return Winlestia.Shared.FilesPipe.Request(Winlestia.Shared.FilesPipe.Build(args, Environment.CurrentDirectory, null), 150)
+                == Winlestia.Shared.PipeReply.Accepted;
         }
         catch { return false; }
     }

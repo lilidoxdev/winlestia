@@ -156,8 +156,24 @@ public sealed class ShellImage : Image
         IsHitTestVisible = false;
         // avant EndInit, les propriétés XAML (Thumb, Cell) ne sont pas encore appliquées
         DataContextChanged += (_, e) => { if (IsInitialized) Bind(e.NewValue as FileItem); };
-        Unloaded += (_, _) => Cancel();
-        Loaded += (_, _) => { if (Source == null && pending == null && DataContext is FileItem item) Bind(item); };
+        Unloaded += (_, _) => { Cancel(); FolderIcons.PaletteChanged -= Repaint; };
+        Loaded += (_, _) =>
+        {
+            FolderIcons.Watch();
+            FolderIcons.PaletteChanged -= Repaint;
+            FolderIcons.PaletteChanged += Repaint;
+            if (DataContext is FileItem item && (Source == null && pending == null || Drawn(item) && stamp != FolderIcons.Stamp))
+                Bind(item);
+        };
+    }
+
+    int stamp;
+    // Icônes dessinées aux couleurs de la palette : dossiers et archives .zip.
+    static bool Drawn(FileItem item) => item.IsDir || FolderIcons.DrawsArchive(Path.GetExtension(item.Name));
+    void Repaint()
+    {
+        if (current is { } item && Drawn(item))
+            Bind(item);
     }
 
     protected override void OnInitialized(EventArgs e)
@@ -179,8 +195,10 @@ public sealed class ShellImage : Image
     void Bind(FileItem? item)
     {
         Cancel();
+        // changement de palette : l'ancienne image reste affichée jusqu'à l'arrivée de la nouvelle
+        bool repaint = item != null && item == current && Drawn(item) && Source != null;
         current = item;
-        if (Source != null)
+        if (Source != null && !repaint)
         {
             BeginAnimation(OpacityProperty, null);
             Source = null;
@@ -190,7 +208,10 @@ public sealed class ShellImage : Image
         if (item == null || !Path.IsPathRooted(item.FullPath))
             return;
         string ext = item.IsDir ? "" : Path.GetExtension(item.Name).ToLowerInvariant();
-        int px = Thumb ? Thumbs.ThumbPx(Cell) : Thumbs.IconBucket(Cell);
+        // dossiers : dessinés à la taille exacte en pixels, pour rester nets
+        int px = item.IsDir ? (int)Math.Round(Cell * Thumbs.Dpi) : Thumb ? Thumbs.ThumbPx(Cell) : Thumbs.IconBucket(Cell);
+        if (Drawn(item))
+            stamp = FolderIcons.Stamp;
         string key = Thumbs.KeyOf(item, ext, Thumb, px);
         var hit = Thumbs.TryGet(key);
         if (hit != null)
@@ -205,7 +226,7 @@ public sealed class ShellImage : Image
             if (bmp == null || current != item)
                 return;
             Source = bmp;
-            if (M3.ReducedEffects)
+            if (M3.ReducedEffects || repaint)
             {
                 Glyph(false);
                 return;

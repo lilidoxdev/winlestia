@@ -26,10 +26,22 @@ internal static class L
     static void Init(string lang)
     {
         Lang = lang;
-        cur = lang switch { "fr" => Fr, "es" => Es, "ru" => Ru, _ => En };
+        cur = lang switch
+        {
+            "fr" => Fr,
+            "es" => Es,
+            "ru" => Ru,
+            _ => En
+        };
         try
         {
-            Culture = CultureInfo.GetCultureInfo(lang switch { "fr" => "fr-FR", "es" => "es-ES", "ru" => "ru-RU", _ => "en-US" });
+            Culture = CultureInfo.GetCultureInfo(lang switch
+            {
+                "fr" => "fr-FR",
+                "es" => "es-ES",
+                "ru" => "ru-RU",
+                _ => "en-US"
+            });
         }
         catch { Culture = CultureInfo.InvariantCulture; }
     }
@@ -59,7 +71,11 @@ internal static class L
         if (Array.IndexOf(Supported, pref) >= 0)
             return pref;
         string sys = "en";
-        try { sys = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.ToLowerInvariant(); } catch { }
+        try
+        {
+            sys = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.ToLowerInvariant();
+        }
+        catch { }
         return Array.IndexOf(Supported, sys) >= 0 ? sys : "en";
     }
 
@@ -77,7 +93,10 @@ internal static class L
         string s = Get(id);
         if (args.Length == 0)
             return s;
-        try { return string.Format(Culture, s, args); }
+        try
+        {
+            return string.Format(Culture, s, args);
+        }
         catch (FormatException) { return s; }
     }
 
@@ -156,9 +175,12 @@ internal static class L
     static void A(string id, string en, string? fr = null, string? es = null, string? ru = null)
     {
         En[id] = en;
-        if (fr != null) Fr[id] = fr;
-        if (es != null) Es[id] = es;
-        if (ru != null) Ru[id] = ru;
+        if (fr != null)
+            Fr[id] = fr;
+        if (es != null)
+            Es[id] = es;
+        if (ru != null)
+            Ru[id] = ru;
     }
 
     static void Fill()
@@ -170,6 +192,8 @@ internal static class L
         A("key.Esc", "Esc", "Échap", "Esc", "Esc");
         A("key.Left", "Left", "Gauche", "Izquierda", "←");
         A("key.Right", "Right", "Droite", "Derecha", "→");
+        A("key.PgUp", "PgUp", "Pg préc", "Re Pág", "PgUp");
+        A("key.PgDn", "PgDn", "Pg suiv", "Av Pág", "PgDn");
         A("key.Up", "Up", "Haut", "Arriba", "↑");
 
         // général
@@ -177,6 +201,18 @@ internal static class L
         A("cancel", "Cancel", "Annuler", "Cancelar", "Отмена");
         A("fmt.colon", "{0}: {1}", "{0} : {1}", "{0}: {1}", "{0}: {1}");
         A("op.failed", "Failed: {0}", "Échec : {0}", "Error: {0}", "Ошибка: {0}");
+        A("ops.ambiguous", "Windows cannot refer to “{0}” without the risk of confusing it with “{1}”. Nothing was changed.",
+            "Windows ne peut pas désigner « {0} » sans risque de le confondre avec « {1} ». Rien n'a été modifié.",
+            "Windows no puede designar «{0}» sin riesgo de confundirlo con «{1}». No se ha modificado nada.",
+            "Windows не может обратиться к «{0}», не рискуя спутать его с «{1}». Ничего не изменено.");
+        A("clip.busy", "The clipboard is in use by another program. Try again.",
+            "Le presse-papiers est utilisé par un autre programme. Réessayez.",
+            "Otro programa está usando el portapapeles. Inténtelo de nuevo.",
+            "Буфер обмена занят другой программой. Повторите попытку.");
+        A("clip.late", "The clipboard is not responding yet. The copy may still go through.",
+            "Le presse-papiers ne répond pas encore. La copie peut encore aboutir.",
+            "El portapapeles aún no responde. Es posible que la copia se complete.",
+            "Буфер обмена пока не отвечает. Копирование ещё может завершиться.");
         A("thispc", "This PC", "Ce PC", "Este equipo", "Этот компьютер");
 
         // types
@@ -193,13 +229,44 @@ internal static class L
         A("sort.size", "Size", "Taille", "Tamaño", "Размер");
         A("sort.asc", "Ascending", "Croissant", "Ascendente", "По возрастанию");
         A("sort.desc", "Descending", "Décroissant", "Descendente", "По убыванию");
-        A("sort.foldersfirst", "Folders first", "Dossiers en premier", "Carpetas primero", "Сначала папки");
+        A("sort.mix", "Mix folders and files", "Mélanger dossiers et fichiers", "Mezclar carpetas y archivos",
+            "Папки и файлы вперемешку");
         A("sort.reset", "Reset default sort", "Rétablir le tri par défaut", "Restablecer orden predeterminado", "Сбросить сортировку");
         A("view.title", "View", "Affichage", "Vista", "Вид");
         A("view.list", "List", "Liste", "Lista", "Список");
+        A("view.dual", "Dual pane", "Double volet", "Panel doble", "Две панели");
+        A("pane.left", "Left pane", "Volet gauche", "Panel izquierdo", "Левая панель");
+        A("pane.right", "Right pane", "Volet droit", "Panel derecho", "Правая панель");
+        A("pane.splitter", "Pane splitter", "Séparateur des volets", "Separador de paneles", "Разделитель панелей");
+        A("pane.open", "Open in other pane", "Ouvrir dans l'autre volet", "Abrir en el otro panel", "Открыть в другой панели");
+        A("pane.copy", "Copy to other pane", "Copier vers l'autre volet", "Copiar al otro panel", "Копировать в другую панель");
+        A("pane.move", "Move to other pane", "Déplacer vers l'autre volet", "Mover al otro panel", "Переместить в другую панель");
+        A("pane.nofolder", "The other pane does not show a folder", "L'autre volet ne montre pas un dossier",
+            "El otro panel no muestra una carpeta", "В другой панели не открыта папка");
+        A("pane.same", "Both panes show the same folder", "Les deux volets montrent le même dossier",
+            "Ambos paneles muestran la misma carpeta", "В обеих панелях одна и та же папка");
         A("view.details", "Details", "Détails", "Detalles", "Таблица");
         A("view.medium", "Medium icons", "Icônes moyennes", "Iconos medianos", "Обычные значки");
         A("view.large", "Large icons", "Grandes icônes", "Iconos grandes", "Крупные значки");
+        A("view.comfortable", "Comfortable", "Confortable", "Cómoda", "Обычная плотность");
+        A("view.compact", "Compact", "Compacte", "Compacta", "Компактная плотность");
+        A("view.checkboxes", "Item check boxes", "Cases à cocher", "Casillas de verificación", "Флажки элементов");
+        A("view.extensions", "File name extensions", "Extensions de noms de fichiers", "Extensiones de nombre de archivo",
+            "Расширения имён файлов");
+        A("cmd.invert", "Invert selection", "Inverser la sélection", "Invertir selección", "Обратить выделение");
+        A("cmd.terminal", "Open in Terminal", "Ouvrir dans le terminal", "Abrir en el terminal", "Открыть в терминале");
+        A("terminal.failed", "Could not open a terminal here", "Impossible d'ouvrir un terminal ici",
+            "No se pudo abrir un terminal aquí", "Не удалось открыть терминал здесь");
+        A("rename.extchanged", "The extension changes: the file may no longer open.",
+            "L'extension change : le fichier pourrait ne plus s'ouvrir.",
+            "La extensión cambia: es posible que el archivo ya no se abra.",
+            "Расширение меняется: файл может перестать открываться.");
+        A("sb.collapse", "Collapse sidebar", "Réduire la barre latérale", "Contraer la barra lateral", "Свернуть боковую панель");
+        A("sb.expand", "Expand sidebar", "Développer la barre latérale", "Expandir la barra lateral", "Развернуть боковую панель");
+        A("cmd.more", "More commands", "Autres commandes", "Más comandos", "Другие команды");
+        A("win.minimize", "Minimize", "Réduire la fenêtre", "Minimizar", "Свернуть");
+        A("win.maximize", "Maximize or restore", "Agrandir ou restaurer", "Maximizar o restaurar", "Развернуть или восстановить");
+        A("tab.close.window", "Close window", "Fermer la fenêtre", "Cerrar la ventana", "Закрыть окно");
 
         // barre de commandes
         A("cmd.new", "New", "Nouveau", "Nuevo", "Создать");
@@ -233,6 +300,17 @@ internal static class L
         // onglets / navigation
         A("tab.new", "New tab", "Nouvel onglet", "Nueva pestaña", "Новая вкладка");
         A("tab.close", "Close", "Fermer", "Cerrar", "Закрыть");
+        A("tab.duplicate", "Duplicate tab", "Dupliquer l'onglet", "Duplicar pestaña", "Дублировать вкладку");
+        A("tab.detach", "Move to a new window", "Déplacer dans une nouvelle fenêtre", "Mover a una ventana nueva",
+            "Переместить в новое окно");
+        A("tab.left", "Move left", "Déplacer à gauche", "Mover a la izquierda", "Переместить влево");
+        A("tab.right", "Move right", "Déplacer à droite", "Mover a la derecha", "Переместить вправо");
+        A("tab.reopen", "Reopen closed tab", "Rouvrir l'onglet fermé", "Reabrir la pestaña cerrada", "Открыть закрытую вкладку");
+        A("tab.recent", "Recently closed", "Fermés récemment", "Cerradas recientemente", "Недавно закрытые");
+        A("tab.closeothers", "Close other tabs", "Fermer les autres onglets", "Cerrar las demás pestañas", "Закрыть другие вкладки");
+        A("tab.closeright", "Close tabs to the right", "Fermer les onglets à droite", "Cerrar las pestañas de la derecha",
+            "Закрыть вкладки справа");
+        A("tab.noclosed", "No closed tab to reopen", "Aucun onglet fermé à rouvrir", "No hay pestañas cerradas", "Нет закрытых вкладок");
         A("tab.toomany", "Too many tabs open", "Trop d'onglets ouverts", "Demasiadas pestañas abiertas", "Открыто слишком много вкладок");
         A("nav.back", "Back", "Précédent", "Atrás", "Назад");
         A("nav.forward", "Forward", "Suivant", "Adelante", "Вперёд");
@@ -248,6 +326,10 @@ internal static class L
         A("cx.folderprops", "Folder properties", "Propriétés du dossier", "Propiedades de la carpeta", "Свойства папки");
         A("cx.props.unavailable", "Properties unavailable for this selection", "Propriétés indisponibles pour cette sélection",
             "Propiedades no disponibles para esta selección", "Свойства недоступны для этого выделения");
+        A("cx.menu.unavailable", "Windows has no menu for this whole selection. Refresh, or select fewer items.",
+            "Windows n'a pas de menu pour toute cette sélection. Actualise, ou sélectionne moins d'éléments.",
+            "Windows no tiene un menú para toda esta selección. Actualiza o selecciona menos elementos.",
+            "У Windows нет меню для всего выделения. Обновите список или выделите меньше элементов.");
         A("cx.refresh", "Refresh", "Actualiser", "Actualizar", "Обновить");
         A("cx.pin", "Pin to Quick access", "Épingler dans Accès rapide", "Anclar a Acceso rápido", "Закрепить в панели быстрого доступа");
         A("cx.unpin", "Unpin from Quick access", "Désépingler de l'Accès rapide", "Desanclar de Acceso rápido",
@@ -305,8 +387,22 @@ internal static class L
             "элемент с именем «{0}» уже существует в исходном расположении");
         A("undo.why.modified", "“{0}” was modified since the copy", "« {0} » a été modifié depuis la copie",
             "«{0}» se modificó después de la copia", "«{0}» был изменён после копирования");
+        A("undo.why.other", "“{0}” is no longer the same item: it was replaced since",
+            "« {0} » n'est plus le même élément : il a été remplacé depuis",
+            "«{0}» ya no es el mismo elemento: se reemplazó después", "«{0}» — уже другой элемент: он был заменён");
+        A("undo.unsure.title", "Undo without a full check?", "Annuler sans vérification complète ?",
+            "¿Deshacer sin comprobación completa?", "Отменить без полной проверки?");
+        A("undo.unsure.body", "“{0}” could not be fully compared with its state after the operation. It may have changed since.",
+            "« {0} » n'a pas pu être comparé entièrement à son état d'après l'opération. Il a peut-être changé depuis.",
+            "«{0}» no se pudo comparar por completo con su estado tras la operación. Puede haber cambiado.",
+            "Не удалось полностью сравнить «{0}» с состоянием после операции. Возможно, он изменился.");
+        A("undo.unsure.confirm", "Undo anyway", "Annuler l'opération", "Deshacer de todos modos", "Всё равно отменить");
         A("undo.why.notempty", "the folder now contains items", "le dossier contient maintenant des éléments",
             "la carpeta ahora contiene elementos", "папка теперь содержит элементы");
+        A("undo.why.nobin", "“{0}” cannot go to the Recycle Bin, and nothing was deleted permanently",
+            "« {0} » ne peut pas aller dans la Corbeille, et rien n'a été supprimé définitivement",
+            "«{0}» no puede ir a la Papelera de reciclaje y no se ha eliminado nada definitivamente",
+            "«{0}» нельзя поместить в корзину, и ничего не было удалено безвозвратно");
         A("undo.label.permdelete", "Permanent deletion", "Suppression définitive", "Eliminación definitiva", "Безвозвратное удаление");
         A("undo.label.replace", "File replacement", "Remplacement de fichier", "Reemplazo de archivo", "Замена файла");
         A("undo.label.move", "Move", "Déplacer", "Mover", "Переместить");
@@ -366,7 +462,7 @@ internal static class L
             "Папка при запуске");
         A("set.hidden", "Show hidden files", "Afficher les fichiers cachés", "Mostrar archivos ocultos", "Показывать скрытые файлы");
         A("set.close", "Close", "Fermer", "Cerrar", "Закрыть");
-        A("sb.hint","Right-click an item: Pin to Quick access", "Clic droit sur un élément : Épingler dans Accès rapide",
+        A("sb.hint", "Right-click an item: Pin to Quick access", "Clic droit sur un élément : Épingler dans Accès rapide",
             "Clic derecho en un elemento: Anclar a Acceso rápido", "Правый щелчок по элементу: закрепить в быстром доступе");
         A("sb.missing", "Not found: {0}", "Introuvable : {0}", "No encontrado: {0}", "Не найдено: {0}");
         A("sb.removeshortcut", "Remove shortcut", "Retirer le raccourci", "Quitar acceso directo", "Удалить ярлык");
@@ -385,5 +481,56 @@ internal static class L
         A("drive.optical", "Optical drive", "Lecteur optique", "Unidad óptica", "Оптический дисковод");
         A("pc.free", "{0} free of {1}", "{0} libres sur {1}", "{0} disponibles de {1}", "Свободно {0} из {1}");
         A("pc.unavailable", "Not available", "Non disponible", "No disponible", "Недоступно");
+
+        // archives .zip, Corbeille interne, réseau
+        A("zip.title", "Archive", "Archive", null, null);
+        A("zip.readonly", "Archive: read-only",
+            "Archive en lecture seule : extrayez les fichiers pour les modifier", null, null);
+        A("zip.opencopy", "Read-only temporary copy",
+            "Copie temporaire en lecture seule : les modifications ne vont pas dans l'archive", null, null);
+        A("zip.extractall", "Extract all…", "Extraire tout…", null, null);
+        A("zip.extracthere", "Extract here", "Extraire ici", null, null);
+        A("zip.extractsel", "Extract selection here", "Extraire la sélection ici", null, null);
+        A("zip.compress", "Compress to .zip", "Compresser en .zip", null, null);
+        A("zip.reading", "Reading the archive…", "Lecture de l'archive…", null, null);
+        A("zip.extracting", "Extracting…", "Extraction…", null, null);
+        A("zip.compressing", "Compressing…", "Compression…", null, null);
+        A("zip.cancelled", "Cancelled", "Opération annulée", null, null);
+        A("zip.done", "{0} file(s) extracted", "{0} fichier(s) extrait(s)", null, null);
+        A("zip.done.partial", "{0} extracted, {1} refused", "{0} fichier(s) extrait(s), {1} refusé(s)", null, null);
+        A("zip.rejected", "Read-only archive: {0} dangerous item(s) hidden",
+            "Archive en lecture seule : {0} élément(s) au nom dangereux ignoré(s)", null, null);
+        A("zip.bomb.title", "Unusually large archive", "Archive anormalement volumineuse", null, null);
+        A("zip.bomb", "{0} items, {1} once extracted. It may be a decompression bomb. Continue only if you trust its origin.",
+            "{0} éléments, {1} une fois extraits. Il peut s'agir d'une bombe de décompression. " +
+            "Continuez seulement si vous faites confiance à sa provenance.", null, null);
+        A("zip.bomb.confirm", "Extract anyway", "Extraire quand même", null, null);
+        A("zip.conflict", "“{0}” already exists.", "« {0} » existe déjà.", null, null);
+        A("zip.conflict.all", "Apply to all", "Appliquer à tous les conflits", null, null);
+        A("zip.replace", "Replace", "Remplacer", null, null);
+        A("zip.skip", "Skip", "Ignorer", null, null);
+        A("zip.keepboth", "Keep both", "Conserver les deux", null, null);
+        A("zip.missing", "The archive no longer exists.", "L'archive est introuvable.", null, null);
+        A("zip.startfail", "Cannot open the archive: {0}", "Impossible d'ouvrir l'archive : {0}", null, null);
+        A("zip.nozone", "The Internet mark could not be kept: the file was not opened. Extract it first.",
+            "La marque « provenant d'Internet » n'a pas pu être conservée : le fichier n'a pas été ouvert.", null, null);
+        A("zip.dragtoobig", "Too large to drag: copy or extract instead",
+            "Trop volumineux pour un glisser : utilisez Copier ou Extraire", null, null);
+        A("zip.err.corrupt", "This archive is damaged or uses an unsupported format.",
+            "Cette archive est abîmée ou utilise un format non pris en charge.", null, null);
+        A("zip.err.encrypted", "This archive is password protected, which Files cannot open.",
+            "Cette archive est protégée par mot de passe : Fichiers ne sait pas l'ouvrir.", null, null);
+        A("zip.err.toomany", "This archive holds too many items.", "Cette archive contient trop d'éléments.", null, null);
+        A("zip.err.space", "Not enough free space.", "Espace disque insuffisant.", null, null);
+        A("zip.err.unsafe", "Unsafe content refused.", "Contenu dangereux refusé.", null, null);
+        A("bin.restore", "Restore", "Restaurer", null, null);
+        A("bin.delete", "Delete permanently", "Supprimer définitivement", null, null);
+        A("bin.empty", "Empty Recycle Bin", "Vider la Corbeille", null, null);
+        A("bin.empty.ask", "All items in the Recycle Bin will be permanently deleted.",
+            "Tous les éléments de la Corbeille seront supprimés définitivement.", null, null);
+        A("bin.restorefirst", "Restore the item first", "Élément dans la Corbeille : restaurez-le d'abord", null, null);
+        A("bin.failed", "{0} item(s) could not be processed",
+            "{0} élément(s) impossible(s) à traiter (emplacement d'origine occupé ou accès refusé)", null, null);
+        A("unc.timeout", "The server is not responding.", "Le serveur ne répond pas.", null, null);
     }
 }
