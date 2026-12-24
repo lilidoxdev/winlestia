@@ -144,22 +144,18 @@ jobs:
         shell: pwsh
         run: ./tools/build-native.ps1
 
-      - name: Inno Setup 6
+      - name: Fabrication de l'installateur
         shell: pwsh
-        run: |
-          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) {
-            choco install innosetup --no-progress -y
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
-          if (-not (Test-Path $iscc)) { throw 'ISCC.exe introuvable apres installation.' }
+        run: ./installer/build-setup.ps1
 
-      - name: Fabrication du setup
+      - name: Installation, réparation, mise à jour 1.0.4, désinstallation (machine jetable)
         shell: pwsh
-        run: ./installer/build.ps1 -CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./installer/Test-SetupOnRunner.ps1 -Setup build/setup/WinlestiaSetup.exe
 
       - uses: actions/upload-artifact@v4
         with:
           name: winlestia-setup-smoke
-          path: build/out/Winlestia-Setup-*.exe
+          path: build/setup/WinlestiaSetup.exe
           if-no-files-found: error
