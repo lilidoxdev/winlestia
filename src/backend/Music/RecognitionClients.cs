@@ -18,8 +18,14 @@ internal sealed record MusicTrack(string Title, string Artist, string Album, str
     // Pochette et lien viennent du service ou de music-history.json : seule une adresse https:// absolue avec un hôte passe.
     // Tout le reste (file:, qrc:, image://, UNC…) est vidé, quelle que soit la voie d'entrée (constructeur, JSON, with).
     readonly string cover = SafeUrl(Cover), url = SafeUrl(Url);
-    public string Cover { get => cover; init => cover = SafeUrl(value); }
-    public string Url { get => url; init => url = SafeUrl(value); }
+    public string Cover
+    {
+        get => cover; init => cover = SafeUrl(value);
+    }
+    public string Url
+    {
+        get => url; init => url = SafeUrl(value);
+    }
 
     internal static string SafeUrl(string? value)
         => !string.IsNullOrWhiteSpace(value) && value.Length <= 2048 && Uri.TryCreate(value.Trim(), UriKind.Absolute, out var u)
@@ -33,7 +39,10 @@ internal sealed record MusicTrack(string Title, string Artist, string Album, str
         : "https://www.shazam.com/search?q=" + Query(Artist, Title);
 }
 
-internal enum RecognitionStatus { Match, NoMatch, Error }
+internal enum RecognitionStatus
+{
+    Match, NoMatch, Error
+}
 
 internal sealed record RecognitionOutcome(RecognitionStatus Status, MusicTrack? Track = null, string Error = "")
 {
@@ -72,17 +81,29 @@ internal sealed class ShazamClient
     internal static string Body(ShazamFingerprint fp, long timestampMs) => JsonSerializer.Serialize(new
     {
         timezone = "Europe/Paris",
-        signature = new { uri = fp.ToDataUri(), samplems = fp.DurationMs },
+        signature = new
+        {
+            uri = fp.ToDataUri(),
+            samplems = fp.DurationMs
+        },
         timestamp = timestampMs,
-        context = new { },
-        geolocation = new { }
+        context = new
+        {
+        },
+        geolocation = new
+        {
+        }
     });
 
     internal HttpRequestMessage Request(ShazamFingerprint fp, long timestampMs)
     {
         string url = string.Format(CultureInfo.InvariantCulture, Endpoint, language, country,
             Guid.NewGuid().ToString().ToUpperInvariant(), Guid.NewGuid().ToString().ToUpperInvariant());
-        var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = new StringContent(Body(fp, timestampMs), Encoding.UTF8, "application/json") };
+        var req = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = new StringContent(Body(fp, timestampMs), Encoding.UTF8,
+            "application/json")
+        };
         req.Headers.TryAddWithoutValidation("X-Shazam-Platform", "IPHONE");
         req.Headers.TryAddWithoutValidation("X-Shazam-AppVersion", "14.1.0");
         req.Headers.TryAddWithoutValidation("Accept", "*/*");
@@ -115,7 +136,8 @@ internal sealed class ShazamClient
             string title = JsonRead.Str(t, "title");
             if (title.Length == 0)
                 return RecognitionOutcome.None;
-            string cover = MusicTrack.SafeUrl(JsonRead.Str(t, "images", "coverarthq")) is { Length: > 0 } hq ? hq : JsonRead.Str(t, "images", "coverart");
+            string cover = MusicTrack.SafeUrl(JsonRead.Str(t, "images", "coverarthq")) is { Length: > 0 } hq ? hq
+                : JsonRead.Str(t, "images", "coverart");
             string url = MusicTrack.SafeUrl(JsonRead.Str(t, "url")) is { Length: > 0 } u ? u : JsonRead.Str(t, "share", "href");
             string album = "";
             if (t.TryGetProperty("sections", out var sections) && sections.ValueKind == JsonValueKind.Array)
@@ -191,8 +213,10 @@ internal sealed class AuddClient
                 cover = MusicTrack.SafeUrl(JsonRead.Str(images[0], "url"));
             if (cover.Length == 0 && JsonRead.Str(r, "apple_music", "artwork", "url") is { Length: > 0 } art)
                 cover = art.Replace("{w}", "600").Replace("{h}", "600");
-            string url = MusicTrack.SafeUrl(JsonRead.Str(r, "song_link")) is { Length: > 0 } link ? link : JsonRead.Str(r, "spotify", "external_urls", "spotify");
-            return new(RecognitionStatus.Match, new MusicTrack(title, JsonRead.Str(r, "artist"), JsonRead.Str(r, "album"), cover, url, "audd", at));
+            string url = MusicTrack.SafeUrl(JsonRead.Str(r, "song_link")) is { Length: > 0 } link ? link
+                : JsonRead.Str(r, "spotify", "external_urls", "spotify");
+            return new(RecognitionStatus.Match, new MusicTrack(title, JsonRead.Str(r, "artist"), JsonRead.Str(r, "album"), cover, url,
+                "audd", at));
         }
         catch (JsonException)
         {

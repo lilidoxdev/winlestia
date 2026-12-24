@@ -21,13 +21,16 @@ using Whisper.net.LibraryLoader;
 
 namespace PanneauxGlass;
 
-internal sealed record DictationSnapshot(string State, double Level, float[] Levels, string Lang, string Text, string Error);
+internal sealed record DictationSnapshot(string State, double Level, float[] Levels, string Lang, string Text, string Error,
+    double Download = -1, int DownloadMb = 0);
 
 internal sealed partial class DictationService : IDisposable
 {
     const int Bands = 32, Fft = 1024, FftLog = 10, MaxSeconds = 60;
     const string ModelFile = "ggml-large-v3-turbo-q5_0.bin";
-    const string ModelUrl = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/" + ModelFile;
+    // Révision et SHA-256 publiés par Hugging Face (x-repo-commit, x-linked-etag) : changer l'une impose de changer l'autre.
+    const string ModelUrl = "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/" + ModelFile;
+    const string ModelSha256 = "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2";
     static readonly string[] Allowed = { "fr", "en", "es", "ru" };
 
     // --- hook -----------------------------------------------------------------------------------
@@ -58,6 +61,7 @@ internal sealed partial class DictationService : IDisposable
 
     // --- Whisper --------------------------------------------------------------------------------
     readonly object factoryGate = new(); Task<WhisperFactory>? factoryTask; bool downloading; int busy;
+    double download = -1; int downloadMb = 547; volatile CancellationTokenSource? downloadCancel;
     readonly Timer unloadTimer, idleTimer, suspendTimer;
     // Appelé sur le thread UI quand une touche a été capturée (enregistre la préférence) ; non appelé en cas d'annulation.
     internal Action<int>? KeyCaptured;
@@ -91,7 +95,7 @@ internal sealed partial class DictationService : IDisposable
     {
         lock (gate)
         {
-            return new DictationSnapshot(state, level, (float[])levels.Clone(), lang, text, error);
+            return new DictationSnapshot(state, level, (float[])levels.Clone(), lang, text, error, download, downloadMb);
         }
     }
 
@@ -297,13 +301,15 @@ internal sealed partial class DictationService : IDisposable
             // chargement paresseux pendant l'enregistrement
             _ = GetFactory().ContinueWith(t =>
             {
+                bool alone = !recording && Volatile.Read(ref busy) == 0;
                 if (t.IsCompletedSuccessfully)
                     lock (gate)
                     {
-                        if (state == "loading"
-                && recording)
-                            state = "listening";
+                        if (state == "loading")
+                            state = recording ? "listening" : alone ? "idle" : state;
                     }
+                else if (alone && state == "loading")
+                    Fail(DictationDownload.Explain((Exception?)t.Exception?.InnerException ?? new OperationCanceledException()));
             });
             var device = new WasapiCapture();
             int id = ++recordingId;
@@ -321,7 +327,8 @@ internal sealed partial class DictationService : IDisposable
         {
             recording = false;
             DisposeCapture();
-            Fail("Micro indisponible : " + ex.Message);
+            Store.Log("Dictée: micro indisponible: " + ex.Message);
+            Fail(DictationDownload.ExplainMicrophone(ex));
             send("dictation:start");
             send("dictation:stop");
             ArmUnload();

@@ -50,7 +50,7 @@ internal static class SystemTools
             timer.Stop();
             try
             {
-                Process.Start(new ProcessStartInfo("explorer.exe") { UseShellExecute = true });
+                Process.Start(new ProcessStartInfo(SystemExe.Explorer) { UseShellExecute = true });
             }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
             {
@@ -242,8 +242,8 @@ internal sealed class LargeFilesWindow : GlassWindow
         {
             try
             {
-                Process.Start("explorer.exe", "/select,\""
-            + file.Path + "\"");
+                FilesRouting.OpenOrElse(file.Path, true, () => Process.Start(SystemExe.Explorer, "/select,\""
+            + file.Path + "\""));
             }
             catch (Exception err) when (err is IOException or UnauthorizedAccessException or System.ComponentModel
             .Win32Exception or InvalidOperationException)

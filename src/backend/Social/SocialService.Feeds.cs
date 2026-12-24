@@ -242,12 +242,14 @@ internal sealed partial class SocialService : IDisposable
         Chime(n);
     }
 
+    // Mode silencieux (jeu ou vidéo en plein écran) : le compteur monte, sans carillon.
+    internal Func<bool> IsQuiet { get; set; } = () => false;
     void Chime(Net n)
     {
         if (disposed)
             return;
         var s = Store.State;
-        if (s.SocialSound && !s.SocialMuted && !s.SocialNetMuted.GetValueOrDefault(n.Id))
+        if (s.SocialSound && !s.SocialMuted && !IsQuiet() && !s.SocialNetMuted.GetValueOrDefault(n.Id))
             SocialChime.Play(s.SocialVolume);
     }
 

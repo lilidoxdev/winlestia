@@ -70,9 +70,9 @@ internal sealed partial class DictationService
             for (int i = 0; i < 500 && held; i++)
                 await Task.Delay(HeldPollMs).ConfigureAwait(false);
             if (held)
-                throw new InvalidOperationException("Touche maintenue");
+                throw new DictationException("Relâche la touche de dictée pour saisir le texte.");
             if (!TextInjector.Type(clean))
-                throw new InvalidOperationException("Saisie impossible dans cette application.");
+                throw new DictationException("Saisie impossible dans cette application.");
             lock (gate)
             {
                 state = "done";
@@ -82,7 +82,7 @@ internal sealed partial class DictationService
         catch (Exception ex)
         {
             Store.Log("Dictée: " + ex);
-            Fail(ex.Message);
+            Fail(DictationDownload.Explain(ex));
         }
         finally
         {
@@ -187,7 +187,7 @@ internal sealed partial class DictationService
     {
         lock (factoryGate)
         {
-            if (factoryTask is { IsFaulted: false })
+            if (factoryTask is { IsFaulted: false, IsCanceled: false })
                 return factoryTask;
             return factoryTask = Task.Run(async () =>
             {
@@ -205,9 +205,8 @@ internal sealed partial class DictationService
                 {
                     // Fichier corrompu : on le supprime pour forcer un retéléchargement au prochain appui.
                     Safe.Try(() => File.Delete(path));
-                    throw new InvalidOperationException("Modèle de dictée illisible, il sera retéléchargé au prochain essai ("
-                        + ex.Message
-                        + ").");
+                    Store.Log("Dictée: modèle illisible: " + ex.Message);
+                    throw new DictationException("Modèle illisible. Il sera retéléchargé au prochain essai.");
                 }
                 // Préchauffage (compilation des shaders Vulkan à froid, ~20 s) sur ~1 s de silence, pendant que l'utilisateur parle.
                 // La vraie transcription attend ce même Task. Erreurs ignorées.
@@ -224,33 +223,51 @@ internal sealed partial class DictationService
     async Task Download(string path)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        string part = path + ".part";
         lock (gate)
         {
             if (state is "listening" or "idle")
                 state = "loading";
+            download = 0;
         }
         downloading = true;
+        var cancel = new CancellationTokenSource();
+        downloadCancel = cancel;
         try
         {
-            using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(30) };
-            using var response = await client.GetAsync(ModelUrl, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-            await using (var input = await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
-            await using (var output = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true))
-                await input.CopyToAsync(output).ConfigureAwait(false);
-            long received = new FileInfo(part).Length;
-            long? expected = response.Content.Headers.ContentLength;
-            if (received <= 400_000_000L || (expected.HasValue && received != expected.Value))
-                throw new IOException("Téléchargement du modèle incomplet (" + received / 1048576 + " Mo reçus). Réessaie.");
-            File.Move(part, path, true);
+            using var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+            await DictationDownload.Fetch(client, ModelUrl, path, ModelSha256, (received, total) =>
+            {
+                lock (gate)
+                {
+                    download = total > 0 ? (double)received / total : 0;
+                    if (total > 0)
+                        downloadMb = (int)(total / 1048576);
+                }
+            }, cancel.Token).ConfigureAwait(false);
         }
-        catch
+        finally
         {
-            Safe.Try(() => File.Delete(part));
-            throw;
+            downloadCancel = null;
+            cancel.Dispose();
+            downloading = false;
+            lock (gate)
+            {
+                download = -1;
+            }
         }
-        finally { downloading = false; }
+    }
+
+    // Annulation demandée par l'utilisateur ; la partie reçue est gardée pour l'essai suivant.
+    internal void CancelDownload()
+    {
+        try
+        {
+            downloadCancel?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Téléchargement terminé entre-temps.
+        }
     }
 
     void Unload()

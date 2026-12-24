@@ -168,7 +168,7 @@ internal sealed class LyricsService
 
     async Task Run(string key, string title, string artist, string album, double duration, CancellationTokenSource mine, Action done)
     {
-        bool acquired = false;
+        bool acquired = false, finished = false;
         try
         {
             await slots.WaitAsync(mine.Token);
@@ -185,21 +185,21 @@ internal sealed class LyricsService
             }
             else
                 Remember(key, LyricsResult.None, now() + TransientLife); // échec transitoire : ni disque, nouvel essai après 60 s
-            done();
+            finished = true;
         }
         catch (OperationCanceledException)
         {
             if (!mine.IsCancellationRequested)
             {
                 Remember(key, LyricsResult.None, now() + TransientLife);
-                done();
+                finished = true;
             }
         }
         catch (Exception ex)
         {
             Store.Log("Paroles: " + ex.Message);
             Remember(key, LyricsResult.None, now() + TransientLife);
-            done();
+            finished = true;
         }
         finally
         {
@@ -212,6 +212,17 @@ internal sealed class LyricsService
                     latest = null;
             }
             mine.Dispose();
+        }
+        // Prévenir seulement une fois la recherche retirée de `running` : sinon une demande faite aussitôt resterait en « loading ».
+        if (!finished)
+            return;
+        try
+        {
+            done();
+        }
+        catch (Exception ex)
+        {
+            Store.Log("Paroles: " + ex.Message);
         }
     }
 

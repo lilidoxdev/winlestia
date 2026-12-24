@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -21,14 +22,23 @@ namespace PanneauxGlass;
 // sauf si dj redemande un élément.
 internal sealed class ClipboardService : IClipboardService, IDisposable
 {
-    // Intervalle de sondage du presse-papiers : réactif sans coûter de processeur.
-    const int PollMs = 750;
-    readonly List<ClipboardItem> items = new(); readonly string folder; readonly DispatcherTimer timer = new()
+    // Lecture ratée (presse-papiers tenu par une autre application) : quelques essais, puis attente de la copie suivante.
+    const int RetryMs = 750, Retries = 5;
+    const int WmClipboardUpdate = 0x031D;
+    readonly List<ClipboardItem> items = new(); readonly string folder; readonly DispatcherTimer retry = new()
     {
-        Interval = TimeSpan.FromMilliseconds(PollMs)
+        Interval = TimeSpan.FromMilliseconds(RetryMs)
     };
+    HwndSource? listener; int failures;
     bool busy, disposed; string last = ""; uint lastSequence;
     [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
+    [DllImport("user32.dll")] static extern bool AddClipboardFormatListener(IntPtr window);
+    [DllImport("user32.dll")] static extern bool RemoveClipboardFormatListener(IntPtr window);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterClipboardFormatW(string name);
+    [DllImport("user32.dll")] static extern bool IsClipboardFormatAvailable(uint format);
+    // Formats par lesquels un gestionnaire de mots de passe demande à ne pas être enregistré. Le dernier porte une valeur : 0 = refus.
+    internal const string ExcludeFormat = "ExcludeClipboardContentFromMonitorProcessing", IgnoreFormat = "Clipboard Viewer Ignore",
+        HistoryFormat = "CanIncludeInClipboardHistory";
     internal event Action? Changed;
     public IReadOnlyList<ClipboardItem> Items => items;
     internal ClipboardService()
@@ -40,15 +50,43 @@ internal sealed class ClipboardService : IClipboardService, IDisposable
         }
         catch (Exception ex) { Store.Log("Presse-papiers: " + ex.Message); }
         Load();
-        timer.Tick += (_, _) => _ = PollAsync();
+        retry.Tick += (_, _) =>
+        {
+            retry.Stop();
+            _ = PollAsync();
+        };
         ApplySettings();
         Prune();
     }
     internal void ApplySettings()
     {
-        timer.Stop();
-        if (Store.State.ClipboardHistory)
-            timer.Start();
+        Unlisten();
+        if (!Store.State.ClipboardHistory)
+            return;
+        listener = new HwndSource(new HwndSourceParameters("WinlestiaClipboard") { ParentWindow = new IntPtr(-3) });   // HWND_MESSAGE
+        listener.AddHook(Message);
+        if (!AddClipboardFormatListener(listener.Handle))
+            Store.Log("Presse-papiers: écoute refusée (" + Marshal.GetLastWin32Error() + ").");
+        // La copie faite avant l'écoute ne sera pas signalée : une lecture maintenant.
+        Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, (Action)(() => _ = PollAsync()));
+    }
+    IntPtr Message(IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (message == WmClipboardUpdate)
+        {
+            failures = 0;
+            _ = PollAsync();
+        }
+        return IntPtr.Zero;
+    }
+    void Unlisten()
+    {
+        retry.Stop();
+        if (listener == null)
+            return;
+        RemoveClipboardFormatListener(listener.Handle);
+        listener.Dispose();
+        listener = null;
     }
     internal void Clear()
     {
@@ -104,10 +142,16 @@ internal sealed class ClipboardService : IClipboardService, IDisposable
         try
         {
             var view = WinClipboard.GetContent();
+            if (await Confidential(Present, () => HistoryValue(view)))
+            {
+                lastSequence = sequence;
+                return;
+            }
             if (view.Contains(StandardDataFormats.Text))
             {
                 string text = await view.GetTextAsync();
-                if (disposed || !Store.State.ClipboardHistory)
+                // Contenu remplacé pendant la lecture : la vérification ci-dessus ne vaut plus, nouvel essai.
+                if (disposed || !Store.State.ClipboardHistory || GetClipboardSequenceNumber() != sequence)
                     return;
                 if (!string.IsNullOrWhiteSpace(text) && text.Length < 200000 && Signature(text) != last)
                 {
@@ -120,7 +164,7 @@ internal sealed class ClipboardService : IClipboardService, IDisposable
                 var reference = await view.GetBitmapAsync();
                 using var stream = await reference.OpenReadAsync();
                 var bytes = await ReadAll(stream);
-                if (disposed || !Store.State.ClipboardHistory)
+                if (disposed || !Store.State.ClipboardHistory || GetClipboardSequenceNumber() != sequence)
                     return;
                 string path = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".png");
                 await File.WriteAllBytesAsync(path, bytes);
@@ -130,7 +174,32 @@ internal sealed class ClipboardService : IClipboardService, IDisposable
             lastSequence = sequence;
         }
         catch (Exception ex) { Store.Log("Presse-papiers lecture: " + ex.Message); }
-        finally { busy = false; }
+        finally
+        {
+            busy = false;
+            // Copie arrivée pendant la lecture, ou lecture ratée : un nouvel essai différé.
+            if (disposed || GetClipboardSequenceNumber() == lastSequence)
+                failures = 0;
+            else if (Store.State.ClipboardHistory && ++failures <= Retries)
+                retry.Start();
+        }
+    }
+    static bool Present(string format) => IsClipboardFormatAvailable(RegisterClipboardFormatW(format));
+    static async Task<byte[]?> HistoryValue(DataPackageView view) =>
+        await view.GetDataAsync(HistoryFormat) is IRandomAccessStream stream ? await ReadAll(stream) : null;
+    // Dans le doute (valeur illisible), le contenu est tenu pour confidentiel.
+    internal static async Task<bool> Confidential(Func<string, bool> present, Func<Task<byte[]?>> historyValue)
+    {
+        if (present(ExcludeFormat) || present(IgnoreFormat))
+            return true;
+        if (!present(HistoryFormat))
+            return false;
+        try
+        {
+            var value = await historyValue();
+            return value == null || value.Length < 4 || BitConverter.ToInt32(value, 0) == 0;
+        }
+        catch (Exception) { return true; }
     }
     static async Task<byte[]> ReadAll(IRandomAccessStream stream)
     {
@@ -196,7 +265,7 @@ internal sealed class ClipboardService : IClipboardService, IDisposable
     public void Dispose()
     {
         disposed = true;
-        timer.Stop();
+        Unlisten();
         Save();
     }
 }

@@ -59,7 +59,8 @@ internal static class Log
             security.SetAccessRuleProtection(true, false);
             const System.Security.AccessControl.InheritanceFlags inherit = System.Security.AccessControl.InheritanceFlags.ContainerInherit
                 | System.Security.AccessControl.InheritanceFlags.ObjectInherit;
-            foreach (var sid in new[] { System.Security.Principal.WellKnownSidType.LocalSystemSid, System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid })
+            foreach (var sid in new[] { System.Security.Principal.WellKnownSidType.LocalSystemSid,
+                System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid })
                 security.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(
                     new System.Security.Principal.SecurityIdentifier(sid, null), System.Security.AccessControl.FileSystemRights.FullControl,
                     inherit, System.Security.AccessControl.PropagationFlags.None, System.Security.AccessControl.AccessControlType.Allow));

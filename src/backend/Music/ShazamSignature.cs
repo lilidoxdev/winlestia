@@ -17,7 +17,10 @@ internal sealed class ShazamFingerprint
     const uint HeaderMagic = 0xcafe2580, SecondMagic = 0x94119c00, FixedValue = 0x007c0000, BodyMagic = 0x40000000, BandMarker = 0x60030040;
 
     internal uint SampleRate { get; init; } = ShazamSignature.SampleRate;
-    internal uint SampleCount { get; init; }
+    internal uint SampleCount
+    {
+        get; init;
+    }
     internal Dictionary<int, List<SignaturePeak>> Bands { get; init; } = new();
 
     // Calculé en float puis tronqué, comme la bibliothèque d'origine.
@@ -71,7 +74,8 @@ internal sealed class ShazamFingerprint
         }
         uint bodyLength = (uint)(body.Count + 8);
         uint padded = SampleCount + SampleRate * 24 / 100;
-        uint[] words = { HeaderMagic, 0, bodyLength, SecondMagic, 0, 0, 0, RateId(SampleRate) << 27, 0, 0, padded, FixedValue, BodyMagic, bodyLength };
+        uint[] words = { HeaderMagic, 0, bodyLength, SecondMagic, 0, 0, 0, RateId(SampleRate) << 27, 0, 0, padded, FixedValue, BodyMagic,
+            bodyLength };
         var signature = new byte[words.Length * 4 + body.Count];
         for (int i = 0; i < words.Length; i++)
             BitConverter.GetBytes(words[i]).CopyTo(signature, i * 4);
@@ -166,7 +170,8 @@ internal static class ShazamSignature
         return unchecked((ushort)(bin * 64 + vertex));
     }
 
-    static ushort Saturate(float value) => float.IsNaN(value) || value <= 0 ? (ushort)0 : value >= ushort.MaxValue ? ushort.MaxValue : (ushort)value;
+    static ushort Saturate(float value) => float.IsNaN(value) || value <= 0 ? (ushort)0 : value >= ushort.MaxValue ? ushort.MaxValue
+        : (ushort)value;
 
     // Une fin de saut incomplète est ignorée : les trames avancent d'un saut entier à la fois.
     internal static ShazamFingerprint Compute(short[] samples)
@@ -215,12 +220,14 @@ internal static class ShazamSignature
             spreadHistory[now] = spread;
             if (count > PeakLag)
                 PickPeaks(count, power[Slot(PeakLag)], spreadHistory[Slot(ReferenceLag)],
-                    TimeNeighbours.SelectMany(d => new[] { ReferenceLag - d, ReferenceLag + d }).Select(l => spreadHistory[Slot(l)]).ToArray(), bands);
+                    TimeNeighbours.SelectMany(d => new[] { ReferenceLag - d,
+                        ReferenceLag + d }).Select(l => spreadHistory[Slot(l)]).ToArray(), bands);
         }
         return new ShazamFingerprint { SampleRate = SampleRate, SampleCount = (uint)samples.Length, Bands = bands };
     }
 
-    static void PickPeaks(int count, float[] candidate, float[] reference, float[][] timeNeighbours, Dictionary<int, List<SignaturePeak>> bands)
+    static void PickPeaks(int count, float[] candidate, float[] reference, float[][] timeNeighbours, Dictionary<int,
+        List<SignaturePeak>> bands)
     {
         uint frameIndex = (uint)(count - 1 - PeakLag);
         for (int bin = FirstPeakBin; bin <= LastPeakBin; bin++)

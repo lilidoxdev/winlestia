@@ -142,7 +142,8 @@ internal sealed partial class SocialService
         }
     }
 
-    Net? ExtraOwner(object? sender) => sender is CoreWebView2 wv ? nets.FirstOrDefault(n => n.Extras.Any(x => ReferenceEquals(x.Wv, wv))) : null;
+    Net? ExtraOwner(object? sender) => sender is CoreWebView2 wv ? nets.FirstOrDefault(n => n.Extras.Any(x => ReferenceEquals(x.Wv, wv)))
+        : null;
 
     // Même règle que la vue principale : seuls les hôtes du réseau restent dans la fenêtre, le reste part dans le navigateur.
     void OnExtraNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)

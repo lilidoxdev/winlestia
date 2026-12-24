@@ -117,6 +117,12 @@ internal static class TextInjector
         return any;
     }
 
+    // Un marqueur de confidentialité peut être vide : perdu à la restauration, le mot de passe copié avant la dictée
+    // reviendrait comme une copie ordinaire et entrerait dans l'historique. Illisible, il est remis dans son sens le plus strict.
+    internal static object? Restorable(string format, object? data) =>
+        data ?? (format is ClipboardService.ExcludeFormat or ClipboardService.IgnoreFormat or ClipboardService.HistoryFormat
+            ? new System.IO.MemoryStream(new byte[4]) : null);
+
     static bool Paste(string text)
     {
         bool ok = false;
@@ -134,7 +140,7 @@ internal static class TextInjector
                         backup = new System.Windows.Forms.DataObject();
                         foreach (string format in previous.GetFormats(false))
                         {
-                            var data = previous.GetData(format, false);
+                            var data = Restorable(format, previous.GetData(format, false));
                             if (data != null)
                                 backup.SetData(format, false, data);
                         }

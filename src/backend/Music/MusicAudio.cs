@@ -49,7 +49,8 @@ internal static class MusicAudio
         for (int i = 0; i < count; i++)
         {
             double center = i * ratio;
-            int first = Math.Max(0, (int)Math.Ceiling(center - reach)), last = Math.Min(clip.Samples.Length - 1, (int)Math.Floor(center + reach));
+            int first = Math.Max(0, (int)Math.Ceiling(center - reach)),
+                last = Math.Min(clip.Samples.Length - 1, (int)Math.Floor(center + reach));
             double sum = 0, weights = 0;
             for (int j = first; j <= last; j++)
             {
@@ -93,7 +94,8 @@ internal static class MusicAudio
 // Capture muette : banc de test et repli, n'ouvre aucun périphérique.
 internal sealed class SilentCapture : IAudioCapture
 {
-    public Task<AudioClip> RecordAsync(TimeSpan duration, CancellationToken token) => Task.FromResult(new AudioClip(Array.Empty<float>(), 48000));
+    public Task<AudioClip> RecordAsync(TimeSpan duration, CancellationToken token) =>
+        Task.FromResult(new AudioClip(Array.Empty<float>(), 48000));
 }
 
 // Boucle WASAPI du périphérique de sortie par défaut, ouverte le temps d'un enregistrement puis libérée.
@@ -105,7 +107,8 @@ internal sealed class LoopbackCapture : IAudioCapture
         using var device = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Console);
         using var capture = new WasapiLoopbackCapture(device);
         var wf = capture.WaveFormat;
-        bool isFloat = wf.Encoding == WaveFormatEncoding.IeeeFloat || (wf.Encoding == WaveFormatEncoding.Extensible && wf.BitsPerSample == 32);
+        bool isFloat = wf.Encoding == WaveFormatEncoding.IeeeFloat || (wf.Encoding == WaveFormatEncoding.Extensible
+            && wf.BitsPerSample == 32);
         if (wf.Channels < 1 || wf.Channels > 16 || !(isFloat || wf.BitsPerSample == 16))
             throw new NotSupportedException("Format audio non pris en charge.");
         int channels = wf.Channels, size = isFloat ? 4 : 2, step = channels * size;

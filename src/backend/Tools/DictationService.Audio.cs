@@ -144,7 +144,8 @@ internal sealed partial class DictationService : IDisposable
         }
         if (failure != null)
         {
-            Fail("Micro : " + failure.Message);
+            Store.Log("Dictée: micro: " + failure.Message);
+            Fail(DictationDownload.ExplainMicrophone(failure));
             ArmUnload();
             return;
         }
@@ -152,7 +153,8 @@ internal sealed partial class DictationService : IDisposable
         {
             lock (gate)
             {
-                state = "idle";
+                // Appui trop bref pendant le premier téléchargement : l'avancement reste affiché.
+                state = downloading ? "loading" : "idle";
             }
             ArmUnload();
             return;

@@ -6,23 +6,36 @@ namespace PanneauxGlass;
 internal sealed record AudioSnapshot(bool Available, double Volume, bool Muted, string Device, string Error = "");
 internal sealed class SystemAudio : IDisposable
 {
-    MMDeviceEnumerator? devices; MMDevice? endpoint; string endpointId = "";
+    // Levé par les notifications (renommage) ; le nom est relu au prochain Read, jamais dans le rappel.
+    volatile bool nameStale; readonly AudioDeviceWatcher watcher;
+    internal SystemAudio() => watcher = new(_ => nameStale = true);
+    MMDeviceEnumerator? devices; MMDevice? endpoint; string endpointId = "", endpointName = "";
     internal AudioSnapshot Read()
     {
         try
         {
-            devices ??= new MMDeviceEnumerator();
+            if (devices == null)
+            {
+                devices = new MMDeviceEnumerator();
+                devices.RegisterEndpointNotificationCallback(watcher);
+            }
             var current = devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
             if (endpoint == null || current.ID != endpointId)
             {
                 ReleaseEndpoint();
                 endpoint = current;
                 endpointId = current.ID;
+                nameStale = true;
             }
             else
                 current.Dispose();
+            if (nameStale)
+            {
+                nameStale = false;
+                endpointName = AudioDeviceName.Of(endpoint);
+            }
             var volume = endpoint.AudioEndpointVolume;
-            return new(true, Math.Clamp(volume.MasterVolumeLevelScalar * 100, 0, 100), volume.Mute, endpoint.FriendlyName);
+            return new(true, Math.Clamp(volume.MasterVolumeLevelScalar * 100, 0, 100), volume.Mute, endpointName);
         }
         catch (Exception ex) { ReleaseEndpoint(); return new(false, 0, false, "Aucune sortie audio", ex.Message); }
     }
@@ -51,6 +64,7 @@ internal sealed class SystemAudio : IDisposable
     public void Dispose()
     {
         ReleaseEndpoint();
+        Safe.Try(() => devices?.UnregisterEndpointNotificationCallback(watcher));
         devices?.Dispose();
         devices = null;
     }

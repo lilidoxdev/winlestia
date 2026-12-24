@@ -100,10 +100,12 @@ internal static class MusicSecret
     }
 
     [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    static extern bool CryptProtectData(ref Blob input, string? description, IntPtr entropy, IntPtr reserved, IntPtr prompt, int flags, out Blob output);
+    static extern bool CryptProtectData(ref Blob input, string? description, IntPtr entropy, IntPtr reserved, IntPtr prompt, int flags,
+        out Blob output);
 
     [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    static extern bool CryptUnprotectData(ref Blob input, IntPtr description, IntPtr entropy, IntPtr reserved, IntPtr prompt, int flags, out Blob output);
+    static extern bool CryptUnprotectData(ref Blob input, IntPtr description, IntPtr entropy, IntPtr reserved, IntPtr prompt, int flags,
+        out Blob output);
 
     [DllImport("kernel32.dll")]
     static extern IntPtr LocalFree(IntPtr memory);

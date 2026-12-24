@@ -214,9 +214,11 @@ internal static partial class BookmarksCore
                 LogUndetected(b);
             list.Add(b);
         }
-        Add("edge", "Microsoft Edge", ExeFor("msedge.exe", @"Microsoft\Edge\Application\msedge.exe"), true, Path.Combine(Local, @"Microsoft\Edge\User Data"),
+        Add("edge", "Microsoft Edge", ExeFor("msedge.exe", @"Microsoft\Edge\Application\msedge.exe"), true,
+            Path.Combine(Local, @"Microsoft\Edge\User Data"),
             "msedge");
-        Add("chrome", "Google Chrome", ExeFor("chrome.exe", @"Google\Chrome\Application\chrome.exe"), true, Path.Combine(Local, @"Google\Chrome\User Data"), "chrome");
+        Add("chrome", "Google Chrome", ExeFor("chrome.exe", @"Google\Chrome\Application\chrome.exe"), true,
+            Path.Combine(Local, @"Google\Chrome\User Data"), "chrome");
         Add("brave", "Brave", ExeFor("brave.exe", @"BraveSoftware\Brave-Browser\Application\brave.exe"), true, Path.Combine(Local,
             @"BraveSoftware\Brave-Browser\User Data"), "brave");
         Add("opera", "Opera", First(Path.Combine(Local, @"Programs\Opera\opera.exe"), Path.Combine(Programs, @"Opera\opera.exe"),
@@ -225,7 +227,8 @@ internal static partial class BookmarksCore
             @"Opera GX\opera.exe"),
             Path.Combine(Local, @"Programs\Opera GX\launcher.exe")), true, Path.Combine(Roaming, @"Opera Software\Opera GX Stable"),
             "opera");
-        Add("vivaldi", "Vivaldi", ExeFor("vivaldi.exe", @"Vivaldi\Application\vivaldi.exe"), true, Path.Combine(Local, @"Vivaldi\User Data"), "vivaldi");
+        Add("vivaldi", "Vivaldi", ExeFor("vivaldi.exe", @"Vivaldi\Application\vivaldi.exe"), true,
+            Path.Combine(Local, @"Vivaldi\User Data"), "vivaldi");
         Add("firefox", "Mozilla Firefox", ExeFor("firefox.exe", @"Mozilla Firefox\firefox.exe"), false, "", "firefox");
         string def = DefaultBrowserId();
         foreach (var b in list)

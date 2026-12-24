@@ -151,7 +151,8 @@ internal sealed class MusicService : IDisposable
         {
             var clip = await capture.RecordAsync(duration, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
-            if (clip.SampleRate <= 0 || clip.Samples.Length < clip.SampleRate * MinSoundSeconds || MusicAudio.Rms(clip.Samples) < MusicAudio.SilenceRms)
+            if (clip.SampleRate <= 0 || clip.Samples.Length < clip.SampleRate * MinSoundSeconds
+                || MusicAudio.Rms(clip.Samples) < MusicAudio.SilenceRms)
             {
                 Set("silence", "Pas de son en cours", keepTrack: true);
                 return;
@@ -162,7 +163,8 @@ internal sealed class MusicService : IDisposable
             string key = s.Service == "audd" && s.HasKey ? auddKey() : "";
             RecognitionOutcome outcome = key.Length > 0
                 ? await new AuddClient(http).RecognizeAsync(key, MusicAudio.Wav(samples), token).ConfigureAwait(false)
-                : await new ShazamClient(http).RecognizeAsync(ShazamSignature.Compute(ShazamSignature.MiddleSegment(samples)), token).ConfigureAwait(false);
+                : await new ShazamClient(http).RecognizeAsync(ShazamSignature.Compute(ShazamSignature.MiddleSegment(samples)),
+                    token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             switch (outcome.Status)
             {

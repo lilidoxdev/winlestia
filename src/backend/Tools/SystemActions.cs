@@ -17,7 +17,7 @@ internal static class SystemActions
         owner.CollapseImmediately();
         LockWorkStation();
     }
-    internal static void LockNow() => LockWorkStation();
+    internal static bool LockNow() => LockWorkStation();
     internal static void Sleep(Coordinator owner)
     {
         owner.CollapseImmediately();
@@ -32,7 +32,7 @@ internal static class SystemActions
     internal static void TaskManager(Coordinator owner)
     {
         owner.CollapseImmediately();
-        TryStart("taskmgr.exe", owner);
+        TryStart(SystemExe.In32("taskmgr.exe"), "", owner);
     }
     internal static void EmptyBin(Coordinator owner)
     {
@@ -48,7 +48,7 @@ internal static class SystemActions
         if (!owner.Confirm(verb + " le PC maintenant ?\n\nEnregistre ton travail avant de continuer."))
             return;
         owner.CollapseImmediately();
-        TryStart(restart ? "shutdown.exe /r /t 0" : "shutdown.exe /s /t 0", owner);
+        TryStart(SystemExe.In32("shutdown.exe"), restart ? "/r /t 0" : "/s /t 0", owner);
     }
     internal static void Copy(Coordinator owner, string text, string label)
     {
@@ -61,17 +61,20 @@ internal static class SystemActions
         }
         catch (Exception ex) { owner.ShowToast("Copie impossible : " + ex.Message); }
     }
-    static void TryStart(string command, Coordinator owner)
+    static void TryStart(string file, string arguments, Coordinator owner)
     {
         try
         {
-            var parts = command.Split(' ', 2);
-            Process.Start(new ProcessStartInfo(parts[0], parts.Length > 1 ? parts[1] : "")
+            Process.Start(new ProcessStartInfo(file, arguments)
             {
                 UseShellExecute = false,
                 CreateNoWindow = true
             });
         }
-        catch (Exception ex) { owner.Message("La commande « " + command + " » n’a pas pu être lancée.\n" + ex.Message); }
+        catch (Exception ex)
+        {
+            owner.Message("La commande « " + System.IO.Path.GetFileName(file) + " " + arguments
+            + " » n’a pas pu être lancée.\n" + ex.Message);
+        }
     }
 }

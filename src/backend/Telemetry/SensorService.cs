@@ -300,14 +300,24 @@ internal sealed class SensorService(Action changed)
                     }
                 }
             }
-            catch (Win32Exception ex) when (ex.NativeErrorCode == 1223) { outcome = "declined"; code = 1223; Store.Log("Capteurs: autorisation refusée (Win32 1223)"); }
+            catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
+            {
+                outcome = "declined";
+                code = 1223;
+                Store.Log("Capteurs: autorisation refusée (Win32 1223)");
+            }
             catch (Win32Exception ex)
             {
                 Store.Log("Capteurs: Win32 " + ex.NativeErrorCode + " 0x" + ex.HResult.ToString("X8") + " : " + ex.Message);
                 outcome = "failed";
                 code = ex.NativeErrorCode;
             }
-            catch (Exception ex) { Store.Log("Capteurs: " + ex.GetType().Name + " 0x" + ex.HResult.ToString("X8") + " : " + ex.Message); outcome = "failed"; code = -3; }
+            catch (Exception ex)
+            {
+                Store.Log("Capteurs: " + ex.GetType().Name + " 0x" + ex.HResult.ToString("X8") + " : " + ex.Message);
+                outcome = "failed";
+                code = -3;
+            }
             try
             {
                 // Laisse à la tâche lancée par l'assistant le temps de répondre avant de relire l'état.
