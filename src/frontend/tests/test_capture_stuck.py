@@ -17,7 +17,8 @@ APP = h.app()
 class Patched(unittest.TestCase):
     """Remplace les appels natifs du module par des doublures ; tout est restauré à la fin."""
 
-    NAMES = ('focus_window', 'foreground_hwnd', 'foreground_pid', 'release_cursor', 'WATCH_MS', 'RETRY_MS', 'LOST_FOCUS_MS', 'START_DEADLINE_MS', 'FOCUS_GRACE_S')
+    NAMES = ('focus_window', 'foreground_hwnd', 'foreground_pid', 'release_cursor', 'WATCH_MS', 'RETRY_MS', 'LOST_FOCUS_MS',
+        'START_DEADLINE_MS', 'FOCUS_GRACE_S')
 
     def setUp(self):
         saved = {n: getattr(capture_native, n) for n in self.NAMES}

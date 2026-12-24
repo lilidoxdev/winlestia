@@ -110,7 +110,7 @@ public class SmallPoliciesTests
     public void FilesPipeBuildEscapesQuotesBackslashesAndControlCharacters()
     {
         string json = FilesPipe.Build(new[] { "a\"b", @"C:\x", "l1\nl2" }, @"C:\Users\x", null);
-        Assert.Equal("{\"args\":[\"a\\\"b\",\"C:\\\\x\",\"l1\\u000al2\"],\"cwd\":\"C:\\\\Users\\\\x\"}\n", json);
+        Assert.Equal("{\"args\":[\"a\\\"b\",\"C:\\\\x\",\"l1\\u000al2\"],\"cwd\":\"C:\\\\Users\\\\x\",\"v\":2}\n", json);
     }
 
     [Fact]

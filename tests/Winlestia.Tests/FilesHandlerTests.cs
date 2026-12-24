@@ -24,7 +24,8 @@ public class FilesHandlerTests
         n++;
         string root = SandboxRoot + @"\" + run + @"\c" + n;
         return new HandlerOptions { Base = Registry.CurrentUser, ClassesPath = root + @"\Classes",
-            BackupPath = Path.Combine(tmp, "b" + n + ".json"), Notify = false };
+            BackupPath = Path.Combine(tmp, "b" + n + ".json"), Notify = false,
+            OwnExes = new[] { Path.Combine(tmp, "Winlestia.Files.exe") } };
     }
     static RegistryKey? Open(HandlerOptions o, string rel) => o.Base.OpenSubKey(o.ClassesPath + @"\" + rel);
     static string? Def(HandlerOptions o, string rel)
@@ -57,6 +58,98 @@ public class FilesHandlerTests
         if (empty)
             Registry.CurrentUser.DeleteSubKey(path, false);
     }
+    [Fact]
+    public void ForeignVerbIsLeftAndKeepsTheBackup()
+    {
+        Directory.CreateDirectory(tmp);
+        string exe = Path.Combine(tmp, "Winlestia.Files.exe");
+        File.WriteAllText(exe, "x");
+        var o = Fresh();
+        try
+        {
+            Seed(o, @"Directory\shell", "none");
+            Assert.True(FilesHandler.Register(o, exe).Ok);
+            string moved = Cmd(@"D:\ailleurs\Winlestia.Files.exe");
+            using (var k = o.Base.CreateSubKey(o.ClassesPath + @"\Drive\shell\winlestia\command"))
+                k.SetValue("", moved);
+            Assert.True(FilesHandler.Restore(o).Ok);
+            Assert.Equal("none", Def(o, @"Directory\shell"));
+            Assert.Equal(moved, Def(o, @"Drive\shell\winlestia\command"));
+            Assert.Equal("winlestia", Def(o, @"Drive\shell"));
+            Assert.True(File.Exists(o.BackupPath));
+        }
+        finally { o.Base.DeleteSubKeyTree(o.ClassesPath.Replace(@"\Classes", ""), false); }
+    }
+
+    [Fact]
+    public void RequestedRestoreLeavesAFlagThatDisablesTheOption()
+    {
+        string dir = Path.Combine(tmp, "rescued");
+        Directory.CreateDirectory(dir);
+        string exe = Path.Combine(tmp, "Winlestia.Files.exe");
+        File.WriteAllText(exe, "x");
+        var o = Fresh();
+        o.BackupPath = Path.Combine(dir, "handler-backup.json");
+        try
+        {
+            Assert.True(FilesHandler.RestoreRequested(o).Ok);
+            Assert.False(FilesHandlerGuard.ConsumeFlag(dir, FilesHandlerGuard.RescuedFile));   // rien à rendre : pas de témoin
+            FilesHandler.Register(o, exe);
+            Assert.True(FilesHandler.RestoreRequested(o).Ok);
+            Assert.True(FilesHandlerGuard.ConsumeFlag(dir, FilesHandlerGuard.RescuedFile));
+            Assert.Equal(HandlerStartup.RescuedDisable, FilesHandlerGuard.DecideStartup(true, true, false, rescued: true));
+        }
+        finally { o.Base.DeleteSubKeyTree(o.ClassesPath.Replace(@"\Classes", ""), false); }
+    }
+
+    [Fact]
+    public void SameFolderFallsBackToExplorerOnlyOnceInARow()
+    {
+        string dir = Path.Combine(tmp, "loop");
+        Assert.True(FilesHandlerGuard.ClaimExplorer(dir, @"C:\A", 100_000));
+        Assert.False(FilesHandlerGuard.ClaimExplorer(dir, "\"c:\\a\\\"", 101_000));
+        Assert.True(FilesHandlerGuard.ClaimExplorer(dir, @"C:\B", 102_000));
+        Assert.True(FilesHandlerGuard.ClaimExplorer(dir, @"C:\B", 120_000));
+    }
+
+    [Fact]
+    public void StartupProbeSeesAnExeThatCannotStart()
+    {
+        Directory.CreateDirectory(tmp);
+        string broken = Path.Combine(tmp, "broken.exe");
+        File.WriteAllText(broken, "pas un exe");
+        string cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+        Assert.False(FilesHandlerGuard.CanStart(broken));
+        Assert.True(FilesHandlerGuard.CanStart(cmd, "/c exit 0"));
+        Assert.False(FilesHandlerGuard.CanStart(cmd, "/c exit 1"));
+        string files = Path.Combine(AppContext.BaseDirectory, "Winlestia.Files.exe");
+        Assert.True(FilesHandlerGuard.CanStart(files), files);
+    }
+
+    [Fact]
+    public void PowerShellCleanerKeepsTheBackupWhenATargetIsSkipped()
+    {
+        Directory.CreateDirectory(tmp);
+        string exe = Path.Combine(tmp, "Winlestia.Files.exe");
+        File.WriteAllText(exe, "x");
+        var o = Fresh();
+        try
+        {
+            Assert.True(FilesHandler.Register(o, exe).Ok);
+            using (var k = o.Base.CreateSubKey(o.ClassesPath + @"\Drive\shell\winlestia\command"))
+                k.SetValue("", Cmd(@"D:\ailleurs\Winlestia.Files.exe"));
+            string script = Path.Combine(RecoveryToolBuild.Root(), "installer", "Restore-FolderHandler.ps1");
+            var (code, output) = RecoveryToolBuild.Run(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
+                "-NoProfile -ExecutionPolicy Bypass -File \"" + script + "\" -Exe \"" + exe + "\" -ClassesRoot \"" + o.ClassesPath
+                + "\" -Backup \"" + o.BackupPath + "\"");
+            Assert.True(code == 0, output);
+            Assert.True(File.Exists(o.BackupPath));
+            Assert.False(Exists(o, @"Directory\shell\winlestia"));
+            Assert.True(Exists(o, @"Drive\shell\winlestia"));
+        }
+        finally { o.Base.DeleteSubKeyTree(o.ClassesPath.Replace(@"\Classes", ""), false); }
+    }
+
     [Fact]
     public void AllChecks()
     {
@@ -124,6 +217,7 @@ public class FilesHandlerTests
                 Seed(o, @"Directory\shell", "none");
                 FilesHandler.Register(o, exe);
                 string first = File.ReadAllText(o.BackupPath);
+                o.OwnExes = new[] { exe2 };   // en production : l'exe de l'installation courante
                 var second = FilesHandler.Register(o, exe2);
                 Assert.True(second.Ok, "double_secondOk");
                 Assert.True(File.ReadAllText(o.BackupPath) == first, "double_backupUnchanged");
@@ -149,7 +243,7 @@ public class FilesHandlerTests
             {
                 var o = Fresh();
                 Seed(o, @"Directory\shell", "keepme");
-                Seed(o, @"Directory\shell\winlestia\command", "x.exe");
+                Seed(o, @"Directory\shell\winlestia\command", Cmd(exe));
                 FilesHandler.Restore(o);
                 Assert.True(Def(o, @"Directory\shell") == "keepme" && !Exists(o, @"Directory\shell\winlestia"),
                     "nobackup_foreignDefaultKept");
@@ -305,6 +399,26 @@ public class FilesHandlerTests
                     k.SetValue("", "foreign");
                 FilesHandler.Restore(o);
                 Assert.True(Def(o, @"Directory\shell") == "foreign", "foreignDefault_keptEvenWithPriorValue");
+            }
+            // 13 bis. CompressedFolder : même enregistrement / restauration ; une ancienne sauvegarde à deux clés est complétée
+            {
+                var o = Fresh();
+                const string zip = @"CompressedFolder\shell";
+                Seed(o, zip, "open");
+                Assert.True(FilesHandler.Register(o, exe).Ok && Def(o, zip) == "winlestia"
+                    && Def(o, zip + @"\winlestia\command") == Cmd(exe), "zip_registered");
+                Assert.True(FilesHandler.Restore(o).Ok && Def(o, zip) == "open" && !Exists(o, zip + @"\winlestia"), "zip_restored");
+
+                FilesHandler.Register(o, exe);
+                var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(o.BackupPath))!;
+                json["Entries"]!.AsObject().Remove("CompressedFolder");
+                File.WriteAllText(o.BackupPath, json.ToJsonString());
+                using (var k = o.Base.CreateSubKey(o.ClassesPath + @"\" + zip))
+                    k.SetValue("", "open");
+                o.Base.DeleteSubKeyTree(o.ClassesPath + @"\" + zip + @"\winlestia");
+                Assert.False(FilesHandler.IsRegistered(o, exe));
+                Assert.True(FilesHandler.Register(o, exe).Ok && FilesHandler.IsRegistered(o, exe), "zip_migrated");
+                Assert.True(FilesHandler.Restore(o).Ok && Def(o, zip) == "open" && !Exists(o, "Directory"), "zip_migratedRestored");
             }
             // 14. (revue 6) seuls les vrais plantages comptent
             Assert.True(FilesHandlerGuard.CountsAsCrash(new NullReferenceException())

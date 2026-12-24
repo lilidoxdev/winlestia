@@ -220,7 +220,8 @@ public class MusicRecognitionTests
     [Fact]
     public void ResamplerAndWavHaveTheExpectedShape()
     {
-        var clip = new AudioClip(Enumerable.Range(0, 48000).Select(i => (float)Math.Sin(2 * Math.PI * 440 * i / 48000.0) * 0.5f).ToArray(), 48000);
+        var clip = new AudioClip(Enumerable.Range(0, 48000).Select(i => (float)Math.Sin(2 * Math.PI * 440 * i / 48000.0) * 0.5f).ToArray(),
+            48000);
         short[] s = MusicAudio.To16k(clip);
         Assert.Equal(16000, s.Length);
         Assert.InRange(s.Max(), 15000, 17500);
@@ -243,7 +244,8 @@ public class MusicRecognitionTests
         var o = ShazamClient.Parse(ShazamMatch, 42);
         Assert.Equal(RecognitionStatus.Match, o.Status);
         var t = o.Track!;
-        Assert.Equal(("Clair de lune", "Claude Debussy", "Suite bergamasque", "https://img.example/hq.jpg"), (t.Title, t.Artist, t.Album, t.Cover));
+        Assert.Equal(("Clair de lune", "Claude Debussy", "Suite bergamasque", "https://img.example/hq.jpg"),
+            (t.Title, t.Artist, t.Album, t.Cover));
         Assert.Equal("https://www.shazam.com/track/1/clair-de-lune", t.Link);
         Assert.Equal(42, t.At);
         Assert.Contains("youtube.com/results?search_query=Claude%20Debussy%20Clair%20de%20lune", t.YouTube);
@@ -265,7 +267,8 @@ public class MusicRecognitionTests
     public void ShazamRequestCarriesTheSignature()
     {
         var fp = Of((1, new[] { P(11, 22, 33) }));
-        using var req = new ShazamClient(new HttpClient(new Canned(_ => new HttpResponseMessage())), "fr-FR", "FR").Request(fp, 1700000000000);
+        using var req = new ShazamClient(new HttpClient(new Canned(_ => new HttpResponseMessage())), "fr-FR", "FR").Request(fp,
+            1700000000000);
         Assert.Equal(HttpMethod.Post, req.Method);
         Assert.StartsWith("https://amp.shazam.com/discovery/v5/fr-FR/FR/iphone/-/tag/", req.RequestUri!.ToString());
         Assert.Equal("IPHONE", req.Headers.GetValues("X-Shazam-Platform").Single());
@@ -289,7 +292,8 @@ public class MusicRecognitionTests
     {
         const string json = """
             {"status":"success","result":{"artist":"Daft Punk","title":"One More Time","album":"Discovery","song_link":"https://lis.tn/x",
-             "spotify":{"album":{"images":[{"url":"https://i.example/a.jpg"}]},"external_urls":{"spotify":"https://open.spotify.com/track/1"}}}}
+             "spotify":{"album":{"images":[{"url":"https://i.example/a.jpg"}]},
+                 "external_urls":{"spotify":"https://open.spotify.com/track/1"}}}}
             """;
         var t = AuddClient.Parse(json, 7).Track!;
         Assert.Equal(("One More Time", "Daft Punk", "Discovery", "https://i.example/a.jpg", "https://lis.tn/x", "audd"),
@@ -299,7 +303,10 @@ public class MusicRecognitionTests
     [Fact]
     public void AuddAppleArtworkIsSized()
     {
-        const string json = """{"status":"success","result":{"artist":"A","title":"T","apple_music":{"artwork":{"url":"https://a.example/{w}x{h}.jpg"}}}}""";
+        const string json = """
+            {"status":"success","result":{"artist":"A","title":"T",
+            "apple_music":{"artwork":{"url":"https://a.example/{w}x{h}.jpg"}}}}
+            """;
         Assert.Equal("https://a.example/600x600.jpg", AuddClient.Parse(json, 0).Track!.Cover);
     }
 
@@ -322,7 +329,8 @@ public class MusicRecognitionTests
             Assert.Equal(AuddClient.Endpoint, r.RequestUri!.ToString());
             return Json("""{"status":"success","result":null}""");
         });
-        var o = new AuddClient(new HttpClient(handler)).RecognizeAsync("k3y", MusicAudio.Wav(new short[160]), CancellationToken.None).Result;
+        var o = new AuddClient(new HttpClient(handler)).RecognizeAsync("k3y", MusicAudio.Wav(new short[160]),
+            CancellationToken.None).Result;
         Assert.Equal(RecognitionStatus.NoMatch, o.Status);
         Assert.Contains("name=api_token", body);
         Assert.Contains("k3y", body);
@@ -386,16 +394,19 @@ public class MusicRecognitionTests
         public Task<AudioClip> RecordAsync(TimeSpan duration, CancellationToken token) => Task.FromResult(clip);
     }
 
-    static HttpResponseMessage Json(string json) => new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+    static HttpResponseMessage Json(string json) => new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8,
+        "application/json") };
 
     static AudioClip Sound(double seconds = 4) => new(Chord(seconds).Select(s => s / 32768f).ToArray(), 16000);
 
-    static (MusicService Service, Canned Http, Func<int> Changes) Service(TempDir dir, AudioClip clip, Func<HttpRequestMessage, HttpResponseMessage> answer,
+    static (MusicService Service, Canned Http, Func<int> Changes) Service(TempDir dir, AudioClip clip, Func<HttpRequestMessage,
+        HttpResponseMessage> answer,
         string service = "shazam", string key = "", bool enabled = true)
     {
         int changes = 0;
         var http = new Canned(answer);
-        var s = new MusicService(dir.Path, () => new MusicSettings(enabled, service, key.Length > 0), a => a(), () => Interlocked.Increment(ref changes),
+        var s = new MusicService(dir.Path, () => new MusicSettings(enabled, service, key.Length > 0), a => a(),
+            () => Interlocked.Increment(ref changes),
             new FakeCapture(clip), http, TimeSpan.FromSeconds(1), () => key);
         return (s, http, () => changes);
     }
@@ -591,7 +602,8 @@ public class MusicRecognitionTests
         Assert.Equal(("", ""), (t.Cover, t.Url));
         Assert.StartsWith("https://www.shazam.com/search?q=", t.Link);
         Assert.Equal("", (t with { Cover = bad }).Cover);
-        string json = ShazamMatch.Replace("https://img.example/hq.jpg", bad.Replace("\\", "\\\\")).Replace("https://www.shazam.com/track/1/clair-de-lune", bad.Replace("\\", "\\\\"));
+        string json = ShazamMatch.Replace("https://img.example/hq.jpg",
+            bad.Replace("\\", "\\\\")).Replace("https://www.shazam.com/track/1/clair-de-lune", bad.Replace("\\", "\\\\"));
         var parsed = ShazamClient.Parse(json, 0).Track!;
         Assert.Equal("https://img.example/c.jpg", parsed.Cover);
         Assert.Equal("", parsed.Url);

@@ -150,8 +150,8 @@ class Palette(unittest.TestCase):
             'background surface onSurface surfaceContainer surfaceContainerLow surfaceContainerHigh '
             'surfaceContainerHighest primary secondary tertiary primaryContainer secondaryContainer '
             'tertiaryContainer onPrimary onSecondary onTertiary onPrimaryContainer onSecondaryContainer '
-            'onTertiaryContainer onSurfaceVariant outline outlineVariant error onError scrim shadow '
-            'inverseSurface inverseOnSurface inversePrimary'
+            'onTertiaryContainer onSurfaceVariant outline outlineText outlineVariant error onError scrim shadow '
+            'inverseSurface inverseOnSurface inversePrimary outlineText'
         ).split()
         p = self.theme('navy')['palette']
         self.assertEqual([k for k in need if 'm3' + k not in p], [])

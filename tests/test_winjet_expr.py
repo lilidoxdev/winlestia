@@ -143,3 +143,57 @@ def test_filter_argument_may_be_a_path():
     )
     # Chemin inconnu : l'argument reste le texte littéral, sans exception.
     assert ex.render_text('{{ data.btc.price | currency:settings.nope }}', ctx) != ''
+
+
+@pytest.mark.parametrize(
+    'language,pattern,expected',
+    [
+        ('en', 'dddd, MMMM d', 'Thursday, December 24'),
+        ('en', 'ddd MMM', 'Thu Dec'),
+        ('es', "dddd, d 'de' MMMM", 'jueves, 24 de diciembre'),
+        ('ru', 'dddd, d MMMM', 'четверг, 24 декабря'),
+        ('ru', 'MMMM yyyy', 'декабрь 2026'),
+        ('fr', 'dddd d MMMM', 'jeudi 24 décembre'),
+    ],
+)
+def test_date_names_follow_language(language, pattern, expected):
+    ctx = {'now': datetime(2026, 12, 24, 9, 0), 'language': language}
+    assert ex.render_text('{{ now | date:"%s" }}' % pattern.replace('"', ''), ctx) == expected
+
+
+def test_numbers_and_booleans_follow_language():
+    ctx = {'language': 'en', 'a': 1234.5, 'b': True}
+    assert ex.render_text('{{ a | number:2 }} {{ a }} {{ b }} {{ a | currency:USD }}', ctx) == '1,234.50 1234.5 yes $1,234.50'
+    assert ex.fmt(0.123, 'percent', 'en') == '+12.3%'
+    assert ex.fmt(1234.5, 'number', 'es') == '1.234,50'
+
+
+@pytest.mark.parametrize(
+    'language,months,days',
+    [
+        ('fr', 'janv. févr. mars avr. mai juin juil. août sept. oct. nov. déc.', 'lun. mar. mer. jeu. ven. sam. dim.'),
+        ('en', 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec', 'Mon Tue Wed Thu Fri Sat Sun'),
+        ('es', 'ene feb mar abr may jun jul ago sept oct nov dic', 'lun mar mié jue vie sáb dom'),
+        ('ru', 'янв. февр. мар. апр. мая июн. июл. авг. сент. окт. нояб. дек.', 'пн вт ср чт пт сб вс'),
+    ],
+)
+def test_abbreviations(language, months, days):
+    assert ' '.join(ex.format_date(datetime(2026, m, 1), 'd MMM', language).split(' ', 1)[1] for m in range(1, 13)) == months
+    # Le 5 janvier 2026 est un lundi.
+    assert ' '.join(ex.format_date(datetime(2026, 1, 5 + i), 'ddd', language) for i in range(7)) == days
+
+
+def test_russian_standalone_short_months():
+    assert [ex.format_date(datetime(2026, m, 1), 'MMM', 'ru') for m in (3, 5, 6, 7)] == ['март', 'май', 'июнь', 'июль']
+
+
+def test_agenda_labels_follow_application_language():
+    def item(start, all_day):
+        return {'start': start, 'allDay': all_day, 'dayLabel': 'x', 'timeLabel': '09:00'}
+
+    data = {'agenda': {'events': [item('2026-12-23T00:00:00+01:00', True), item('2026-12-25T09:00:00+01:00', False),
+                                  item('2026-12-28T09:00:00+01:00', False)]}, 'other': {'events': [{'title': 'a'}]}}
+    out = ex.localize_agenda(data, datetime(2026, 12, 24, 8, 0), 'es')
+    assert [(e['dayLabel'], e['timeLabel']) for e in out['agenda']['events']] == [
+        ('Hoy', 'Todo el día'), ('Mañana', '09:00'), ('lunes', '09:00')]
+    assert out['other'] == data['other']

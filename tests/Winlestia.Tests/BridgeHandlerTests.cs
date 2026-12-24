@@ -14,7 +14,7 @@ public class BridgeHandlerTests
     });
 
     [Fact]
-    public void RealTableRegistersExactlyTheSchemaActions() => Assert.Equal(158, QtShellBridge.ActionNames.Count);
+    public void RealTableRegistersExactlyTheSchemaActions() => Assert.Equal(161, QtShellBridge.ActionNames.Count);
 
     [Fact]
     public void UnknownCommandLeavesTheStateReply() => With(r =>
@@ -359,6 +359,51 @@ public class BridgeHandlerTests
         r.Run("preference", "{\"key\":\"pillEdge\",\"value\":\"middle\"}");
         Assert.Equal("left", r.Prefs.PillEdge);
     });
+
+    [Theory]
+    [InlineData("clair")]
+    [InlineData("givre")]
+    [InlineData("profond")]
+    [InlineData("actuel")]
+    public void GlassStyleIsSavedAndSurvivesAReload(string style) => With(r =>
+    {
+        r.Run("preference", "{\"key\":\"glassStyle\",\"value\":\"" + style + "\"}");
+        Assert.Equal(style, r.Prefs.GlassStyle);
+        Store.Load();
+        Assert.Equal(style, Store.State.GlassStyle);
+    });
+
+    [Fact]
+    public void UnknownGlassStyleIsIgnored() => With(r =>
+    {
+        r.Run("preference", "{\"key\":\"glassStyle\",\"value\":\"givre\"}");
+        foreach (var args in new[] { ",\"value\":\"opaque\"", ",\"value\":\"\"", ",\"value\":null", "" })
+            r.Run("preference", "{\"key\":\"glassStyle\"" + args + "}");
+        Assert.Equal("givre", r.Prefs.GlassStyle);
+    });
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"GlassStyle\":null}")]
+    [InlineData("{\"GlassStyle\":\"opaque\"}")]
+    public void MissingOrInvalidSavedGlassStyleLoadsAsEmpty(string json) => With(r =>
+    {
+        File.WriteAllText(Path.Combine(r.Dir.Path, "preferences-glass.json"), json);
+        Store.State.GlassStyle = "clair";
+        Store.Load();
+        Assert.Equal("", Store.State.GlassStyle);
+    });
+
+    // State() exige les services du bureau, absents du banc : on vérifie la ligne qui publie la clé.
+    [Fact]
+    public void GlassStyleIsPublishedInTheSettingsState()
+    {
+        var d = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(d.FullName, "src", "backend", "Bridge", "QtShellBridge.State.cs")))
+            d = d.Parent!;
+        Assert.Contains("glassStyle = Store.State.GlassStyle,",
+            File.ReadAllText(Path.Combine(d.FullName, "src", "backend", "Bridge", "QtShellBridge.State.cs")));
+    }
 
     [Fact]
     public void PreferencesTalkToTheOwnerWhenNeeded() => With(r =>

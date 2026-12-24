@@ -39,7 +39,9 @@ function Get-TestVenvPython {
     $base = "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe", "$env:ProgramFiles\Python312\python.exe" |
         Where-Object { Test-Path $_ } | Select-Object -First 1
     $ErrorActionPreference = 'Continue'
-    if (-not $base -and (Get-Command py -ErrorAction SilentlyContinue)) { $base = & py -3.12 -c 'import sys; print(sys.executable)' 2>$null }
+    if (-not $base -and (Get-Command py -ErrorAction SilentlyContinue)) {
+        $base = & py -3.12 -c 'import sys; print(sys.executable)'
+        2>$null }
     if (-not $base) { Write-Host 'Python 3.12 introuvable pour créer le venv de test ; préciser -Python.'; exit 1 }
     $log = Join-Path $logs 'venv.log'
     Write-Host "Création du venv de test : $venv (journal : $log)"

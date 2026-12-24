@@ -48,7 +48,8 @@ PATH_ROOT = re.compile(r'^(settings|state)\.([A-Za-z][A-Za-z0-9]*)(\.[A-Za-z0-9_
                        r'|^item\.[A-Za-z][A-Za-z0-9]*$'  # element courant d'une liste (`item.title`)
                        r'|^(system|weather|files|link)\.[a-zA-Z][A-Za-z0-9]*(\.[A-Za-z0-9_]+)*$')
 COND_TOKEN = re.compile(r"\s*(?:(?P<str>'[^']*')|(?P<num>-?\d+(?:\.\d+)?)|(?P<lit>true|false|null)\b"
-                        r"|(?P<path>(?:settings|state|data|instance|media|system|weather|files|link|time)(?:\.[A-Za-z0-9_]+|\[[^\[\]]+\])+|now)"
+                        r"|(?P<path>(?:settings|state|data|instance|media|system|weather"
+                        r"|files|link|time)(?:\.[A-Za-z0-9_]+|\[[^\[\]]+\])+|now)"
                         r"|(?P<op>==|!=|<=|>=|&&|\|\||<|>|!|\(|\)))")
 COLOR_LITERAL = re.compile(r'#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(')
 

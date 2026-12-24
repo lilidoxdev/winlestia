@@ -11,9 +11,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import render_espace as R
-from PySide6.QtCore import Qt, QObject, QPoint, QTimer, QMetaObject, Q_ARG
+from PySide6.QtCore import Qt, QObject, QPoint, QPointF, QRectF, QTimer, QMetaObject, Q_ARG
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtTest import QTest
+from quitter import quitter  # noqa: E402
 
 OUT = Path(sys.argv[1])
 RES = []
@@ -30,7 +31,7 @@ def main():
         R.QFontDatabase.addApplicationFont(str(f))
     R.ICONS = R.make_icons()
     R.qInstallMessageHandler(lambda t, c, m: R.MSGS.append(m))
-    QTimer.singleShot(100000, lambda: os._exit(2))
+    QTimer.singleShot(100000, lambda: quitter(2))
     tag = 'reduced' if os.environ.get('ESPACE_REDUCED') == '1' else 'fx'
     view, stub, eng = R.make_view(app, 'red-dark', (1366, 768))
     stub.h = 768
@@ -74,7 +75,9 @@ def main():
     check('click tile -> launch action', ('action', 'launch') in stub.log)
     QTest.mouseClick(view, Qt.RightButton, Qt.NoModifier, QPoint(565, 490))
     R.pump(app, 500)
-    view.grabWindow().save(str(OUT / f'espace-menu-{tag}.png'))
+    R.paint_clipped(app, view)
+    shot = view.grabWindow()
+    shot.save(str(OUT / f'espace-menu-{tag}.png'))
     check('right-click opens organise menu', bool(root.findChild(QObject, 'workspaceContext').property('opened')))
     menu = root.findChild(QObject, 'workspaceMenu')
     texts = list(menu.property('itemTexts').toVariant())
@@ -89,9 +92,24 @@ def main():
         menu.property('height') > 100 and menu.property('opacity') > 0.9,
         menu.property('height'),
     )
-    mx, my = menu.property('x'), menu.property('y')
+    # Présentes ne suffit pas : chaque libellé doit avoir de l'encre dans l'image.
+    def inked(item):
+        r = item.mapRectToScene(QRectF(0, 0, item.property('paintedWidth'), item.height())).toAlignedRect()
+        r = shot.copy(r)
+        values = [r.pixelColor(x, y).lightness() for x in range(r.width()) for y in range(r.height())]
+        return bool(values) and max(values) - min(values) > 60
+
+    labels, todo = {}, [menu]
+    while todo:
+        item = todo.pop()
+        todo.extend(item.childItems())
+        if item.property('text') in texts and item.property('paintedWidth') is not None:
+            labels[item.property('text')] = inked(item)
+    check('menu rows are painted', len(labels) == len(texts) and all(labels.values()), labels)
+    # menu.x/y sont relatifs au navigateur : le clic se vise en coordonnées de la fenêtre.
+    first_item = lambda m: m.mapToScene(QPointF(60, 22)).toPoint()
     stub.log.clear()
-    QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(int(mx + 60), int(my + 22)))
+    QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, first_item(menu))
     R.pump(app, 300)
     check(
         'menu Ouvrir launches and closes the menu',
@@ -135,7 +153,7 @@ def main():
     rc(*A)
     check("menu repeat: right-click back on A", shown())
     stub.log.clear()
-    QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(int(mn.property('x') + 60), int(mn.property('y') + 22)))
+    QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, first_item(mn))
     R.pump(app, 350)
     check(
         'menu repeat: choose Ouvrir -> launch + closed',
@@ -147,7 +165,7 @@ def main():
     gridv = root.findChild(QObject, 'workspaceGrid')
     y0 = gridv.property('contentY')
     from PySide6.QtGui import QWheelEvent
-    from PySide6.QtCore import QPointF, QPoint as QP
+    from PySide6.QtCore import QPoint as QP
 
     def wheel(dy):
         pt = QPointF(1100, 400)
@@ -323,6 +341,105 @@ def main():
     stub.catalogChanged.emit()
     R.pump(app, 400)
     check('catalogChanged applied', root.findChild(QObject, 'workspaceBrowser').property('tileCount') > 0)
+    # Régression : ajout puis retrait de favoris, les en-têtes affichés suivent le modèle (pas de doublon).
+    QMetaObject.invokeMethod(b, 'selectBoard', Q_ARG('QVariant', 'all'))
+    R.pump(app, 500)
+    if b.property('secInfo').toVariant().get('fav', {}).get('closed'):
+        QMetaObject.invokeMethod(b, 'toggleSection', Q_ARG('QVariant', 'fav'))
+
+    def shown_headers():
+        found = []
+        top = gridv.property('contentY')
+        for it in gridv.property('contentItem').childItems():
+            if not it.isVisible() or it.property('key') is None:
+                continue
+            if it.y() + it.height() <= top or it.y() >= top + gridv.height():
+                continue
+            label = it.findChild(QObject, 'sectionLabel') or next(
+                c for c in descendants(it) if c.objectName() == 'sectionLabel'
+            )
+            found.append((it.y(), label.property('text')))
+        return [t for _, t in sorted(found)]
+
+    def descendants(item):
+        for c in item.childItems():
+            yield c
+            yield from descendants(c)
+
+    def favorites(*ids):
+        stub._apps = [dict(a, favorite=a['id'] in ids) for a in stub._apps]
+        stub.catalogChanged.emit()
+        R.pump(app, 500)
+
+    def expected():
+        secs = b.property('secInfo').toVariant()
+        return [secs[k]['label'] for k in b.property('secOrder').toVariant()]
+
+    for step, ids in (
+        ('un favori', ('e3',)),
+        ('ajout (2e ligne de favoris)', tuple(f'e{i}' for i in range(12, 24))),
+        ('retrait (1 favori)', ('e3',)),
+        ('aucun favori', ()),
+        ('nouveau favori', ('e0',)),
+    ):
+        favorites(*ids)
+        QMetaObject.invokeMethod(gridv, 'positionViewAtBeginning')
+        R.pump(app, 300)
+        got = shown_headers()
+        check(f'headers follow model: {step}', len(got) > 0 and got == expected()[: len(got)], got)
+    # Titre : repli au clavier, le focus suit la section.
+    def header(key):
+        return next(
+            c for c in gridv.property('contentItem').childItems() if c.isVisible() and c.property('key') == key
+        )
+
+    header('rec').forceActiveFocus(Qt.TabFocusReason)
+    QTest.keyClick(view, Qt.Key_Space)
+    R.pump(app, 500)
+    closed = b.property('secInfo').toVariant()['rec']['closed']
+    check('Space collapses the focused header, focus kept', closed and header('rec').hasActiveFocus(), closed)
+    QTest.keyClick(view, Qt.Key_Return)
+    R.pump(app, 500)
+    check('Return expands it again', not b.property('secInfo').toVariant()['rec']['closed'])
+    # La position de défilement survit à un changement de sections.
+    wheel(-600)
+    y1 = gridv.property('contentY') - gridv.property('originY')
+    favorites('e0', 'e3')
+    y2 = gridv.property('contentY') - gridv.property('originY')
+    check('scroll position kept when sections change', y1 > 0 and abs(y2 - y1) < 1, (y1, y2))
+    # Les titres défilent avec le contenu (rien de figé) et le sous-titre ne répète pas le titre de sa catégorie.
+    def rows_subtitles():
+        out = {}
+        for it in gridv.property('contentItem').childItems():
+            if it.isVisible() and it.property('sec') is not None and it.property('n'):
+                subs = [c.isVisible() for c in descendants(it) if c.objectName() == 'tileCategory']
+                out.setdefault(it.property('sec').split(':')[0], set()).update(subs)
+        return out
+
+    favorites('e3')
+    QMetaObject.invokeMethod(gridv, 'positionViewAtBeginning')
+    R.pump(app, 300)
+    subs = rows_subtitles()
+    check(
+        'subtitle kept in Favoris/Récents, hidden in categories',
+        subs.get('fav') == {True} and subs.get('rec') == {True} and subs.get('c') == {False},
+        subs,
+    )
+    gridv.setProperty('contentY', gridv.property('originY') + 520)
+    R.pump(app, 300)
+    top = gridv.property('contentY')
+    pinned = [
+        it.property('key')
+        for it in gridv.property('contentItem').childItems()
+        if it.isVisible() and it.property('key') is not None and abs(it.y() - top) < 1
+    ]
+    check('headers scroll with the content (nothing pinned)', not pinned, pinned)
+    query.setProperty('text', 'discord')
+    R.pump(app, 500)
+    subs = rows_subtitles()
+    check('search results keep the subtitle', bool(subs) and all(v == {True} for v in subs.values()), subs)
+    query.setProperty('text', '')
+    R.pump(app, 500)
     # Fermeture / réouverture : l'état survit, aucune image tant qu'il est de nouveau masqué.
     root.setProperty('open', False)
     R.pump(app, 600)
@@ -334,7 +451,7 @@ def main():
     [print(' ', m[:240]) for m in bad[:10]]
     print('RESULT', sum(RES), '/', len(RES))
     sys.stdout.flush()
-    os._exit(0)
+    quitter(0)
 
 
 main()

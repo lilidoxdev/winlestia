@@ -17,7 +17,7 @@ FRONT = Path(__file__).resolve().parent.parent / 'src' / 'frontend'
 QML = FRONT / 'qml'
 sys.path.insert(0, str(FRONT))
 
-from PySide6.QtCore import QCoreApplication, QUrl, QMetaObject, Q_ARG  # noqa: E402
+from PySide6.QtCore import QCoreApplication, QPointF, QUrl, QMetaObject, Q_ARG  # noqa: E402
 from PySide6.QtGui import QFontDatabase  # noqa: E402
 from PySide6.QtQml import QQmlApplicationEngine  # noqa: E402
 from PySide6.QtQuick import QQuickView  # noqa: E402
@@ -232,6 +232,40 @@ def test_bluetooth_empty_state(qapp, bridge, panel):
     assert named(panel, 'btEmpty')[0].property('visible') is True
     bridge.update_state(state())
     go(qapp, panel, 'main')
+
+
+def centre_in_row(item):
+    """Ligne porteuse (headerHeight) et ordonnée du centre de l'élément dans cette ligne."""
+    row = item.parentItem()
+    while row.property('headerHeight') is None:
+        row = row.parentItem()
+    return row, item.mapToItem(row, QPointF(0, item.height() / 2)).y()
+
+
+@pytest.mark.parametrize('scale', [0.6, 1.0, 1.5])
+def test_rows_centred(qapp, bridge, panel, scale):
+    previous = bridge._ui_scale
+    with_mic = state()
+    with_mic['state']['audioMixer']['devices'].append(
+        {'id': 'i1', 'name': 'Micro', 'selected': True, 'volume': 80, 'muted': False, 'flow': 1})
+    bridge.update_state(with_mic)
+    bridge._ui_scale = scale
+    bridge.uiScaleChanged.emit()
+    try:
+        for page, rows in (('wifi', 2), ('bluetooth', 3), ('sound', 2)):
+            sub = go(qapp, panel, page)
+            assert pump(qapp, lambda: len(named(sub, 'ccRowChip')) == rows), page
+            pump(qapp, lambda: False, 0.2)
+            found = named(sub, 'ccRowChip') + named(sub, 'ccRowText') + named(sub, 'soundTick')
+            assert len(found) >= 2 * rows
+            for item in found:
+                row, y = centre_in_row(item)
+                assert abs(y - row.property('headerHeight') / 2) <= 1, (page, item.objectName(), y, row.property('headerHeight'))
+    finally:
+        bridge._ui_scale = previous
+        bridge.uiScaleChanged.emit()
+        bridge.update_state(state())
+        go(qapp, panel, 'main')
 
 
 def test_wifi_page_loads(qapp, panel):

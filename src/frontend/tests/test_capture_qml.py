@@ -1,4 +1,5 @@
-# Capture dans un vrai moteur QML hors écran : export (régression QRectF / QJSValue), chargement sans avertissement, scénario souris et clavier.
+# Capture dans un vrai moteur QML hors écran : export (régression QRectF / QJSValue), chargement sans avertissement, scénario souris et
+# clavier.
 import time
 import unittest
 
@@ -46,7 +47,9 @@ class ExportRegressionTests(unittest.TestCase):
         bridge = h.StubBridge()
         h.open_capture(bridge)
         QGuiApplication.clipboard().clear()
-        engine, root = build(bridge, 'import QtQuick\nItem { function go() { Bridge.capture.export("copy", %s, [{tool: "pen", color: "#ff0000", width: 4, points: [{x: 20, y: 20}, {x: 60, y: 50}]}]) } }' % region_js)
+        engine, root = build(bridge, 'import QtQuick\nItem { function go() { Bridge.capture.export("copy", %s, '
+                                     '[{tool: "pen", color: "#ff0000", '
+                                     'width: 4, points: [{x: 20, y: 20}, {x: 60, y: 50}]}]) } }' % region_js)
         with h.Messages() as messages:
             QMetaObject.invokeMethod(root, 'go')
             self.assertTrue(pump(lambda: clipboard_size() != (0, 0)), messages.lines)

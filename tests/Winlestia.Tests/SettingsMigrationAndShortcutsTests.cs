@@ -83,7 +83,7 @@ public class SettingsMigrationAndShortcutsTests
         Store.Load();
         var s = Store.State;
         bool replace = before.RootElement.GetProperty("ReplaceTaskbar").GetBoolean();
-        Check(s.SettingsSchema == 2, "(m) schema becomes 2");
+        Check(s.SettingsSchema == 3, "(m) schema becomes 3");
         Check(s.DockVisible == replace, "(m) DockVisible = legacy ReplaceTaskbar (" + replace + ")");
         Check(s.ReplaceTaskbar == replace, "(m) ReplaceTaskbar unchanged");
         Check(s.BookmarksRailVisible && s.SocialRailVisible, "(m) rails visible by default");
@@ -104,7 +104,7 @@ public class SettingsMigrationAndShortcutsTests
         }
         Check(changed.Count == 0, "(m) every pre-existing key keeps its value after load+save");
         Check(dropped.Count == 0, "(m) no pre-existing key dropped from the JSON");
-        Check(after.RootElement.GetProperty("SettingsSchema").GetInt32() == 2
+        Check(after.RootElement.GetProperty("SettingsSchema").GetInt32() == 3
             && after.RootElement.GetProperty("DockVisible").GetBoolean() == replace,
               "(m) new keys written");
         string text1 = File.ReadAllText(file);
@@ -112,7 +112,7 @@ public class SettingsMigrationAndShortcutsTests
         Store.Save();
         string text2 = File.ReadAllText(file);
         Check(text1 == text2, "(m) save/reload round-trip is byte-stable");
-        Check(Store.State.DockVisible == replace && Store.State.SettingsSchema == 2, "(m) reload keeps migrated values");
+        Check(Store.State.DockVisible == replace && Store.State.SettingsSchema == 3, "(m) reload keeps migrated values");
         Store.State.DockVisible = !replace;
         Store.Save();
         Store.Load();
@@ -120,7 +120,7 @@ public class SettingsMigrationAndShortcutsTests
             "(m) DockVisible and ReplaceTaskbar are independent and persisted");
         var p2 = new Preferences { ReplaceTaskbar = false };
         Store.MigrateSettings(p2);
-        Check(p2.SettingsSchema == 2 && !p2.DockVisible, "(m) legacy ReplaceTaskbar=false -> DockVisible=false");
+        Check(p2.SettingsSchema == 3 && !p2.DockVisible, "(m) legacy ReplaceTaskbar=false -> DockVisible=false");
         var p3 = new Preferences { SettingsSchema = 2, ReplaceTaskbar = true, DockVisible = false };
         Store.MigrateSettings(p3);
         Check(!p3.DockVisible, "(m) schema 2 is never migrated again");
@@ -207,17 +207,21 @@ public class SettingsMigrationAndShortcutsTests
               "(s) malformed combos refused");
         Check(ShortcutCombo.TryParse("K", out pm, out pk) && pm == 0 && pk == 0x4B && ShortcutCombo.Format(pm, pk) == "K",
               "(s) a bare key parses and formats");
-        Check(ShortcutCombo.TryParse("Ctrl+2+1", out pm, out pk, out var px) && pm == 2 && pk == 0x31 && px.SequenceEqual(new uint[] { 0x32 })
+        Check(ShortcutCombo.TryParse("Ctrl+2+1", out pm, out pk, out var px) && pm == 2 && pk == 0x31
+            && px.SequenceEqual(new uint[] { 0x32 })
             && ShortcutCombo.Format(pm, pk, px) == "Ctrl+1+2" && !ShortcutCombo.TryParse("Ctrl+1+2", out _, out _),
               "(s) a chord keeps sorted keys; the 3-argument parse refuses chords");
         Check(ShortcutCombo.TryParse("Ctrl+0x2D", out pm, out pk) && pk == 0x2D && ShortcutCombo.Format(pm, pk) == "Ctrl+Inser",
               "(s) hex token for keys without a name");
-        Check(GlobalShortcut.Valid(0, 0x50) && GlobalShortcut.Valid(0, 0x20) && GlobalShortcut.Valid(7, 0x70) && !GlobalShortcut.Valid(0, 0x10)
-            && !GlobalShortcut.Valid(0, 0x5B) && !GlobalShortcut.Valid(0, 0x7B) && !GlobalShortcut.Valid(0, 0x1B) && GlobalShortcut.Valid(2, 0x1B)
+        Check(GlobalShortcut.Valid(0, 0x50) && GlobalShortcut.Valid(0, 0x20) && GlobalShortcut.Valid(7, 0x70)
+            && !GlobalShortcut.Valid(0, 0x10)
+            && !GlobalShortcut.Valid(0, 0x5B) && !GlobalShortcut.Valid(0, 0x7B) && !GlobalShortcut.Valid(0, 0x1B)
+                && GlobalShortcut.Valid(2, 0x1B)
             && !GlobalShortcut.Valid(3, 0x08) && !GlobalShortcut.Valid(16, 0x41) && GlobalShortcut.Valid(0, 0x2D),
               "(s) Valid: no modifier required; modifier keys, F12, bare Esc and the rescue combo refused");
         Check(GlobalShortcut.ValidCombo(2, 0x31, new uint[] { 0x32 }) && !GlobalShortcut.ValidCombo(2, 0x31, new uint[] { 0x31 })
-            && !GlobalShortcut.ValidCombo(2, 0x31, new uint[] { 0x10 }) && !GlobalShortcut.ValidCombo(2, 0x31, new uint[] { 0x32, 0x33, 0x34, 0x35 }),
+            && !GlobalShortcut.ValidCombo(2, 0x31, new uint[] { 0x10 })
+                && !GlobalShortcut.ValidCombo(2, 0x31, new uint[] { 0x32, 0x33, 0x34, 0x35 }),
               "(s) ValidCombo: chords of distinct valid keys, at most four");
         foreach (var (id, c) in new[]
         {
@@ -318,7 +322,8 @@ public class SettingsMigrationAndShortcutsTests
     {
         var (g, m, p, saves) = Rig();
         var r = m.Apply("pin", "P");
-        Check(r.Ok && Combo(m, "pin") == "P" && reg.Values.Contains((0u, 0x50u)) && p.PinShortcut.Modifiers == 0 && p.PinShortcut.Key == 0x50
+        Check(r.Ok && Combo(m, "pin") == "P" && reg.Values.Contains((0u, 0x50u)) && p.PinShortcut.Modifiers == 0
+            && p.PinShortcut.Key == 0x50
             && g.MatchesPin(KeyOf(0, 0x50)), "(b) bare key P registered without modifier and dispatched");
         var c = m.Apply("capture", "P");
         Check(!c.Ok && c.ConflictId == "pin", "(b) bare key conflict reported");
@@ -372,6 +377,73 @@ public class SettingsMigrationAndShortcutsTests
         Check(reg.Count == before && reg.Values.Contains((2u, 0x71u)), "(c) resume registers them again, once each");
     }
     // ChordMatcher : déclenche une fois à l'instant où l'ensemble des touches tenues égale l'accord, avale la touche qui le complète.
+    [Theory]
+    [InlineData(true, "dock")]
+    [InlineData(false, null)]
+    public void ASwallowedWinStaysInTheChordWhileRetained(bool retained, string? expected)
+    {
+        var c = new ChordMatcher { IsPhysicallyDown = k => k != 0x5B, RetainsWin = () => retained };
+        c.Set("dock", 8, new uint[] { 0x31, 0x32 });
+        c.Feed(0x5B, false);
+        c.Feed(0x31, false);
+        Assert.Equal(expected, c.Feed(0x32, false).Id);
+    }
+
+    // Une touche avalée se lit « relâchée » : elle doit pourtant rester dans l'accord tant que ses voisines sont tenues.
+    [Fact]
+    public void AKeyTheMatcherSwallowedStaysHeld()
+    {
+        var down = new HashSet<uint> { 0x11 };
+        var c = new ChordMatcher { IsPhysicallyDown = down.Contains };
+        c.Set("a", 2, new uint[] { 0x31, 0x32 });
+        c.Feed(0x11, false);
+        down.Add(0x31);
+        c.Feed(0x31, false);
+        // 2 est avalée : le système ne la voit jamais enfoncée.
+        Assert.Equal(("a", true), c.Feed(0x32, false));
+        c.Feed(0x31, true);
+        down.Remove(0x31);
+        Assert.Equal(("a", true), c.Feed(0x31, false));
+        Assert.Equal((null, true), c.Feed(0x32, true));
+        // Tous les relâchements perdus : plus rien n'ancre la touche avalée, elle est oubliée.
+        down.Clear();
+        c.Feed(0x41, false);
+        Assert.Equal((null, false), c.Feed(0x32, false));
+    }
+
+    // La politique abandonne une Win périmée après que le matcher a vu la touche : l'accord ne doit pas partir.
+    [Theory]
+    [InlineData(true, false, 1)]
+    [InlineData(false, false, 0)]
+    [InlineData(false, true, 1)]
+    public void AStaleWinNeverFiresAChord(bool stillRetained, bool releasedByUser, int fired)
+    {
+        bool retained = true;
+        var c = new ChordMatcher { IsPhysicallyDown = k => k != 0x5B, RetainsWin = () => retained };
+        int count = 0;
+        c.Fired = _ => count++;
+        c.Set("dock", 8, new uint[] { 0x70 });
+        c.Feed(0x5B, false);
+        string id = c.Feed(0x70, false).Id!;
+        retained = stillRetained;
+        if (releasedByUser)
+            c.Feed(0x5B, true);
+        c.Fired!(id);
+        Assert.Equal(fired, count);
+    }
+
+    [Theory]
+    [InlineData("Win+1+2")]
+    [InlineData("Win+Ctrl+1+A")]
+    [InlineData("Win+Shift+A+S")]
+    public void WinChordsOverKeysWindowsAlreadyOwnsAreRefused(string combo)
+    {
+        Assert.True(ShortcutCombo.TryParse(combo, out uint m, out uint k, out uint[] extra));
+        Assert.True(ShortcutCombo.ChordTakenByWindows(m, k, extra));
+        Assert.False(ShortcutCombo.ChordTakenByWindows(2, 0x31, new uint[] { 0x32 }));
+        Assert.False(ShortcutCombo.ChordTakenByWindows(8 | 2, 0x41, new uint[] { 0x42 }));
+    }
+
     [Fact]
     public void ChordMatcherFiresOnceAndSwallowsLastKey()
     {

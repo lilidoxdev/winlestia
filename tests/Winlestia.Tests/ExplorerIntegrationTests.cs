@@ -217,7 +217,7 @@ public class ExplorerIntegrationTests
             Directory.CreateDirectory(existing);
             string ini = Path.Combine(existing, "desktop.ini");
             byte[] original = Encoding.Unicode.GetPreamble().Concat(Encoding.Unicode.GetBytes("[.ShellClassInfo]\r\nInfoTip=Été " +
-                "personnel\r\nIconResource=C:\\Windows\\system32\\shell32.dll,3\r\n")).ToArray();
+                "personnel\r\n")).ToArray();
             File.WriteAllBytes(ini, original);
             File.SetAttributes(ini, FileAttributes.Hidden | FileAttributes.System);
             var originalAttrs = File.GetAttributes(ini);

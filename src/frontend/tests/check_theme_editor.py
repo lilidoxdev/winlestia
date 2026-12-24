@@ -22,6 +22,7 @@ from frontend import Bridge, ROOT
 from localization import Translator
 from custom_palette import make_palette
 import faulthandler
+from quitter import quitter  # noqa: E402
 
 faulthandler.dump_traceback_later(int(os.environ.get('WL_DUMP', '0')) or 10**6, exit=True)
 OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else None
@@ -185,7 +186,7 @@ def finish():
     ok = all(checks.values())
     print(json.dumps({'checks': checks, 'issues': issues[:10], 'allPassed': ok}), flush=True)
     bridge.stop()
-    os._exit(0 if ok else 1)
+    quitter(0 if ok else 1)
 
 
 gen = run()
@@ -200,7 +201,7 @@ def drive():
         import traceback
 
         traceback.print_exc()
-        os._exit(2)
+        quitter(2)
     QTimer.singleShot(d, drive)
 
 

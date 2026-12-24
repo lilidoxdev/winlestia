@@ -10,3 +10,9 @@ os.environ['QT_QPA_PLATFORM'] = 'offscreen'
 # du frontend (app_state lit la variable à l'import), et imposé même si l'utilisateur l'a déjà définie.
 os.environ['WINLESTIA_DATA_DIR'] = tempfile.mkdtemp(prefix='wl-pytest-')
 atexit.register(shutil.rmtree, os.environ['WINLESTIA_DATA_DIR'], ignore_errors=True)
+
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+# Une seule application Qt, complète, créée avant tout test : une QCoreApplication créée par le premier test venu fait
+# planter ceux qui ont besoin d'écrans ou de fenêtres.
+APP = QApplication.instance() or QApplication([])

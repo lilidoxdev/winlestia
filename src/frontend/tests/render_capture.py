@@ -35,9 +35,11 @@ def shot(size, name, annotate=True, frame=False, select=False, hover=False, typi
         cx, cy, cw, ch = ed.crop
         if annotate:
             ed.doc.add('rectangle', {'x': cx + cw * .1, 'y': cy + ch * .15, 'w': cw * .3, 'h': ch * .3}, {'color': '#ff5545', 'width': 6})
-            ed.doc.add('arrow', {'x1': cx + cw * .8, 'y1': cy + ch * .2, 'x2': cx + cw * .5, 'y2': cy + ch * .35}, {'color': '#ffb4a8', 'width': 6})
+            ed.doc.add('arrow', {'x1': cx + cw * .8, 'y1': cy + ch * .2, 'x2': cx + cw * .5, 'y2': cy + ch * .35},
+                {'color': '#ffb4a8', 'width': 6})
             tw, th = render.measure_text('Bug ici', 30)
-            ed.doc.add('text', {'x': cx + cw * .55, 'y': cy + ch * .1, 'w': tw, 'h': th}, {'color': '#ffffff', 'size': 30, 'bg': True}, 'Bug ici')
+            ed.doc.add('text', {'x': cx + cw * .55, 'y': cy + ch * .1, 'w': tw, 'h': th}, {'color': '#ffffff', 'size': 30, 'bg': True},
+                'Bug ici')
             ed.doc.add('step', {'x': cx + cw * .08, 'y': cy + ch * .6, 'w': 36, 'h': 36}, {})
             ed.doc.add('pixelate', {'x': cx + cw * .5, 'y': cy + ch * .6, 'w': cw * .3, 'h': ch * .25}, {'level': 2})
             ed.doc.select(ed.doc.objects[0]['id'])

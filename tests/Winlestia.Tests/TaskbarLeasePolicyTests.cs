@@ -142,3 +142,32 @@ public class TaskbarLeasePolicyTests
         Assert.Equal(TaskbarLeasePolicy.GuardAction.RestoreAfterError, TaskbarLeasePolicy.Decide(Sample(), null));
     }
 }
+
+public class TaskbarOriginalTests
+{
+    static TaskbarNative.Lease Lease(int state, params long[] visible) => new() { State = state, Visible = new(visible), ParentStart = 5 };
+
+    [Fact]
+    public void KilledSessionKeepsTheSavedOriginal()
+    {
+        using var dir = new TempDir();
+        string path = dir.Combine("taskbar-session.json");
+        TaskbarLeasePolicy.Write(path, Lease(2, 65918));
+        TaskbarLeasePolicy.MarkPending(path);                     // Winlestia et le gardien tués : témoin resté
+        var next = TaskbarLeasePolicy.Original(path, Lease(3));   // ce que Windows rapporte : notre masquage
+        Assert.Equal(2, next.State);
+        Assert.Equal(new long[] { 65918 }, next.Visible);
+        Assert.Equal(5, next.ParentStart);
+    }
+
+    [Fact]
+    public void RestoredSessionTakesTheFreshSetting()
+    {
+        using var dir = new TempDir();
+        string path = dir.Combine("taskbar-session.json");
+        TaskbarLeasePolicy.Write(path, Lease(2, 65918));
+        TaskbarLeasePolicy.MarkPending(path);
+        TaskbarLeasePolicy.ClearPending(path);
+        Assert.Equal(1, TaskbarLeasePolicy.Original(path, Lease(1, 7)).State);
+    }
+}

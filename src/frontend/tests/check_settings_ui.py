@@ -6,7 +6,7 @@
 import os as _os, sys as _sys  # noqa: E401
 _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 import _isolate  # noqa: E402,F401
-import os, sys, json, tempfile
+import os, sys, json, tempfile, traceback
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 os.environ.setdefault('WINLESTIA_DATA_DIR', tempfile.mkdtemp(prefix='wl-settings-'))
@@ -20,6 +20,7 @@ from PySide6.QtWidgets import QApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
+from quitter import quitter  # noqa: E402
 from PySide6.QtCore import Qt
 import app_state
 from frontend import Bridge, ROOT
@@ -341,6 +342,29 @@ def run():
                 checks['search:noHitsEmpty'] = find(root, 'prefsResult0') is None
                 search.setProperty('text', '')
                 yield 300
+                # Mise à jour refusée : chaque raison a son message et un bouton vers la page des versions.
+                root.setProperty('pageTo', 6)
+                yield 600
+                base = bridge.settings
+                base = dict(base.toVariant() if hasattr(base, 'toVariant') else base)
+                for reason, words in (
+                    ('unsigned', 'non signé'),
+                    ('signature', 'Signature'),
+                    ('digest', 'différent'),
+                    ('download', 'Téléchargement'),
+                    ('', 'connexion'),
+                ):
+                    state = {'status': 'error', 'version': '9.9.9', 'installing': False, 'reason': reason}
+                    bridge.update_state({'state': {'settings': dict(base, update=state)}})
+                    yield 250
+                    row = next((i for i in items(root.contentItem()) if i.property('rowId') == 'update'), None)
+                    button = find(root, 'updateReleaseButton')
+                    checks[f'update:{reason or "check"}:message'] = row is not None and words in str(row.property('hint'))
+                    checks[f'update:{reason or "check"}:releaseButton'] = button is not None and bool(
+                        button.property('visible')
+                    ) == bool(reason)
+                bridge.update_state({'state': {'settings': base}})
+                yield 250
                 # La boîte de raccourci s'ouvre, un statut d'échec s'affiche, puis elle se ferme.
                 root.setProperty('pageTo', 2)
                 yield 600
@@ -376,7 +400,7 @@ def run():
     ok = all(checks.values())
     print(json.dumps({'checks': checks, 'missing': missing[:12], 'issues': issues[:10], 'allPassed': ok}), flush=True)
     bridge.stop()
-    os._exit(0 if ok else 1)
+    quitter(0 if ok else 1)
 
 
 gen = run()
@@ -387,8 +411,13 @@ def drive():
         d = next(gen)
     except StopIteration:
         return
+    except Exception:
+        # Sans cela la boucle Qt continuerait sans fin après une erreur.
+        traceback.print_exc()
+        app.exit(1)
+        return
     QTimer.singleShot(d, drive)
 
 
 QTimer.singleShot(300, drive)
-app.exec()
+sys.exit(app.exec())

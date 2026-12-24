@@ -243,4 +243,34 @@ public class LyricsTests
                 Directory.Delete(dir, true);
         }
     }
+
+    [Fact]
+    public async Task ARequestMadeFromTheCompletionCallbackStartsANewSearch()
+    {
+        string dir = Temp();
+        try
+        {
+            var now = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            int calls = 0;
+            TaskCompletionSource second = new();
+            LyricsService service = null!;
+            service = new LyricsService(new LyricsCache(dir, () => now), (t, a, al, d, c) =>
+            {
+                Interlocked.Increment(ref calls);
+                return Task.FromResult<LyricsResult?>(null);
+            }, () => now);
+            service.Request("T", "A", "", 1, () =>
+            {
+                now = now.AddSeconds(61);
+                service.Request("T", "A", "", 1, () => second.TrySetResult());
+            });
+            await second.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(2, calls);
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+                Directory.Delete(dir, true);
+        }
+    }
 }

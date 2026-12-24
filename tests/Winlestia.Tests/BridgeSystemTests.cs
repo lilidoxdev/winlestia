@@ -27,7 +27,9 @@ public class BridgeSystemTests
         // 128 -> 135 : bluetoothDevice, openBluetooth, peripheralKind, peripheralVisibility, peripheralsRefresh (périphériques),
         // locate (position à la demande), uninstall (désinstallation depuis le shell).
         // 135 -> 136 : trayClick (clic natif sur une icône de notification).
-        Assert.Equal(158,QtShellBridge.ActionNames.Count);
+        // 158 -> 156 : linkPing et linkTrustedRemove retirées (KDE Connect et « toujours accepter » supprimés).
+        // 156 -> 157 : dictationCancelDownload.
+        Assert.Equal(161,QtShellBridge.ActionNames.Count);
         Assert.Equal(QtShellBridge.ActionNames.Count, QtShellBridge.ActionNames.Distinct().Count());
     }
 
@@ -93,7 +95,26 @@ public class BridgeSystemTests
         Assert.True(r.PumpUntil(() => r.Run("fileResults").Call.FileItems != null));
         r.Run("fileOpen", "{\"gen\":3,\"index\":0}");
         r.Run("fileOpen", "{\"gen\":3,\"index\":1}");
-        Assert.Equal(new[] { "Start:C:/Users/x/a.txt", "Start:explorer.exe /select,C:/Users/x/b.exe" }, r.Sys.Calls);
+        Assert.Equal(new[] { "Start:C:/Users/x/a.txt", "Start:" + SystemExe.Explorer + " /select,C:/Users/x/b.exe" }, r.Sys.Calls);
+
+        // Option « Fichiers par défaut » : Fichiers reçoit la sélection ; l'Explorateur seulement s'il ne la prend pas.
+        var (usable, send) = (FilesRouting.Usable, FilesRouting.Send);
+        try
+        {
+            var sent = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            bool accepted = true;
+            FilesRouting.Usable = () => true;
+            FilesRouting.Send = (path, select) => { sent.Enqueue(path + "|" + select); return accepted; };
+            r.Run("fileOpen", "{\"gen\":3,\"index\":1}");
+            Assert.True(r.PumpUntil(() => sent.Count == 1));
+            Assert.Equal("C:/Users/x/b.exe|True", sent.Single());
+            Assert.Equal(2, r.Sys.Calls.Count());
+            accepted = false;
+            r.Run("fileOpen", "{\"gen\":3,\"index\":1}");
+            Assert.True(r.PumpUntil(() => r.Sys.Calls.Count() == 3));
+            Assert.Equal("Start:" + SystemExe.Explorer + " /select,C:/Users/x/b.exe", r.Sys.Calls.ElementAt(2));
+        }
+        finally { (FilesRouting.Usable, FilesRouting.Send) = (usable, send); }
     });
 
     [Fact]

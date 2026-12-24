@@ -96,7 +96,9 @@ def wrapped(engine, url):
         expected = ('plugin does not support', 'QFontDatabase: Cannot find font directory', 'OpenThemeData() failed')
         report['qmlErrors'] = [x for x in f.QML_ISSUES if not any(k in x for k in expected)]
         print(json.dumps(report), flush=True)
-        os._exit(0 if not report['qmlErrors'] else 2)
+        # TerminateProcess : os._exit fait planter shiboken à la fermeture (fenêtre d'erreur Windows).
+        sys.stdout.flush()
+        __import__('ctypes').windll.kernel32.TerminateProcess(__import__('ctypes').c_void_p(-1), 0 if not report['qmlErrors'] else 2)
 
     QTimer.singleShot(1800, run)
 

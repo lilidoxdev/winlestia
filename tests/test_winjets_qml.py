@@ -7,6 +7,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 import pytest
@@ -20,7 +21,7 @@ FRONT = ROOT / 'src' / 'frontend'
 sys.path.insert(0, str(FRONT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from PySide6.QtCore import QUrl  # noqa: E402
+from PySide6.QtCore import QMetaObject, QUrl  # noqa: E402
 from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent  # noqa: E402
 
 from test_qml_runtime import bridge, messages, pump, qapp  # noqa: E402,F401  (fixtures de session partagées)
@@ -284,7 +285,7 @@ def test_default_transparency_follows_shell_glass_modes(qapp, bridge, moteur, re
     """Sans valeur propre : transparence = celle des panneaux (auto / personnalisé) ; sans verre = 0 % (opaque)."""
     avant = bridge._state.get('settings', {})
     bridge._state['settings'] = {**avant, **reglages}
-    bridge.changed.emit()
+    bridge.notify('settingsChanged')
     comp = QQmlComponent(moteur)
     comp.setData(
         b'import QtQuick' + bytes([10]) + b'import "winjets"' + bytes([10])
@@ -300,7 +301,7 @@ def test_default_transparency_follows_shell_glass_modes(qapp, bridge, moteur, re
     finally:
         obj.deleteLater()
         bridge._state['settings'] = avant
-        bridge.changed.emit()
+        bridge.notify('settingsChanged')
 
 
 def test_opacity_slider_keeps_value_when_bridge_updates_mid_drag(qapp, bridge, moteur, monkeypatch):
@@ -811,7 +812,126 @@ def test_opacity_draft_clears_on_same_value_and_by_fallback_timer(qapp, bridge, 
         assert form.property('draft') is None  # même valeur que stockée
         assert QMetaObject.invokeMethod(form, 'commitOpacity', Qt.DirectConnection, Q_ARG(float, 20.0))
         assert form.property('draft') == 20  # pas de retour en arrière avant l'écho
-        QTest.qWait(1700)  # backend muet ou rejet : le minuteur de secours efface
+        # Backend muet ou rejet : le minuteur de secours (1,5 s) efface. Attente sur l'état : une boucle d'évènements retardée
+        # décale le minuteur de plusieurs centaines de ms (mesuré jusqu'à 2,05 s).
+        limite = time.monotonic() + 10
+        while form.property('draft') is not None and time.monotonic() < limite:
+            QTest.qWait(20)
         assert form.property('draft') is None
     finally:
         form.deleteLater()
+
+
+def test_dots_pattern_is_static_at_rest(qapp, bridge, moteur):
+    """Au repos, le motif `dots` ne garde aucun minuteur actif ; il avance pendant une lecture et s'arrête avec elle."""
+    from PySide6.QtQuick import QQuickWindow
+    _aucun_lecteur(bridge)
+    obj = rendu(moteur, bridge, 'i-test.tout', 300, 200)
+    _tout(obj, {'type': 'dots', 'pattern': 'torus'})
+    fen = QQuickWindow()
+    fen.resize(300, 200)
+    obj.setParentItem(fen.contentItem())
+    fen.show()
+    try:
+        pump(qapp, 20)
+        bloc = _trouver(obj, lambda o: o.metaObject().className().startswith('DotsBlock'))[0]
+        minuteur = _trouver(bloc, lambda o: o.metaObject().className() == 'QQmlTimer')[0]
+        assert not minuteur.property('running')
+        _lecteur(bridge, playing=True)
+        pump(qapp, 20)
+        assert minuteur.property('running')
+        _lecteur(bridge, playing=False)
+        pump(qapp, 20)
+        assert not minuteur.property('running')
+    finally:
+        _aucun_lecteur(bridge)
+        fen.close()
+        obj.deleteLater()
+        pump(qapp)
+
+
+def test_language_switch_refreshes_clock_widget_live(qapp, bridge, moteur, monkeypatch):
+    import app_state
+
+    translator = app_state.TRANSLATOR
+    qapp.installTranslator(translator)
+    monkeypatch.setattr(translator, 'mode', 'fr')
+    try:
+        ctx = {'builtin': True, 'now': '2026-12-24T09:00:00'}
+        template = '{{ now | date:dddd d MMMM }}'
+        obj = rendu(moteur, bridge, 'i-test.tout', 352, 352)
+        bridge.notify_all()
+        pump(qapp)
+        assert bridge.winjets.renderText(template, ctx) == 'jeudi 24 décembre'
+        assert obj.property('ctx').toVariant()['language'] == 'fr'
+        translator.mode = 'en'
+        bridge.notify_all()
+        pump(qapp)
+        assert obj.property('ctx').toVariant()['language'] == 'en'
+        assert bridge.winjets.renderText(template, ctx) == 'Thursday, December 24'
+        assert bridge.winjets.renderText(template, {**ctx, 'builtin': False}) == 'Thursday 24 December'
+        assert bridge.winjets.clockInfo('', 'MMMM', 1798102800000.0, 'ru')['text'] == 'декабрь'
+        obj.deleteLater()
+    finally:
+        qapp.removeTranslator(translator)
+        translator.mode = 'auto'
+        bridge.notify_all()
+        pump(qapp)
+
+
+def test_card_destroyed_with_pending_call_does_not_warn(qapp, bridge, moteur, journal):
+    comp = QQmlComponent(moteur)
+    comp.setData(b"""import QtQuick
+import QtQml.Models
+import "."
+QtObject {
+    id: root
+    property var ids: ["i-test.tout"]
+    property Instantiator cards: Instantiator {
+        model: root.ids
+        delegate: WinjetWindow {
+            required property string modelData
+            instanceId: modelData
+        }
+        onObjectAdded: (index, card) => root.card = card
+    }
+    property var card: null
+    function removeAll(): void {
+        card.visible = false;
+        card.visible = true;
+        card.width = card.width + 10;
+        ids = [];
+    }
+}""", QUrl.fromLocalFile(str(FRONT / 'qml' / 'winjets' / 'harness.qml')))
+    obj = comp.create()
+    assert obj is not None, [e.toString() for e in comp.errors()]
+    pump(qapp)
+    QMetaObject.invokeMethod(obj, 'removeAll')
+    pump(qapp, 20)
+    assert not [m for m in journal.alertes() if 'is not defined' in m], journal.alertes()
+    obj.deleteLater()
+    pump(qapp)
+
+
+def test_language_switch_refreshes_agenda_and_link_labels(qapp, bridge, moteur, monkeypatch):
+    import app_state
+
+    translator = app_state.TRANSLATOR
+    qapp.installTranslator(translator)
+    monkeypatch.setitem(bridge._state, 'link', {'devices': [{'id': 'd', 'name': 'Tel'}]})
+    event = {'start': '2000-01-01T00:00:00+00:00', 'allDay': True, 'dayLabel': 'x', 'timeLabel': 'y'}
+    try:
+        obj = rendu(moteur, bridge, 'i-test.tout', 352, 352)
+        obj.setProperty('inst', {**bridge.winjets.instance('i-test.tout'), 'data': {'agenda': {'events': [event]}}})
+        for mode, day, pair in (('fr', 'Aujourd’hui', 'Appairer'), ('en', 'Today', 'Pair')):
+            monkeypatch.setattr(translator, 'mode', mode)
+            bridge.notify_all()
+            pump(qapp)
+            assert obj.property('ctx').toVariant()['data']['agenda']['events'][0]['dayLabel'] == day
+            assert bridge.property('link')['devices'][0]['pairLabel'] == pair
+        obj.deleteLater()
+    finally:
+        qapp.removeTranslator(translator)
+        monkeypatch.undo()
+        bridge.notify_all()
+        pump(qapp)

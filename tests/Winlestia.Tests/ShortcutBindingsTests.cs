@@ -47,6 +47,25 @@ public class ShortcutBindingsTests
     }
 
     [Fact]
+    public void ARescueShortcutRefusedByWindowsIsReportedInactive()
+    {
+        using var dir = new TempDir();
+        GlobalShortcut.TestRegister = (w, id, m, k) => id == 2 ? 1409 : 0;
+        GlobalShortcut.TestUnregister = (w, id) => true;
+        try
+        {
+            var global = new GlobalShortcut(IntPtr.Zero, new ShortcutPreferences());
+            Assert.False(global.IsActive("rescue"));
+            Assert.True(global.IsActive("dashboardFixed"));
+        }
+        finally
+        {
+            GlobalShortcut.TestRegister = null;
+            GlobalShortcut.TestUnregister = null;
+        }
+    }
+
+    [Fact]
     public void EveryBindingResolvesToItsOwnAction()
     {
         using var rig = new Rig();

@@ -10,6 +10,8 @@ from PySide6.QtCore import QObject, Property, Signal, Slot, QUrl, QTimer
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickView
 from PySide6.QtQml import QQmlEngine
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from quitter import quitter  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 PAL = {
@@ -204,7 +206,7 @@ def main():
     for f in (ROOT / 'assets/fonts').glob('*.ttf'):
         QFontDatabase.addApplicationFont(str(f))
     ICONS.update(make_icons(Path(os.environ.get('TEMP', '.')) / 'ws2-icons'))
-    QTimer.singleShot(90000, lambda: os._exit(2))
+    QTimer.singleShot(90000, lambda: quitter(2))
     msgs = []
     from PySide6.QtCore import qInstallMessageHandler
 

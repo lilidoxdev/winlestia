@@ -16,6 +16,8 @@ from PySide6.QtQml import QQmlEngine
 
 sys.path.insert(0, str(Path(__file__).parent))
 import render_workspaces as rw  # reuses PAL / Stub / icons (main() is guarded below)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from quitter import quitter  # noqa: E402
 
 ROOT = rw.ROOT
 
@@ -115,7 +117,7 @@ def main():
     for f in (ROOT / 'assets/fonts').glob('*.ttf'):
         QFontDatabase.addApplicationFont(str(f))
     rw.ICONS.update(rw.make_icons(Path(os.environ.get('TEMP', '.')) / 'ws2-icons'))
-    QTimer.singleShot(90000, lambda: os._exit(2))
+    QTimer.singleShot(90000, lambda: quitter(2))
     msgs = []
     from PySide6.QtCore import qInstallMessageHandler
     from PySide6.QtQuick import QQuickItem
@@ -254,7 +256,7 @@ def main():
     bad = [m for m in msgs if 'TypeError' in m or 'ReferenceError' in m or 'Cannot' in m or 'is not' in m]
     print('MSGS', len(msgs), 'ERR', len(bad))
     [print('  ', m[:200]) for m in bad[:8]]
-    os._exit(0)
+    quitter(0)
 
 
 main()

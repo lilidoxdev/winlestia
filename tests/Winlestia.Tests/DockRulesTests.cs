@@ -1,4 +1,5 @@
-// C#12 / DockRules : clé d'épingle exécutable + arguments, clic gauche (réduire / cycler), repli par nom, AUMID, filtre et échéance d'événements.
+// C#12 / DockRules : clé d'épingle exécutable + arguments, clic gauche (réduire / cycler), repli par nom, AUMID, filtre et échéance
+// d'événements.
 using System;
 using System.Collections.Generic;
 using PanneauxGlass;
@@ -39,7 +40,8 @@ public class DockRulesTests
     public void RelaunchArgsKeepsOnlyDistinguishingOnes()
     {
         Assert.Equal("--app-id=abc", DockRules.RelaunchArgs(@"""C:\x\chrome_proxy.exe"" --app-id=abc"));
-        Assert.Equal(@"--profile-directory=""Profile 2""", DockRules.RelaunchArgs(@"""C:\x\chrome.exe"" --profile-directory=""Profile 2"""));
+        Assert.Equal(@"--profile-directory=""Profile 2""", DockRules.RelaunchArgs(
+            @"""C:\x\chrome.exe"" --profile-directory=""Profile 2"""));
         Assert.Equal("", DockRules.RelaunchArgs(@"""C:\x\app.exe"" ""C:\doc.txt"""));
         Assert.Equal("", DockRules.RelaunchArgs(@"C:\x\app.exe"));
         Assert.Equal("", DockRules.RelaunchArgs(null));
@@ -49,6 +51,7 @@ public class DockRulesTests
     {
         Assert.Equal((DockRules.ClickKind.Launch, 0L), DockRules.Click(Array.Empty<long>(), 5));
         Assert.Equal((DockRules.ClickKind.Minimize, 5L), DockRules.Click(new long[] { 5 }, 5));
+        Assert.Equal((DockRules.ClickKind.Activate, 5L), DockRules.Click(new long[] { 5 }, 5, true));
         Assert.Equal((DockRules.ClickKind.Activate, 5L), DockRules.Click(new long[] { 5 }, 9));
         // Plusieurs fenêtres, aucune au premier plan : la plus haute.
         Assert.Equal((DockRules.ClickKind.Activate, 30L), DockRules.Click(new long[] { 30, 10, 20 }, 99));

@@ -24,7 +24,7 @@ from PySide6.QtWidgets import QApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickView
 from frontend import Bridge, ROOT
-app = QApplication([])
+app = QApplication.instance() or QApplication([])
 bridge = Bridge(SimpleNamespace(pipe='PanneauxPeripheralTest', backend_pid=0, preview=False))
 bridge.pointer.stop()
 def dev(i, pct, charging=False, hidden=False, approx=False):
@@ -89,7 +89,9 @@ out['pri'] = next(c for c in items(top) if c.objectName() == 'priSwatch').proper
 out['issues'] = [m for m in issues if 'QFontDatabase' not in m and 'plugin does not support' not in m]
 print('RESULT' + json.dumps(out), flush=True)
 bridge.stop()
-os._exit(0)
+# TerminateProcess : os._exit fait planter shiboken à la fermeture (fenêtre d'erreur Windows).
+sys.stdout.flush()
+__import__('ctypes').windll.kernel32.TerminateProcess(__import__('ctypes').c_void_p(-1), 0)
 """
     result = subprocess.run([sys.executable, '-c', script, str(root)], capture_output=True, timeout=60, cwd=root, text=True)
     line = next((x for x in result.stdout.splitlines() if x.startswith('RESULT')), None)

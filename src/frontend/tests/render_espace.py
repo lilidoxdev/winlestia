@@ -1,6 +1,7 @@
 """Offscreen harness for the 'Tout ton espace' panel (WorkspaceBrowser) with a stub Bridge of ~372 entries.
 Usage: python render_espace.py OUT_DIR PREFIX [bench]   (env ESPACE_REDUCED=1 for reduced effects)
-Writes OUT_DIR/PREFIX-{red,teal,1366,search}.png, or prints open->first-frame timings with `bench`.
+Writes OUT_DIR/PREFIX-{red,teal,light,1366,search}.png and PREFIX-{red,light}-mid.png (scrolled), or prints open->first-frame
+timings with `bench`.
 Hard timeout 120 s. Never touches the running app."""
 
 import os, sys, time, statistics, random, ast
@@ -9,8 +10,10 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 from pathlib import Path
 from PySide6.QtCore import QObject, Property, Signal, Slot, QUrl, QTimer, qInstallMessageHandler
 from PySide6.QtGui import QGuiApplication, QImage, QPainter, QColor, QFontDatabase
-from PySide6.QtQuick import QQuickView
-from PySide6.QtQml import QQmlEngine
+from PySide6.QtQuick import QQuickView, QSGRendererInterface
+from PySide6.QtQml import QQmlEngine, QQmlProperty, qmlContext
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from quitter import quitter  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 _src = (Path(__file__).parent / 'render_workspaces.py').read_text(encoding='utf8')
@@ -238,6 +241,21 @@ def bench(app, view, runs=7):
     return res
 
 
+def paint_clipped(app, view):
+    """Le rendu logiciel hors écran ignore les effets : le contenu d'un ClippingRectangle (masque OpacityMask,
+    ex. les lignes du menu contextuel) disparaît des captures, alors que l'application (d3d11) le peint.
+    On retire ce calque dans le banc seulement ; les coins ne sont alors plus rognés."""
+    if view.rendererInterface().graphicsApi() != QSGRendererInterface.GraphicsApi.Software:
+        return
+    todo = [view.contentItem()]
+    while todo:
+        item = todo.pop()
+        todo.extend(item.childItems())
+        if 'ClippingRect' in item.metaObject().className():
+            QQmlProperty(item, 'layer.enabled', qmlContext(item)).write(False)
+    pump(app, 100)
+
+
 def shot(app, view, path, settle=1400):
     view.rootObject().setProperty('open', True)
     pump(app, settle)
@@ -252,7 +270,7 @@ def main():
     app = QGuiApplication(sys.argv)
     for f in (ROOT / 'assets/fonts').glob('*.ttf'):
         QFontDatabase.addApplicationFont(str(f))
-    QTimer.singleShot(120000, lambda: os._exit(2))
+    QTimer.singleShot(120000, lambda: quitter(2))
     qInstallMessageHandler(lambda t, c, m: MSGS.append(m))
     ICONS = make_icons()
     if do_bench:
@@ -269,12 +287,18 @@ def main():
         for name, key, size in (
             ('red', 'red-dark', (1280, 820)),
             ('teal', 'teal-dark', (1280, 820)),
+            ('light', 'red-light', (1280, 820)),
             ('1366', 'red-dark', (1366, 768)),
         ):
             view, stub, eng = make_view(app, key, size)
             stub.h = size[1]
             stub.changed.emit()
             shot(app, view, out / f'{prefix}-{name}.png')
+            if name in ('red', 'light'):
+                grid = view.rootObject().findChild(QObject, 'workspaceGrid')
+                grid.setProperty('contentY', grid.property('originY') + 520)
+                pump(app, 600)
+                view.grabWindow().save(str(out / f'{prefix}-{name}-mid.png'))
             if name == '1366':
                 view.rootObject().findChild(QObject, 'workspaceQuery').setProperty('text', 'dis')
                 pump(app, 900)
@@ -284,7 +308,7 @@ def main():
     for m in MSGS[:25]:
         print(' ', m[:240])
     sys.stdout.flush()
-    os._exit(0)
+    quitter(0)
 
 
 if __name__ == "__main__":

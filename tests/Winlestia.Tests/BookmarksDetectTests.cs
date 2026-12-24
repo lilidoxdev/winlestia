@@ -72,7 +72,8 @@ public class BookmarksDetectTests
     }
 
     [Theory]
-    [InlineData(@"""C:\Users\a\AppData\Local\Google\Chrome\Application\chrome.exe"" --incognito", @"C:\Users\a\AppData\Local\Google\Chrome\Application\chrome.exe")]
+    [InlineData(@"""C:\Users\a\AppData\Local\Google\Chrome\Application\chrome.exe"" --incognito",
+        @"C:\Users\a\AppData\Local\Google\Chrome\Application\chrome.exe")]
     [InlineData(@"C:\Program Files\Mozilla Firefox\firefox.exe -osint", @"C:\Program Files\Mozilla Firefox\firefox.exe")]
     [InlineData("", "")]
     public void ExeIsExtractedFromRegistryCommand(string command, string exe) => Assert.Equal(exe, BookmarksCore.ExeFromCommand(command));

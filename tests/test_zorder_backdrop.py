@@ -54,7 +54,7 @@ def test_cpp_source_contract():
     assert 'DeferWindowPos' in source and 'BeginDeferWindowPos' in source and 'EndDeferWindowPos' in source
     update = source[source.index('BackdropUpdate(HWND'):source.index('BackdropRaise(HWND')]
     assert 'elseif(ChainBroken(item,content))' in update
-    assert 'HWND_TOPMOST,0,0,0,0' in update
+    assert 'topmost?HWND_TOPMOST:HWND_NOTOPMOST' in update
 
 
 def entry(hwnd, rect, **kw):
@@ -95,7 +95,7 @@ def test_cpp_review_fixes():
     assert 'DWMWA_CLOAKED' in drift and 'IntersectRect' in drift and 'r.right<=r.left' in drift
     update = source[source.index('BackdropUpdate(HWND'):source.index('BackdropRaise(HWND')]
     assert 'GetTickCount64' in update and '>=1000' in update
-    assert 'HWND_NOTOPMOST' in update and 'HWND_TOP,' in update
+    assert 'HWND_NOTOPMOST' in update and 'HWND_TOP,' not in update  # un déplacement ne remonte rien
     raised = source[source.index('BackdropRaise(HWND'):]
     assert raised.index('HWND_TOPMOST') < raised.index('IsWindowVisible')
     assert 'SWP_NOOWNERZORDER' in source

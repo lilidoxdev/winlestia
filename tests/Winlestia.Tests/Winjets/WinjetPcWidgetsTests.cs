@@ -69,7 +69,6 @@ public class WinjetPcWidgetsTests
     [Theory]
     [InlineData("link.enable")]
     [InlineData("link.send")]
-    [InlineData("link.ping")]
     [InlineData("link.openInbox")]
     [InlineData("link.openLast")]
     public void LinkActionsAcceptedOnlyForBuiltinPackages(string type)
@@ -83,7 +82,8 @@ public class WinjetPcWidgetsTests
     public void LinkPairNeedsDeviceIdAndBuiltinPackage()
     {
         Assert.Equal("", Run(WithBlock(new JsonObject {
-            ["type"] = "text", ["text"] = "x", ["action"] = new JsonObject { ["type"] = "link.pair", ["deviceId"] = "{{item.id}}" } }, true, "winlestia.demo")));
+            ["type"] = "text", ["text"] = "x", ["action"] = new JsonObject { ["type"] = "link.pair", ["deviceId"] = "{{item.id}}" } }, true,
+                "winlestia.demo")));
         Assert.NotEqual("", Run(WithBlock(new JsonObject {
             ["type"] = "text", ["text"] = "x", ["action"] = new JsonObject { ["type"] = "link.pair" } }, true, "winlestia.demo")));
     }

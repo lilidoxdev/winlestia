@@ -114,7 +114,8 @@ class Messages:
 
     def problems(self):
         ignored = ('Colours.qml', 'Config.qml', 'Appearance')
-        return [m for m in self.lines if not any(i in m for i in ignored) and ('qml' in m.lower() or 'TypeError' in m or 'ReferenceError' in m)]
+        return [m for m in self.lines if not any(i in m for i in ignored)
+            and ('qml' in m.lower() or 'TypeError' in m or 'ReferenceError' in m)]
 
 
 def make_engine(bridge):

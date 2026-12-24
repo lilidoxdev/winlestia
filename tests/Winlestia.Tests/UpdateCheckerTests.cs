@@ -8,9 +8,12 @@ public class UpdateCheckerTests
 {
     const string Json = """
         {"tag_name":"v1.0.5","draft":false,"prerelease":false,"assets":[
-          {"name":"notes.txt","browser_download_url":"https://github.com/lilidoxdev/winlestia/releases/download/v1.0.5/notes.txt","size":10},
-          {"name":"WinlestiaSetup.exe","browser_download_url":"https://github.com/lilidoxdev/winlestia/releases/download/v1.0.5/WinlestiaSetup.exe","size":1000},
-          {"name":"Winlestia-Setup-1.0.5.exe","browser_download_url":"https://github.com/lilidoxdev/winlestia/releases/download/v1.0.5/Winlestia-Setup-1.0.5.exe","size":2000}]}
+          {"name":"notes.txt",
+              "browser_download_url":"https://github.com/lilidoxdev/winlestia/releases/download/v1.0.5/notes.txt","size":10},
+          {"name":"WinlestiaSetup.exe",
+              "browser_download_url":"https://github.com/lilidoxdev/winlestia/releases/download/v1.0.5/WinlestiaSetup.exe","size":1000},
+          {"name":"Winlestia-Setup-1.0.5.exe",
+          "browser_download_url":"https://github.com/lilidoxdev/winlestia/releases/download/v1.0.5/Winlestia-Setup-1.0.5.exe","size":2000}]}
         """;
 
     [Theory]
@@ -94,11 +97,22 @@ public class UpdateCheckerTests
     }
 
     [Fact]
+    public void UnsignedReleasesAreNotDownloadedAndASignedInstallerFits()
+    {
+        // À inverser avec la première version signée (UpdateChecker.ReleasesSigned).
+        Assert.False(UpdateChecker.ReleasesSigned);
+        Assert.Equal("https://github.com/lilidoxdev/winlestia/releases/latest", UpdateChecker.ReleasesPage);
+        Assert.True(UpdateChecker.MaxDownload > 450L * 1024 * 1024);
+        Assert.True(UpdateChecker.DownloadTimeout >= TimeSpan.FromMinutes(30));
+    }
+
+    [Fact]
     public void RejectsOversizedInstaller()
     {
         var release = new UpdateRelease("v1.0.5", false, false, new[]
         {
-            new UpdateAsset("WinlestiaSetup.exe", "https://github.com/lilidoxdev/winlestia/releases/download/v1.0.5/WinlestiaSetup.exe", UpdateChecker.MaxDownload + 1)
+            new UpdateAsset("WinlestiaSetup.exe", "https://github.com/lilidoxdev/winlestia/releases/download/v1.0.5/WinlestiaSetup.exe",
+                UpdateChecker.MaxDownload + 1)
         });
         Assert.Null(UpdateChecker.PickInstaller(release));
     }

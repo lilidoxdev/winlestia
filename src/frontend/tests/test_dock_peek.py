@@ -115,9 +115,9 @@ class TopDwellTests(unittest.TestCase):
         self.assertFalse(host.top_band(pt(1200, 0), geometry, 1))
 
     def test_fire_peeks_only_if_pointer_still_in_band(self):
-        host = Host(('A',))
+        host = Host(())  # hors plein écran : en jeu, le maintien au bord est coupé (test_game_return)
         geometry = SimpleNamespace(top=lambda: 0, center=lambda: SimpleNamespace(x=lambda: 500))
-        screen = SimpleNamespace(geometry=lambda: geometry)
+        screen = SimpleNamespace(geometry=lambda: geometry, name=lambda: 'A')
         pt = lambda y: SimpleNamespace(x=lambda: 500, y=lambda: y)
         with mock.patch.object(bridge_pointer.QApplication, 'screenAt', return_value=screen):
             with mock.patch.object(bridge_pointer.QCursor, 'pos', return_value=pt(40)):

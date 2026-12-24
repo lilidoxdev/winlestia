@@ -49,33 +49,71 @@ public class WorkAreaTests
         Assert.True(g.Allow(1000));   // la fenêtre a glissé : l'évènement suivant repasse
     }
 
+    static readonly Native.Rect Full = R(0, 0, 1920, 1080), Framed = R(26, 26, 1894, 1054);
+
+    // Un cycle : la zone vivante est `current`, on écrit si la garde l'autorise.
+    static bool Cycle(WorkAreaGeometry.Backoff b, long now, Native.Rect current)
+    {
+        bool write = b.ShouldWrite(now, current, out _);
+        if (write)
+            b.Wrote(now, current);
+        return write;
+    }
+
     [Fact]
     public void BackoffSuspendsAfterRepeatedExternalResets()
     {
         var b = new WorkAreaGeometry.Backoff(3, 10000, 3000);
-        Assert.True(b.ShouldWrite(0, out _)); b.Wrote(0);          // première écriture : pas de conflit
-        Assert.True(b.ShouldWrite(700, out _)); b.Wrote(700);      // conflit 1
-        Assert.True(b.ShouldWrite(1400, out _)); b.Wrote(1400);    // conflit 2
-        Assert.False(b.ShouldWrite(2100, out var first));          // conflit 3 : abandon
-        Assert.True(first);
+        Assert.True(Cycle(b, 0, Full));              // première écriture : pas de conflit
+        Assert.True(Cycle(b, 700, Full));            // retour à la valeur précédente : conflit 1
+        Assert.True(Cycle(b, 1400, Full));           // conflit 2
+        Assert.False(Cycle(b, 2100, Full));          // conflit 3 : abandon
         Assert.True(b.Suspended);
-        Assert.False(b.ShouldWrite(2800, out var again));
-        Assert.False(again);                                       // journal une seule fois
     }
 
     [Fact]
-    public void BackoffIgnoresSparseChangesAndResumesOnReset()
+    public void RewriteWithAnotherValueIsNotAConflict()
     {
         var b = new WorkAreaGeometry.Backoff(2, 10000, 3000);
-        for (long t = 0; t < 60000; t += 5000)
-        {
-            Assert.True(b.ShouldWrite(t, out _));                  // changements espacés : jamais un conflit
-            b.Wrote(t);
-        }
+        for (int i = 0; i < 10; i++)                 // réglage d'épaisseur : la zone change mais ne revient jamais en arrière
+            Assert.True(Cycle(b, i * 500, R(0, 0, 1920, 1000 - i)));
         Assert.False(b.Suspended);
-        b.Wrote(100000); b.ShouldWrite(100500, out _); b.Wrote(100500);
-        Assert.False(b.ShouldWrite(101000, out _));
+    }
+
+    [Fact]
+    public void SuspensionResumesAfterADelayThenBacksOffLonger()
+    {
+        var b = new WorkAreaGeometry.Backoff(2, 10000, 3000, 30000);
+        Cycle(b, 0, Full); Cycle(b, 700, Full);
+        Assert.False(Cycle(b, 1400, Full));
+        Assert.Equal(30000, b.RetryInMs(1400));
+        Assert.False(Cycle(b, 31000, Full));
+        Assert.True(Cycle(b, 31400, Full));          // reprise sans Reset
+        Assert.False(b.Suspended);
+        Cycle(b, 32100, Full);
+        Assert.False(Cycle(b, 32800, Full));
+        Assert.Equal(60000, b.RetryInMs(32800));     // bras de fer persistant : délai doublé
         b.Reset();
-        Assert.True(b.ShouldWrite(101100, out _));
+        Assert.True(Cycle(b, 33000, Full));
+    }
+
+    [Fact]
+    public void BackoffCountsEachMonitorSeparately()
+    {
+        var monitors = new WorkAreaGeometry.Backoffs();
+        for (int i = 0; i < 8; i++)                  // huit écrans, une écriture chacun dans la même passe
+            Assert.True(Cycle(monitors.For("DISPLAY" + i), i, Full));
+        Assert.Same(monitors.For("DISPLAY0"), monitors.For("DISPLAY0"));
+        Assert.False(monitors.For("DISPLAY7").Suspended);
+    }
+
+    [Fact]
+    public void AskingTwiceForTheSameResetCountsOnce()
+    {
+        var b = new WorkAreaGeometry.Backoff(3, 10000, 3000);
+        Cycle(b, 0, Full);
+        for (int i = 1; i <= 6; i++)                 // écriture différée par la limite de rafale : la zone est relue plusieurs fois
+            Assert.True(b.ShouldWrite(i * 100, Full, out _));
+        Assert.False(b.Suspended);
     }
 }

@@ -7,6 +7,85 @@ using PanneauxGlass;
 namespace Winlestia.Tests;
 public class TrayProtocolTests
 {
+    [Fact]
+    public void OnlyDeadIconsAreRemoved()
+    {
+        var icons = new System.Collections.Generic.Dictionary<(long, uint), TrayIcon>
+        {
+            [(1, 1)] = new TrayIcon { Window = (IntPtr)1, Id = 1, Icon = (IntPtr)11 },
+            [(2, 1)] = new TrayIcon { Window = (IntPtr)2, Id = 1, Icon = (IntPtr)22 }
+        };
+        var freed = new System.Collections.Generic.List<IntPtr>();
+        Assert.False(TrayProtocol.RemoveDead(icons, _ => true, freed.Add));
+        Assert.Equal(2, icons.Count);
+        Assert.True(TrayProtocol.RemoveDead(icons, i => i.Window == (IntPtr)1, freed.Add));
+        Assert.True(icons.ContainsKey((1, 1)) && icons.Count == 1);
+        Assert.Equal(new[] { (IntPtr)22 }, freed);
+    }
+
+    [Theory]
+    [InlineData(7u, 100L, true, true)]      // même processus
+    [InlineData(8u, 100L, false, false)]    // hWnd réutilisé par un autre processus
+    [InlineData(7u, 200L, false, false)]    // PID réutilisé
+    [InlineData(7u, 0L, true, false)]       // heure illisible : gardée, mais jamais arrêtée
+    [InlineData(0u, 100L, false, false)]    // fenêtre détruite
+    public void WindowAndProcessMustStillMatch(uint windowPid, long started, bool alive, bool killable)
+    {
+        var icon = new TrayIcon { Window = (IntPtr)1, Pid = 7, Started = 100 };
+        Assert.Equal(alive, TrayProtocol.Alive(icon, _ => windowPid, _ => started));
+        Assert.Equal(killable, TrayProtocol.SameOwner(icon, _ => windowPid, _ => started));
+    }
+
+    [Fact]
+    public void GuidIconSurvivesItsWindowOnlyWhileItsProcessRuns()
+    {
+        var guid = Guid.NewGuid();
+        var icons = new System.Collections.Generic.Dictionary<(long, uint), TrayIcon>
+        {
+            [(1, 1)] = new TrayIcon { Window = (IntPtr)1, Id = 1, Pid = 7, Started = 100, Guid = guid }
+        };
+        long running = 100;
+        bool Keep(TrayIcon i) => TrayProtocol.Retained(i, w => w == (IntPtr)2 ? 7u : 0u, _ => running);
+        // La fenêtre 1 est détruite, puis NIM_MODIFY rattache le GUID à la fenêtre 2 : Apply précède la purge.
+        var moved = new TrayIcon { Window = (IntPtr)2, Id = 1, Pid = 7, Started = 100, Guid = guid };
+        Assert.False(TrayProtocol.RemoveDead(icons, Keep, _ => { }));
+        Assert.True(TrayProtocol.Apply(icons, TrayProtocol.Modify, moved, TrayProtocol.FlagGuid));
+        Assert.False(TrayProtocol.RemoveDead(icons, Keep, _ => { }));
+        Assert.Equal((IntPtr)2, icons[(2, 1)].Window);
+        running = 0;
+        icons[(2, 1)].Window = (IntPtr)3;
+        Assert.True(TrayProtocol.RemoveDead(icons, Keep, _ => { }));
+        Assert.Empty(icons);
+    }
+
+    [Fact]
+    public void MovingAGuidOntoATakenKeyReleasesThatIcon()
+    {
+        var guid = Guid.NewGuid();
+        var icons = new System.Collections.Generic.Dictionary<(long, uint), TrayIcon>
+        {
+            [(1, 1)] = new TrayIcon { Window = (IntPtr)1, Id = 1, Icon = (IntPtr)11, Guid = guid },
+            [(2, 1)] = new TrayIcon { Window = (IntPtr)2, Id = 1, Icon = (IntPtr)22 }
+        };
+        var freed = new System.Collections.Generic.List<IntPtr>();
+        var moved = new TrayIcon { Window = (IntPtr)2, Id = 1, Guid = guid };
+        Assert.True(TrayProtocol.Apply(icons, TrayProtocol.Modify, moved, TrayProtocol.FlagGuid, freed.Add));
+        Assert.Equal(new[] { (IntPtr)22 }, freed);
+        Assert.Equal((IntPtr)11, Assert.Single(icons).Value.Icon);
+    }
+
+    [Fact]
+    public void ProcessIdentityIsReadAndPinned()
+    {
+        uint pid = (uint)Environment.ProcessId;
+        long started = TrayHost.StartedAt(pid);
+        Assert.NotEqual(0, started);
+        Assert.Equal(IntPtr.Zero, TrayHost.Pin(pid, started + 1));
+        IntPtr pin = TrayHost.Pin(pid, started);
+        Assert.NotEqual(IntPtr.Zero, pin);
+        TrayHost.Unpin(pin);
+    }
+
     static byte[] Buffer(int message, int window, uint id, uint flags, uint callback, string tip, uint version)
     {
         var b = new byte[960];

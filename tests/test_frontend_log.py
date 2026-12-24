@@ -40,6 +40,18 @@ def test_log_rotates_while_held_open(log):
     assert log.read_text(encoding='utf-8') == 'suite\ntrace\n'
 
 
+def test_start_line_survives_several_rotations(log):
+    """Le déploiement reconnaît le shell en cours à cette ligne, même après plusieurs renouvellements du journal."""
+    starts = ''.join(f'00:00:00 démarrage frontend pid={pid} python\n' for pid in (1, 2, 3, 42, 5, 6))
+    log.write_text(starts + 'a' * 100, encoding='utf-8')
+    for _ in range(3):
+        app_state.append_log('b' * 100 + '\n')
+    text = log.read_text(encoding='utf-8')
+    assert 'frontend pid=42 ' in text and 'pid=1 ' not in text
+    assert text.count('frontend pid=') == 5
+    assert text.endswith('b' * 100 + '\n')
+
+
 def test_failed_write_never_raises_from_message_handler(log):
     log.mkdir()  # ouvrir un dossier en écriture échoue
     app_state.message_handler(1, None, 'avertissement')

@@ -85,7 +85,8 @@ class RenderPixelTests(unittest.TestCase):
             out = render_doc(doc, image)
             changed = sum(1 for dx in range(round(w * scale)) for dy in range(0, round(hh * scale), 2)
                           if h.channels(out, *px(scale, 20, 20), ) is not None and
-                          h.channels(out, round(20 * scale) + dx, round(20 * scale) + dy) != h.channels(image, round(20 * scale) + dx, round(20 * scale) + dy))
+                          h.channels(out, round(20 * scale) + dx, round(20 * scale) + dy) != h.channels(image, round(20 * scale) + dx,
+                              round(20 * scale) + dy))
             self.assertGreater(changed, 40)
 
     def test_pixelate_is_destructive(self):

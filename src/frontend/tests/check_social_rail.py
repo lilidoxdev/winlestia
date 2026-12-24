@@ -20,6 +20,7 @@ from PySide6.QtTest import QTest
 from frontend import Bridge, ROOT
 import app_state, tempfile  # noqa: E401
 from localization import Translator
+from quitter import quitter  # noqa: E402
 
 app = QApplication([])
 app.setQuitOnLastWindowClosed(False)
@@ -492,11 +493,11 @@ def prefs_done():
     ok = bool(rail) and all(checks.values())
     print(json.dumps({'checks': checks, 'issues': issues[:8], 'allPassed': ok}), flush=True)
     bridge.stop()
-    os._exit(0 if ok else 1)
+    quitter(0 if ok else 1)
 
 
 if rail is None:
     print(issues)
-    os._exit(1)
+    quitter(1)
 QTimer.singleShot(400, run)
 app.exec()

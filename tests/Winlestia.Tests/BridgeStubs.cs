@@ -128,6 +128,12 @@ internal sealed class StubSystem : IAudioPort, IWifiPort, IDesktopPort, IWallpap
     // Jamais de vrai processus : on journalise seulement ce que le pont aurait lancé.
     public void StartProcess(System.Diagnostics.ProcessStartInfo info)
         => Log("Start:" + info.FileName + (info.ArgumentList.Count > 0 ? " " + string.Join(" ", info.ArgumentList) : ""));
+    internal bool PackageAccepts = true;
+    public bool OpenWithPackage(string aumid, string[] paths)
+    {
+        Log("OpenWithPackage:" + aumid + " " + string.Join(" ", paths));
+        return PackageAccepts;
+    }
     public bool ActivateApplication(long hwnd)
     {
         Log("Activate:" + hwnd);
@@ -142,6 +148,7 @@ internal sealed class StubSystem : IAudioPort, IWifiPort, IDesktopPort, IWallpap
     public DictationSnapshot DictationState() => new("idle", 0.5, new[] { 0.1f }, "fr", "bonjour", "");
     public void BeginDictationCapture() => Log("DictationBegin");
     public void EndDictationCapture() => Log("DictationEnd");
+    public void CancelDictationDownload() => Log("DictationCancelDownload");
 
     public void NotifyWallpaper() => Log("NotifyWallpaper");
     public (int code, string text, string[] animated) ApplyWallpaper(string path, int display, bool light)
