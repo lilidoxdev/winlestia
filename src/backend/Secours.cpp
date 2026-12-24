@@ -4,6 +4,7 @@
 #define NOMINMAX
 #include <windows.h>
 #include <shlobj.h>
+#include <shellapi.h>
 #include <shlwapi.h>
 #include <exdisp.h>
 #include <shlguid.h>
@@ -17,6 +18,9 @@
 #include <map>
 #include <algorithm>
 #include <stdexcept>
+#include "SecoursCore.h"
+#include "TaskbarRescueCore.h"
+#include "FolderRescueCore.h"
 using Microsoft::WRL::ComPtr;
 namespace fs = std::filesystem;
 struct DesktopIcon {
@@ -165,7 +169,14 @@ static ComPtr<IFolderView2> desktop_view() {
     location.lVal = CSIDL_DESKTOP;
     long hwnd = 0;
     ComPtr<IDispatch> dispatch;
-    check(windows->FindWindowSW(&location, &empty, SWC_DESKTOP, &hwnd, SWFO_NEEDDISPATCH, &dispatch), M_DESKTOP_NF);
+    check(acquire_object(
+              [&](void** out) {
+                  HRESULT found = windows->FindWindowSW(&location, &empty, SWC_DESKTOP, &hwnd, SWFO_NEEDDISPATCH, dispatch.ReleaseAndGetAddressOf());
+                  *out = dispatch.Get();
+                  return found;
+              },
+              [] { Sleep(400); }, 5),
+          M_DESKTOP_NF);
     ComPtr<IServiceProvider> provider;
     check(dispatch.As(&provider), M_SERVICE);
     ComPtr<IShellBrowser> browser;
@@ -236,6 +247,8 @@ static int group(const std::wstring& name) {
     }
     return 0;
 }
+// Vrai si un processus Winlestia a survécu à la fin forcée : ses fenêtres ne peuvent pas encore être rendues.
+static bool g_still_running = false;
 static void stop_panels() {
     for (auto event_name : {L"Local\\PanneauxWorkspaceV4Quit", L"Local\\PanneauxGlassV5Quit"}) {
         HANDLE signal = OpenEventW(EVENT_MODIFY_STATE, FALSE, event_name);
@@ -262,8 +275,11 @@ static void stop_panels() {
             WCHAR path[32768];
             DWORD length = 32768;
             if (QueryFullProcessImageNameW(process, 0, path, &length)) {
-                if (under_managed_root(path) &&WaitForSingleObject(process, 1000) == WAIT_TIMEOUT) {
-                    TerminateProcess(process, 0);
+                if (under_managed_root(path) && !stop_process([&](DWORD ms) { return WaitForSingleObject(process, ms); },
+                                                              [&] { TerminateProcess(process, 0); })) {
+                    g_still_running = true;
+                    std::ofstream log(app_root() / L"secours-arret.txt", std::ios::binary | std::ios::trunc);
+                    log << "Still running after TerminateProcess: " << utf8(path) << "\n";
                 }
             }
             CloseHandle(process);
@@ -286,26 +302,25 @@ static void stop_panels() {
         RegCloseKey(run);
     }
     {
-        WCHAR cmd[] = L"schtasks.exe /delete /tn WinlestiaShell /f";
+        WCHAR system[MAX_PATH]{};
+        GetSystemDirectoryW(system, MAX_PATH);
+        std::wstring cmd = L"\"" + std::wstring(system) + L"\\schtasks.exe\" /delete /tn WinlestiaShell /f";
         STARTUPINFOW si{sizeof(si)};
         PROCESS_INFORMATION pi{};
-        if (CreateProcessW(nullptr, cmd, nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
+        if (CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
             WaitForSingleObject(pi.hProcess, 5000);
             CloseHandle(pi.hThread);
             CloseHandle(pi.hProcess);
         }
     }
 }
-static int restore(bool exact, bool quiet, bool arrange_only) {
+static int restore(bool exact, bool quiet) {
     auto view = desktop_view();
     auto icons = read_icons(view.Get());
     if (icons.empty()) {
         throw std::runtime_error(tr8(M_NOICON));
     }
     snapshot(icons);
-    if (!arrange_only) {
-        stop_panels();
-    }
     check(view->SetCurrentFolderFlags(FWF_NOICONS | FWF_AUTOARRANGE, 0), M_VISIBLE);
     HKEY advanced = nullptr;
     if (RegCreateKeyExW(HKEY_CURRENT_USER,
@@ -442,6 +457,69 @@ static int restore(bool exact, bool quiet, bool arrange_only) {
     }
     return 0;
 }
+// Barre Windows : réaffichée dans tous les cas ; son réglage n'est réécrit que si un témoin montre qu'il est encore modifié.
+static BOOL CALLBACK show_explorer_bar(HWND window, LPARAM) {
+    wchar_t name[128]{};
+    GetClassNameW(window, name, 128);
+    if (wcscmp(name, L"Shell_TrayWnd") == 0 || wcscmp(name, L"Shell_SecondaryTrayWnd") == 0) ShowWindowAsync(window, SW_SHOWNA);
+    return TRUE;
+}
+static std::vector<fs::path> install_folders() {
+    std::vector<fs::path> folders;
+    WCHAR self[MAX_PATH]{};
+    GetModuleFileNameW(nullptr, self, MAX_PATH);
+    folders.push_back(fs::path(self).parent_path());
+    for (const auto& root : managed_roots()) folders.push_back(fs::path(root) / L"Glass-v5");
+    return folders;
+}
+static void restore_taskbar() {
+    for (const auto& folder : install_folders()) {
+        std::error_code error;
+        const auto marker = folder / L"taskbar-session.json.pending";
+        if (!fs::exists(marker, error)) continue;
+        std::ifstream file(folder / L"taskbar-session.json", std::ios::binary);
+        const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+        APPBARDATA bar{};
+        bar.cbSize = sizeof(bar);
+        bar.hWnd = FindWindowW(L"Shell_TrayWnd", nullptr);
+        bar.lParam = saved_bar_state(json, ABS_ALWAYSONTOP);
+        if (bar.hWnd && !IsHungAppWindow(bar.hWnd)) {
+            SHAppBarMessage(ABM_SETSTATE, &bar);
+            fs::remove(marker, error);
+        }
+        break;
+    }
+    EnumWindows(show_explorer_bar, 0);
+}
+// Dossiers rendus à Windows sans .NET : Fichiers peut être en quarantaine ou son runtime absent.
+static void restore_folder_handler() {
+    PWSTR p = nullptr;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &p))) {
+        std::vector<std::wstring> exes;
+        for (const auto& folder : install_folders()) exes.push_back((folder / L"Winlestia.Files.exe").wstring());
+        restore_folders(HKEY_CURRENT_USER, L"Software\\Classes", (fs::path(p) / L"Winlestia" / L"Files" / L"handler-backup.json").wstring(),
+            exes);
+    }
+    CoTaskMemFree(p);
+}
+// Fenêtres d'autres applications rognées : rendues par le backend, qui vérifie leur identité et leur position.
+static void restore_windows() {
+    // Auteur encore vivant : le journal reste, le gardien ou le prochain démarrage s'en charge.
+    if (g_still_running) return;
+    for (const auto& folder : install_folders()) {
+        std::error_code error;
+        const auto backend = folder / L"Winlestia.exe";
+        if (!fs::exists(folder / L"modified-windows.json", error) || !fs::exists(backend, error)) continue;
+        std::wstring command = L"\"" + backend.wstring() + L"\" --restore-windows";
+        STARTUPINFOW si{sizeof(si)};
+        PROCESS_INFORMATION pi{};
+        if (CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
+            WaitForSingleObject(pi.hProcess, 5000);
+            CloseHandle(pi.hThread);
+            CloseHandle(pi.hProcess);
+        }
+    }
+}
 // Rend à chaque moniteur sa zone de travail complète (une réduction laissée par Winlestia ne survit pas au secours).
 static BOOL CALLBACK reset_monitor(HMONITOR monitor, HDC, LPRECT, LPARAM) {
     MONITORINFO info{};
@@ -471,8 +549,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR arguments, int) {
     std::wstring args = arguments;
     pick_language(args);
     try {
-        auto view = desktop_view();
         if (args.find(L"--hide") != std::wstring::npos || args.find(L"--show-only") != std::wstring::npos) {
+            auto view = desktop_view();
             bool hidden = args.find(L"--hide") != std::wstring::npos;
             HKEY key = nullptr;
             if (RegCreateKeyExW(HKEY_CURRENT_USER,
@@ -503,17 +581,29 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR arguments, int) {
             CoUninitialize();
             return 0;
         }
-        reset_work_areas();
-        auto icons = read_icons(view.Get());
-        snapshot(icons);
-        for (auto& icon : icons) {
-            CoTaskMemFree(icon.pidl);
-        }
-        if (args.find(L"--snapshot") == std::wstring::npos) {
-            result = restore(args.find(L"--exact") != std::wstring::npos,
-                             args.find(L"--silent") != std::wstring::npos,
-                             args.find(L"--arrange-only") != std::wstring::npos);
-        }
+        const bool only_snapshot = args.find(L"--snapshot") != std::wstring::npos;
+        run_rescue(
+            !only_snapshot && args.find(L"--arrange-only") == std::wstring::npos, stop_panels,
+            [] {
+                try {
+                    restore_taskbar();
+                } catch (...) {
+                }
+                restore_windows();
+                restore_folder_handler();
+            },
+            reset_work_areas,
+            [&] {
+                auto view = desktop_view();
+                auto icons = read_icons(view.Get());
+                snapshot(icons);
+                for (auto& icon : icons) {
+                    CoTaskMemFree(icon.pidl);
+                }
+                if (!only_snapshot) {
+                    result = restore(args.find(L"--exact") != std::wstring::npos, args.find(L"--silent") != std::wstring::npos);
+                }
+            });
     } catch (const std::exception& error) {
         std::ofstream log(app_root() / L"secours-erreur.txt", std::ios::binary | std::ios::trunc);
         log << error.what();

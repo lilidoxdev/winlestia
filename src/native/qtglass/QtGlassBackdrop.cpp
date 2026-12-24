@@ -2,6 +2,8 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <dwmapi.h>
+#include <commctrl.h>
+#pragma comment(lib, "comctl32.lib")
 #include <DispatcherQueue.h>
 #include <windows.ui.composition.interop.h>
 #include <windows.graphics.effects.interop.h>
@@ -292,13 +294,6 @@ static LRESULT CALLBACK FrameProc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
     if (message == WM_ERASEBKGND) {
         return 1;
     }
-    if (message == WM_TIMER) {
-        auto content = reinterpret_cast<HWND>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
-        if (!IsWindow(content) || !IsWindowVisible(content)) {
-            ShowWindow(hwnd, SW_HIDE);
-        }
-        return 0;
-    }
     return DefWindowProcW(hwnd, message, wp, lp);
 }
 static HRESULT CreateHost(Backdrop& item, RECT local) {
@@ -340,8 +335,6 @@ static HRESULT CreateHost(Backdrop& item, RECT local) {
         }
         return E_FAIL;
     }
-    SetWindowLongPtrW(host, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(item.content));
-    SetTimer(host, 1, 100, nullptr);
     EnableWindow(host, FALSE);
     BOOL disabled = TRUE;
     DwmSetWindowAttribute(host, DWMWA_TRANSITIONS_FORCEDISABLED, &disabled, sizeof(disabled));
@@ -418,6 +411,21 @@ static HRESULT CopyRegion(Host& host, HRGN region) {
         return winrt::to_hresult();
     }
 }
+// Le propriétaire masqué ou détruit masque son verre aussitôt, sur son propre message : aucun minuteur.
+static LRESULT CALLBACK ContentProc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR) {
+    bool gone = message == WM_NCDESTROY || (message == WM_SHOWWINDOW && !wp) ||
+                (message == WM_WINDOWPOSCHANGED && (reinterpret_cast<const WINDOWPOS*>(lp)->flags & SWP_HIDEWINDOW));
+    if (gone) {
+        auto found = windows.find(hwnd);
+        if (found != windows.end()) {
+            Hide(*found->second);
+        }
+    }
+    if (message == WM_NCDESTROY) {
+        RemoveWindowSubclass(hwnd, ContentProc, id);
+    }
+    return DefSubclassProc(hwnd, message, wp, lp);
+}
 extern "C" __declspec(dllexport) HRESULT __stdcall BackdropAttach(HWND content) {
     try {
         if (!IsWindow(content)) {
@@ -430,6 +438,7 @@ extern "C" __declspec(dllexport) HRESULT __stdcall BackdropAttach(HWND content) 
         item->content = content;
         item->owner = GetWindow(content, GW_OWNER);
         windows.emplace(content, std::move(item));
+        SetWindowSubclass(content, ContentProc, 1, 0); // échoue hors du fil de la fenêtre : la synchro Qt masque alors
         return S_OK;
     } catch (...) {
         return E_OUTOFMEMORY;
@@ -614,12 +623,12 @@ extern "C" __declspec(dllexport) HRESULT __stdcall BackdropUpdate(HWND content, 
         std::any_of(item.hosts.begin(), item.hosts.end(), [](const Host& host) { return host.active && !IsWindowVisible(host.window); }) ||
         item.x != rect.left || item.y != rect.top || item.topmost != (topmost != FALSE);
     if (move) {
-        // Contenu d'abord (topmost seulement), puis hôtes chaînés dessous : plus de fenêtre étrangère coincée entre les deux.
-        if (topmost) {
-            SetWindowPos(content, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
-        } else {
-            SetWindowPos(content, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
-            SetWindowPos(content, HWND_TOP, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
+        // Un déplacement ne change jamais l'ordre Z du contenu : seule sa bande (topmost ou non) est corrigée si elle diffère.
+        // Le remonter reste un geste explicite de l'appelant. Les hôtes sont ensuite chaînés juste sous lui.
+        bool inBand = ((GetWindowLongPtrW(content, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0) == (topmost != FALSE);
+        // Un (ré)affichage d'une fenêtre topmost la replace en tête de bande (cadres d'écran après un plein écran, par exemple).
+        if (!inBand || topmost && !item.visible) {
+            SetWindowPos(content, topmost ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
         }
         if (!Chain(item, content, true, rect)) {
             Hide(item);
@@ -672,6 +681,7 @@ extern "C" __declspec(dllexport) void __stdcall BackdropDetach(HWND content) {
     if (found == windows.end()) {
         return;
     }
+    RemoveWindowSubclass(content, ContentProc, 1);
     Clear(*found->second);
     windows.erase(found);
 }
