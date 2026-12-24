@@ -19,7 +19,8 @@ namespace WinlestiaFiles;
 public partial class MainWindow
 {
     // Ouvre le vrai menu, joue `script` pendant qu'il est ouvert et rend le choix ; fermé d'office s'il reste ouvert.
-    async Task<uint> Drive(IReadOnlyList<NativeMenu.Item?> items, Func<GlassMenu, Task> script, bool keyboard = true, IReadOnlyDictionary<uint, string>? icons = null)
+    async Task<uint> Drive(IReadOnlyList<NativeMenu.Item?> items, Func<GlassMenu, Task> script, bool keyboard = true,
+        IReadOnlyDictionary<uint, string>? icons = null)
     {
         GlassMenu.BenchKeyboard = keyboard;
         var work = Task.CompletedTask;
@@ -62,14 +63,17 @@ public partial class MainWindow
             {
                 void Go(Key k) { m.Press(k); trail += "/" + m.BenchPath; }
                 trail = m.BenchPath;
-                foreach (var k in new[] { Key.Down, Key.Up, Key.Up, Key.Home, Key.End, Key.Up, Key.Right, Key.Down, Key.Left, Key.Right, Key.Escape, Key.Right, Key.Down })
+                foreach (var k in new[] { Key.Down, Key.Up, Key.Up, Key.Home, Key.End, Key.Up, Key.Right, Key.Down, Key.Left, Key.Right,
+                    Key.Escape, Key.Right, Key.Down })
                     Go(k);
                 Check("(10a) sous-menu ouvert, deux niveaux", m.BenchLevels.Count == 2);
-                Check("(10a) le focus reste dans la liste", ReferenceEquals(Keyboard.FocusedElement, focus), Keyboard.FocusedElement?.ToString());
+                Check("(10a) le focus reste dans la liste", ReferenceEquals(Keyboard.FocusedElement, focus),
+                    Keyboard.FocusedElement?.ToString());
                 m.Press(Key.Enter);
                 return Task.CompletedTask;
             });
-            Check("(10a) flèches, Origine, Fin, Échap et sous-menu", trail == "Ouvrir/Copier/Ouvrir/Supprimer/Ouvrir/Supprimer/Trier/Trier > Nom/Trier > Taille"
+            Check("(10a) flèches, Origine, Fin, Échap et sous-menu",
+                trail == "Ouvrir/Copier/Ouvrir/Supprimer/Ouvrir/Supprimer/Trier/Trier > Nom/Trier > Taille"
                 + "/Trier/Trier > Nom/Trier/Trier > Nom/Trier > Taille", trail);
             Check("(10a) Entrée rend le choix", id == 11, id.ToString());
             Check("(10a) la sélection n'a pas bougé", list.SelectedIndex == 1 && ReferenceEquals(Keyboard.FocusedElement, focus));
@@ -94,7 +98,8 @@ public partial class MainWindow
                 PostMessageW(Hwnd, 0x100, (IntPtr)0x28, (IntPtr)0x01500001);
                 PostMessageW(Hwnd, 0x101, (IntPtr)0x28, unchecked((IntPtr)(int)0xC1500001));
                 await Task.Delay(120);
-                Check("(10c) flèche reçue par le menu seul", m.BenchPath == "Copier" && list.SelectedIndex == 1, m.BenchPath + " " + list.SelectedIndex);
+                Check("(10c) flèche reçue par le menu seul", m.BenchPath == "Copier"
+                    && list.SelectedIndex == 1, m.BenchPath + " " + list.SelectedIndex);
                 PostMessageW(Hwnd, 0x100, (IntPtr)0x53, (IntPtr)0x001F0001);
                 PostMessageW(Hwnd, 0x101, (IntPtr)0x53, unchecked((IntPtr)(int)0xC01F0001));
             });
@@ -102,7 +107,8 @@ public partial class MainWindow
 
             id = await Drive(items, async m =>
             {
-                var args = new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left) { RoutedEvent = Mouse.PreviewMouseDownEvent };
+                var args = new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount,
+                    MouseButton.Left) { RoutedEvent = Mouse.PreviewMouseDownEvent };
                 InputManager.Current.ProcessInput(args);
                 await Task.Delay(50);
             });
@@ -117,13 +123,15 @@ public partial class MainWindow
                 var copy = m.BenchPeer(0, 2);
                 var sort = m.BenchPeer(0, 4);
                 Check("(10e) nom, raccourci, type et rang", copy.GetName() == "Copier" && copy.GetAcceleratorKey() == "Ctrl+C"
-                    && copy.GetAutomationControlType() == AutomationControlType.MenuItem && copy.GetPositionInSet() == 2 && copy.GetSizeOfSet() == 5,
+                    && copy.GetAutomationControlType() == AutomationControlType.MenuItem && copy.GetPositionInSet() == 2
+                    && copy.GetSizeOfSet() == 5,
                     $"{copy.GetName()} {copy.GetPositionInSet()}/{copy.GetSizeOfSet()}");
                 Check("(10e) entrée grisée annoncée", !m.BenchPeer(0, 3).IsEnabled());
                 var expand = (IExpandCollapseProvider)sort.GetPattern(PatternInterface.ExpandCollapse);
                 expand.Expand();
                 Check("(10e) sous-menu déplié par l'accessibilité", expand.ExpandCollapseState == ExpandCollapseState.Expanded);
-                Check("(10e) coche annoncée", m.BenchPeer(1, 0).GetPattern(PatternInterface.Toggle) is IToggleProvider { ToggleState: ToggleState.On });
+                Check("(10e) coche annoncée", m.BenchPeer(1, 0)
+                    .GetPattern(PatternInterface.Toggle) is IToggleProvider { ToggleState: ToggleState.On });
                 ((IInvokeProvider)copy.GetPattern(PatternInterface.Invoke)).Invoke();
                 await Task.Delay(50);
             });
@@ -144,7 +152,8 @@ public partial class MainWindow
                 var a = m.BenchLevels[0].Area;
                 var b = m.BenchLevels[1].Area;
                 var limit = new Rect(screen.X * scale - 1, screen.Y * scale - 1, screen.Width * scale + 2, screen.Height * scale + 2);
-                Check("(10f) menu et sous-menu dans l'écran", limit.Contains(a) && limit.Contains(b) && b.Left < a.Left, $"{a} {b} dans {limit}");
+                Check("(10f) menu et sous-menu dans l'écran", limit.Contains(a) && limit.Contains(b)
+                    && b.Left < a.Left, $"{a} {b} dans {limit}");
                 m.Close();
             });
             GlassMenu.BenchAt = PointToScreen(new Point(200, 150));
@@ -159,7 +168,8 @@ public partial class MainWindow
             int deep = real.FindIndex(i => i?.Sub != null);
             var times = new List<double>();
             string was = Environment.GetEnvironmentVariable("WINLESTIA_FILES_GLASS_SHELL") ?? "";
-            string deepWall = System.IO.Path.Combine(Environment.GetEnvironmentVariable("WINLESTIA_FILES_WALLDIR")!, "shell-img0-profond-sombre.json");
+            string deepWall =
+                System.IO.Path.Combine(Environment.GetEnvironmentVariable("WINLESTIA_FILES_WALLDIR")!, "shell-img0-profond-sombre.json");
             if (System.IO.File.Exists(deepWall))
                 await Publish(deepWall, integRoot);
             GlassMenu.BenchWork = new Rect(client.X, client.Y, 1600 * scale, 1000 * scale);
@@ -181,12 +191,15 @@ public partial class MainWindow
             await Task.Delay(200);
             var after = Snap();
             times.Sort();
-            T($"MEASURE (10h) ouverture : médiane {times[50]:F1} ms, p95 {times[95]:F1} ms, max {times[99]:F1} ms, verre {GlassMenu.BenchGlass}");
-            T($"MEASURE (10h) x100 : handles {before.handles}->{after.handles}; gdi {before.gdi}->{after.gdi}; user {before.user}->{after.user}; Mo {before.mb:F0}->{after.mb:F0}");
+            T($"MEASURE (10h) ouverture : médiane {times[50]:F1} ms, p95 {times[95]:F1} ms, max {times[99]:F1} ms, verre "
+                + $"{GlassMenu.BenchGlass}");
+            T($"MEASURE (10h) x100 : handles {before.handles}->{after.handles}; gdi {before.gdi}->{after.gdi}; user "
+                + $"{before.user}->{after.user}; Mo {before.mb:F0}->{after.mb:F0}");
             Environment.SetEnvironmentVariable("WINLESTIA_FILES_GLASS_SHELL", was);
             GlassBackdrop.PaletteChanged();
             Check("(10h) ouverture sous 50 ms", times[95] < 50, times[95].ToString("F1"));
-            Check("(10h) aucune fuite sur cent cycles", after.handles - before.handles < 20 && (int)after.gdi - (int)before.gdi < 10 && (int)after.user - (int)before.user < 10);
+            Check("(10h) aucune fuite sur cent cycles", after.handles - before.handles < 20 && (int)after.gdi - (int)before.gdi < 10
+                && (int)after.user - (int)before.user < 10);
         }
         finally
         {

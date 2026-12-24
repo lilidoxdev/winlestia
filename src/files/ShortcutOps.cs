@@ -2,7 +2,7 @@
 //
 // Branchement (chaque OpResult se passe à journal.Record puis ApplyResult ; Error = message à montrer) :
 //   await ShortcutOps.CreateAsync(hwnd, cibles, dossier, watch)          « Créer un raccourci ».
-//   await ShortcutOps.SendToAsync(fenetre, cibles, move, depart, watch)  « Copier vers » / « Déplacer vers » : sélecteur de dossier de Windows
+// await ShortcutOps.SendToAsync(fenetre, cibles, move, depart, watch) « Copier vers » / « Déplacer vers » : sélecteur de dossier de Windows
 //                                                                        puis FileOps.Copy (null = annulé).
 //   ShortcutOps.RightDropChoices(fichiers, dossier, effets)              choix permis au dépôt d'un glisser droit (logique pure).
 //   ShortcutOps.ShowRightDropMenu(hwnd, fichiers, dossier, effets)       le même en menu, au curseur (ShortcutOps.Menu.cs).
@@ -139,7 +139,8 @@ internal static partial class ShortcutOps
     internal static async Task<OpResult?> DropAsync(IntPtr owner, DropChoice choice, IReadOnlyList<string> files, string folder,
         HashSet<string> watch)
     {
-        if (choice == DropChoice.Cancel || !RightDropChoices(files, folder, EffectCopy | EffectMove | EffectLink).First(e => e.Choice == choice).Enabled)
+        if (choice == DropChoice.Cancel || !RightDropChoices(files, folder, EffectCopy | EffectMove | EffectLink).First(e =>
+            e.Choice == choice).Enabled)
             return null;
         return choice == DropChoice.Link ? await CreateAsync(owner, files, folder, watch)
             : await FileOps.Copy(owner, files, folder, choice == DropChoice.Move, Watching(watch, folder));

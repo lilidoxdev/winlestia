@@ -27,12 +27,15 @@ public partial class MainWindow
         // résultats d'une recherche, trois dossiers : Windows n'offre aucun menu commun, on prévient au lieu d'en ouvrir un partiel
         Toast("-");
         using (var s = BuildMenu(spread, false, false))
-            Check("(9a) plusieurs dossiers : prévenu, aucun menu partiel", s == null && toastText?.Text == L.T("cx.menu.unavailable"), toastText?.Text);
+            Check("(9a) plusieurs dossiers : prévenu, aucun menu partiel", s == null
+                && toastText?.Text == L.T("cx.menu.unavailable"), toastText?.Text);
         using (var items = ShellItems.Of(spread.Select(i => i.FullPath).ToList()))
         {
             var data = items?.ManagedDataObject(Hwnd);
-            var paths = data == null ? Array.Empty<string>() : new DataObject(data).GetData(DataFormats.FileDrop) as string[] ?? Array.Empty<string>();
-            Check("(9a) les données portent les trois fichiers", paths.OrderBy(p => p).SequenceEqual(spread.Select(i => i.FullPath).OrderBy(p => p)),
+            var paths = data == null ? Array.Empty<string>() : new DataObject(data).GetData(DataFormats.FileDrop) as string[]
+                ?? Array.Empty<string>();
+            Check("(9a) les données portent les trois fichiers",
+                paths.OrderBy(p => p).SequenceEqual(spread.Select(i => i.FullPath).OrderBy(p => p)),
                 string.Join("|", paths));
             if (data != null)
                 System.Runtime.InteropServices.Marshal.FinalReleaseComObject(data);
@@ -40,7 +43,8 @@ public partial class MainWindow
         var gone = new List<FileItem> { spread[0], PathItem(At(@"un\disparu.txt")) };
         Toast("-");
         using (var s = BuildMenu(gone, false, false))
-            Check("(9a) sélection incomplète : prévenu, aucun menu", s == null && toastText?.Text == L.T("cx.menu.unavailable"), toastText?.Text);
+            Check("(9a) sélection incomplète : prévenu, aucun menu", s == null
+                && toastText?.Text == L.T("cx.menu.unavailable"), toastText?.Text);
 
         // annulation dont l'état n'est pas vérifiable : la question décide, et un refus garde l'entrée
         FileOps.Quiet = FileOps.NoBin = true;
@@ -72,7 +76,8 @@ public partial class MainWindow
     }
 
     static int Listeners(Type type, string name) =>
-        (type.GetField(name, BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)?.GetValue(null) as Delegate)?.GetInvocationList().Length ?? 0;
+        (type.GetField(name, BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)?.GetValue(
+        null) as Delegate)?.GetInvocationList().Length ?? 0;
 
     static string AllListeners() => string.Join(" ", new[]
     {
@@ -114,15 +119,20 @@ public partial class MainWindow
             string now = AllListeners();
             // Sans Explorateur sur ce bureau (banc masqué), Windows garde un handle de processus par SHChangeNotifyRegister, même hors de
             // Winlestia ; sur un bureau normal, aucun.
-            int noise = GetShellWindow() == IntPtr.Zero ? HandleKinds().GetValueOrDefault("Process") - before.GetValueOrDefault("Process") : 0;
-            T($"MEASURE (9d) {what} x{LifeCycles}: vivants {left}/{refs.Count}; handles {a.handles}->{b.handles}; gdi {a.gdi}->{b.gdi}; user {a.user}->{b.user}; " +
+            int noise = GetShellWindow() == IntPtr.Zero ? HandleKinds().GetValueOrDefault("Process") - before.GetValueOrDefault("Process")
+                : 0;
+            T($"MEASURE (9d) {what} x{LifeCycles}: vivants {left}/{refs.Count}; handles {a.handles}->{b.handles}; gdi {a.gdi}->{b.gdi}; "
+                + $"user {a.user}->{b.user}; " +
                 $"threads {a.threads}->{b.threads}; Mo {a.mb:F0}->{b.mb:F0}; {heard} -> {now}");
-            T("MEASURE (9d) handles par type : " + string.Join(", ", HandleKinds().Select(k => (k.Key, d: k.Value - before.GetValueOrDefault(k.Key)))
+            T("MEASURE (9d) handles par type : " + string.Join(", ",
+                HandleKinds().Select(k => (k.Key, d: k.Value - before.GetValueOrDefault(k.Key)))
                 .Where(k => k.d != 0).Select(k => $"{k.Key} {k.d:+0;-0}")));
             Check($"(9d) {what} : objets libérés", left <= allowed, $"{left}/{refs.Count}");
             Check($"(9d) {what} : abonnements rendus", heard == now, heard + " -> " + now);
-            Check($"(9d) {what} : handles, GDI et USER stables", b.handles - a.handles - noise < LifeCycles && (int)b.gdi - (int)a.gdi < LifeCycles
-                && (int)b.user - (int)a.user < LifeCycles, $"{b.handles - a.handles - noise} / {(int)b.gdi - (int)a.gdi} / {(int)b.user - (int)a.user}");
+            Check($"(9d) {what} : handles, GDI et USER stables", b.handles - a.handles - noise < LifeCycles
+                && (int)b.gdi - (int)a.gdi < LifeCycles
+                && (int)b.user - (
+                int)a.user < LifeCycles, $"{b.handles - a.handles - noise} / {(int)b.gdi - (int)a.gdi} / {(int)b.user - (int)a.user}");
         }
 
         await Measure("onglet", 1, () => TabCycle(At("un")));
@@ -142,7 +152,8 @@ public partial class MainWindow
         for (int h = 4; h < 0x8000; h += 4)
             if (NtQueryObject((IntPtr)h, 2, buffer, 4096, out _) == 0)
             {
-                string name = System.Runtime.InteropServices.Marshal.PtrToStringUni(System.Runtime.InteropServices.Marshal.ReadIntPtr(buffer, 8)) ?? "?";
+                string name = System.Runtime.InteropServices.Marshal.PtrToStringUni(
+                    System.Runtime.InteropServices.Marshal.ReadIntPtr(buffer, 8)) ?? "?";
                 kinds[name] = kinds.GetValueOrDefault(name) + 1;
             }
         System.Runtime.InteropServices.Marshal.FreeHGlobal(buffer);

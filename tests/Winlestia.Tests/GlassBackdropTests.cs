@@ -121,7 +121,8 @@ public class GlassBackdropTests(ITestOutputHelper log)
         Assert.True(worst >= 4.5, $"{worst:F2}");
     }
 
-    static string Shell(bool light, int curve) => "{\"version\":1,\"style\":\"profond\",\"recipe\":{\"light\":" + (light ? "true" : "false") +
+    static string Shell(bool light, int curve) => "{\"version\":1,\"style\":\"profond\",\"recipe\":{\"light\":" + (light ? "true"
+        : "false") +
         ",\"tint\":\"#5e676e\",\"alpha\":0.14,\"gain\":1,\"saturation\":1.8,\"lift\":0,\"curve\":" + curve + ",\"bound\":" +
         (light ? "0.66" : curve < 0 ? "0.058" : "0.096") + ",\"rim\":1,\"rimColor\":\"#92766e\"}," +
         "\"screens\":[{\"png\":\"-\",\"x\":0,\"y\":0,\"w\":10,\"h\":10}]}";
@@ -197,7 +198,8 @@ public class GlassBackdropTests(ITestOutputHelper log)
                     File.Move(shellFile + ".tmp", shellFile, true);
                 }
                 var png = Path.Combine(temp, "fond.png");
-                var pixels = Enumerable.Range(0, 240 * 135).SelectMany(i => new byte[] { (byte)(i % 240), 90, (byte)(i / 240), 255 }).ToArray();
+                var pixels = Enumerable.Range(0, 240 * 135).SelectMany(i =>
+                    new byte[] { (byte)(i % 240), 90, (byte)(i / 240), 255 }).ToArray();
                 Save(BitmapSource.Create(240, 135, 96, 96, PixelFormats.Bgra32, null, pixels, 960), png);
                 var demo = Json(screens: """{"png":"","x":0,"y":0,"w":1920,"h":1080}""".Replace("\"\"", "\"-\""));
 

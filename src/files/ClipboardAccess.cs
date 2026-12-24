@@ -52,7 +52,8 @@ internal static class ClipboardAccess
     const int AnswerLimitMs = 5000;
     const uint CF_UNICODETEXT = 13, CF_HDROP = 15, GMEM_MOVEABLE = 2;
     const int DropHeader = 20;   // taille de DROPFILES
-    static readonly uint effectFormat = RegisterClipboardFormatW("Preferred DropEffect"), nameFormat = RegisterClipboardFormatW("FileNameW");
+    static readonly uint effectFormat = RegisterClipboardFormatW("Preferred DropEffect"),
+        nameFormat = RegisterClipboardFormatW("FileNameW");
     static readonly ClipFiles busy = new(ClipState.Busy, Array.Empty<string>()), empty = new(ClipState.Empty, Array.Empty<string>());
 
     // Remplacés dans les tests.

@@ -115,7 +115,8 @@ internal static class WindowPlacement
     {
         try
         {
-            return new FileInfo(file) is { Exists: true, Length: < 4096 } ? JsonSerializer.Deserialize<SavedPlacement>(File.ReadAllText(file)) : null;
+            return new FileInfo(file) is { Exists: true, Length: < 4096 }
+                ? JsonSerializer.Deserialize<SavedPlacement>(File.ReadAllText(file)) : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return null; }
     }

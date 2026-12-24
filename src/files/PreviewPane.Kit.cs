@@ -32,7 +32,8 @@ internal static class PreviewKit
   </Grid>
   <ControlTemplate.Triggers>
     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="H" Property="Opacity" Value="1"/></Trigger>
-    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="F" Property="BorderBrush" Value="{Binding Ring, {{Live}}}"/></Trigger>
+    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="F" Property="BorderBrush"
+        Value="{Binding Ring, {{Live}}}"/></Trigger>
     <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.38"/></Trigger>
   </ControlTemplate.Triggers>
 </ControlTemplate>
@@ -42,11 +43,14 @@ internal static class PreviewKit
 <ControlTemplate {{Ns}} TargetType="TextBox">
   <Grid>
     <Border CornerRadius="12" Background="{TemplateBinding Background}"/>
-    <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" Focusable="False"/>
+    <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"
+        VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+        Focusable="False"/>
     <Border x:Name="F" CornerRadius="12" BorderThickness="1.5" BorderBrush="Transparent" IsHitTestVisible="False"/>
   </Grid>
   <ControlTemplate.Triggers>
-    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="F" Property="BorderBrush" Value="{Binding Ring, {{Live}}}"/></Trigger>
+    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="F" Property="BorderBrush"
+        Value="{Binding Ring, {{Live}}}"/></Trigger>
   </ControlTemplate.Triggers>
 </ControlTemplate>
 """);

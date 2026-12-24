@@ -8,10 +8,12 @@ namespace WinlestiaFiles;
 
 public sealed partial class MainWindow
 {
-    const uint PgOpen = 1, PgTab = 2, PgWindow = 3, PgFavorite = 4, PgWindows = 5, PgShow = 6, PgCopy = 7, PgConnect = 8, PgRefresh = 9, PgProperties = 10;
+    const uint PgOpen = 1, PgTab = 2, PgWindow = 3, PgFavorite = 4, PgWindows = 5, PgShow = 6, PgCopy = 7, PgConnect = 8, PgRefresh = 9,
+        PgProperties = 10;
 
     internal static string ConnectText => ConnectLabel + "…";
-    static string ConnectLabel => Words.Of("Map a network drive", "Connecter un lecteur réseau", "Conectar a unidad de red", "Подключить сетевой диск");
+    static string ConnectLabel =>
+        Words.Of("Map a network drive", "Connecter un lecteur réseau", "Conectar a unidad de red", "Подключить сетевой диск");
 
     internal string PlaceName(string path) => sidebar.DefaultLabel(path);
     internal void ConnectDrive() => Fire(() => ConnectDriveAsync());
@@ -19,7 +21,8 @@ public sealed partial class MainWindow
     // Fond d'une page.
     internal void ShowPageMenu()
     {
-        uint id = NativeMenu.Show(Hwnd, new NativeMenu.Item?[] { new(PgConnect, ConnectText), null, new(PgRefresh, L.M("cx.refresh", "F5")) }, pageIcons);
+        uint id = NativeMenu.Show(Hwnd, new NativeMenu.Item?[] { new(PgConnect, ConnectText), null,
+            new(PgRefresh, L.M("cx.refresh", "F5")) }, pageIcons);
         if (id == PgConnect)
             ConnectDrive();
         else if (id == PgRefresh)
@@ -43,18 +46,23 @@ public sealed partial class MainWindow
             return;
         var items = new List<NativeMenu.Item?> { new(PgOpen, L.T("cx.open")) };
         if (file)
-            items.Add(new(PgShow, Words.Of("Open file location", "Ouvrir l'emplacement du fichier", "Abrir la ubicación del archivo", "Расположение файла")));
+            items.Add(new(PgShow,
+                Words.Of("Open file location", "Ouvrir l'emplacement du fichier", "Abrir la ubicación del archivo", "Расположение файла")));
         else
         {
             items.Add(new(PgTab, L.T("cx.opentab")));
-            items.Add(new(PgWindow, Words.Of("Open in new window", "Ouvrir dans une nouvelle fenêtre", "Abrir en una ventana nueva", "Открыть в новом окне")));
+            items.Add(new(PgWindow,
+                Words.Of("Open in new window", "Ouvrir dans une nouvelle fenêtre", "Abrir en una ventana nueva", "Открыть в новом окне")));
         }
         if (!file && !special)
         {
             items.Add(null);
             items.Add(new(PgFavorite, L.T(QuickAccess.IsPinned(path) ? "cx.unpin" : "cx.pin")));
-            items.Add(new(PgWindows, pinned ? Words.Of("Unpin from Windows Quick access", "Détacher de l'accès rapide de Windows", "Desanclar del acceso rápido de Windows", "Открепить от быстрого доступа Windows")
-                : Words.Of("Pin to Windows Quick access", "Épingler à l'accès rapide de Windows", "Anclar al acceso rápido de Windows", "Закрепить в быстром доступе Windows")));
+            items.Add(new(PgWindows, pinned
+                ? Words.Of("Unpin from Windows Quick access", "Détacher de l'accès rapide de Windows", "Desanclar del acceso rápido de "
+                + "Windows", "Открепить от быстрого доступа Windows")
+                : Words.Of("Pin to Windows Quick access", "Épingler à l'accès rapide de Windows",
+                    "Anclar al acceso rápido de Windows", "Закрепить в быстром доступе Windows")));
             if (Places.IsServer(ParentOf(path) ?? ""))
                 items.Add(new(PgConnect, ConnectText));
         }
@@ -92,7 +100,8 @@ public sealed partial class MainWindow
                 break;
             case PgWindows:
                 if (!await HomeItems.PinAsync(path, !pinned))
-                    Toast(Words.Of("Windows did not change Quick access.", "Windows n'a pas modifié l'accès rapide.", "Windows no modificó el acceso rápido.", "Windows не изменила быстрый доступ."));
+                    Toast(Words.Of("Windows did not change Quick access.", "Windows n'a pas modifié l'accès rapide.", "Windows no modificó "
+                        + "el acceso rápido.", "Windows не изменила быстрый доступ."));
                 if (!closed && Places.IsHome(Active.Location))
                     Active.Reload();
                 break;

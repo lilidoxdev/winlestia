@@ -170,7 +170,8 @@ internal sealed class FolderTreeView : Grid
             Walk(r);
     }
 
-    internal static FolderNode? NodeOf(DependencyObject d) => d is TreeViewItem { DataContext: FolderNode { Path.Length: > 0 } n } ? n : null;
+    internal static FolderNode? NodeOf(DependencyObject d) => d is TreeViewItem { DataContext: FolderNode { Path.Length: > 0 } n } ? n
+        : null;
 
     internal void RequestMenu()
     {
@@ -197,7 +198,8 @@ internal sealed class FolderTreeView : Grid
             {
                 try
                 {
-                    return d.IsReady ? (d.VolumeLabel is { Length: > 0 } label ? label + " (" + d.Name.TrimEnd('\\') + ")" : d.Name.TrimEnd('\\')) : null;
+                    return d.IsReady ? (d.VolumeLabel is { Length: > 0 } label ? label + " (" + d.Name.TrimEnd('\\') + ")"
+                        : d.Name.TrimEnd('\\')) : null;
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
             });
@@ -321,7 +323,8 @@ internal sealed class FolderTreeView : Grid
     <Setter Property="Focusable" Value="False"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
       <Grid Background="Transparent">
-        <Path x:Name="P" Data="M0,0 L4,4 L0,8" Width="4" Height="8" StrokeThickness="1.4" HorizontalAlignment="Center" VerticalAlignment="Center"
+        <Path x:Name="P" Data="M0,0 L4,4 L0,8" Width="4" Height="8" StrokeThickness="1.4"
+            HorizontalAlignment="Center" VerticalAlignment="Center"
           RenderTransformOrigin="0.5,0.5" Stroke="{Binding Label, Source={x:Static local:LiveBrushes.Instance}}"/>
       </Grid>
       <ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True">
@@ -340,15 +343,22 @@ internal sealed class FolderTreeView : Grid
       <StackPanel>
         <Grid Height="30" Background="Transparent">
           <Border x:Name="Bd" CornerRadius="10" Margin="0,1"/>
-          <Border x:Name="Hv" CornerRadius="10" Margin="0,1" Opacity="0" Background="{Binding Hover, Source={x:Static local:LiveBrushes.Instance}}"/>
+          <Border x:Name="Hv" CornerRadius="10" Margin="0,1" Opacity="0"
+              Background="{Binding Hover, Source={x:Static local:LiveBrushes.Instance}}"/>
           <Border x:Name="Fr" CornerRadius="10" Margin="0,1" BorderThickness="2" BorderBrush="Transparent"/>
-          <Grid x:Name="Row" Margin="{Binding RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static local:TreeIndent.Instance}}">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="18"/><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-            <ToggleButton x:Name="Ex" Style="{StaticResource Chevron}" IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"/>
+          <Grid x:Name="Row"
+              Margin="{Binding RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static local:TreeIndent.Instance}}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="18"/><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+            <ToggleButton x:Name="Ex" Style="{StaticResource Chevron}"
+                IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"/>
             <Image Grid.Column="1" x:Name="Im" Source="{Binding Icon}" Width="16" Height="16"/>
-            <Path Grid.Column="1" x:Name="Dr" Visibility="Collapsed" Width="16" Height="8" StrokeThickness="1.3" Data="M2,0.5 H14 Q15.5,0.5 15.5,2 V6 Q15.5,7.5 14,7.5 H2 Q0.5,7.5 0.5,6 V2 Q0.5,0.5 2,0.5 Z M11,4 H13"
+            <Path Grid.Column="1" x:Name="Dr" Visibility="Collapsed" Width="16" Height="8" StrokeThickness="1.3"
+                Data="M2,0.5 H14 Q15.5,0.5 15.5,2 V6 Q15.5,7.5 14,7.5 H2 Q0.5,7.5 0.5,6 V2 Q0.5,0.5 2,0.5 Z M11,4 H13"
               Stroke="{Binding Label, Source={x:Static local:LiveBrushes.Instance}}"/>
-            <TextBlock x:Name="Tx" Grid.Column="2" Text="{Binding Name}" ToolTip="{Binding Name}" Margin="6,0,8,0" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            <TextBlock x:Name="Tx" Grid.Column="2" Text="{Binding Name}" ToolTip="{Binding Name}"
+                Margin="6,0,8,0" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
           </Grid>
         </Grid>
         <ItemsPresenter x:Name="Items" Visibility="Collapsed"/>
@@ -385,7 +395,9 @@ internal sealed class FolderTreeView : Grid
         <ItemsPresenter/>
       </ScrollViewer>
     </ControlTemplate></Setter.Value></Setter>
-    <Setter Property="ItemsPanel"><Setter.Value><ItemsPanelTemplate><VirtualizingStackPanel IsItemsHost="True"/></ItemsPanelTemplate></Setter.Value></Setter>
+    <Setter Property="ItemsPanel"><Setter.Value>
+        <ItemsPanelTemplate><VirtualizingStackPanel IsItemsHost="True"/></ItemsPanelTemplate>
+        </Setter.Value></Setter>
   </Style>
 </ResourceDictionary>
 """;

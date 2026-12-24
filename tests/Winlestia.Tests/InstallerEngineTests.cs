@@ -65,7 +65,8 @@ sealed class FakeSystem : ISystem
         }
         return (0, "");
     }
-    public int RunElevated(string file, string args) { ElevatedFiles.Add(file); Calls.Add("elevated " + Path.GetFileName(file) + " " + args); return 0; }
+    public int RunElevated(string file, string args) { ElevatedFiles.Add(file);
+        Calls.Add("elevated " + Path.GetFileName(file) + " " + args); return 0; }
     public void Start(string file, string args, string workDir)
     {
         if (StartFails) throw new System.ComponentModel.Win32Exception(2);
@@ -121,9 +122,11 @@ sealed class Sandbox : IDisposable
     public SystemEnv Env => new()
     {
         LocalAppData = P("Local"), StartMenuPrograms = P("Menu"), Desktop = P("Desk"), Temp = P("Temp"), ProgramFiles = P("PF"),
-        OsVersion = Os, OsArchitecture = Arch, UserName = "testeur", SelfExe = Write("self.exe", "stub"), Version = Version, Hkcu = Hkcu, Sys = Sys,
+        OsVersion = Os, OsArchitecture = Arch, UserName = "testeur", SelfExe = Write("self.exe", "stub"), Version = Version, Hkcu = Hkcu,
+        Sys = Sys,
         TaskName = "WinlestiaTest", ForbiddenRoots = new[] { P("Win") },
-        LockName = @"Local\WinlestiaTest-" + Path.GetFileName(Root), PersonalFolders = new[] { P("Docs perso") }, Fault = n => Fault?.Invoke(n),
+        LockName = @"Local\WinlestiaTest-" + Path.GetFileName(Root), PersonalFolders = new[] { P("Docs perso") }, Fault = n =>
+        Fault?.Invoke(n),
         Payload = () => WithPayload ? Zip(Version) : null,
     };
     public InstallEngine Engine => new(Env);
@@ -145,7 +148,8 @@ sealed class Sandbox : IDisposable
         @"Glass-v5\Winlestia.exe", @"Glass-v5\Winlestia.Files.exe", @"Glass-v5\cli\winlestia.exe",
         @"Glass-v5\RETABLIR_BARRE_WINDOWS.exe", @"Glass-v5\Sensors\Winlestia.Sensors.exe",
         @"Caelestia-Windows\.venv\Scripts\python.exe", @"Caelestia-Windows\app_main.py", @"Winlestia-Terminal\install.py",
-        @"Winlestia-Terminal\palette.json", @"Winjets\builtin\a\widget.json", @"wallpapers\a.png", @"wallpapers\b.jpg", @"Glass-v5\caelestia.enabled", @"Winlestia-Terminal\clink_settings",
+        @"Winlestia-Terminal\palette.json", @"Winjets\builtin\a\widget.json",
+        @"wallpapers\a.png", @"wallpapers\b.jpg", @"Glass-v5\caelestia.enabled", @"Winlestia-Terminal\clink_settings",
         "Close-Winlestia.ps1", "Restore-FolderHandler.ps1",
     };
 

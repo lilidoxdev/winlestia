@@ -49,7 +49,8 @@ public partial class MainWindow
         Check("(6c) fermer", Order() == "lot6c,a,b", Order());
         HandleKey(Key.T, ModifierKeys.Control | ModifierKeys.Shift);
         await WaitLoaded();
-        Check("(6c) Ctrl+Maj+T : même place, même historique", Order() == "lot6c,c,a,b" && activeView == tabs[1] && Active.CanForward && !Active.CanBack, Order());
+        Check("(6c) Ctrl+Maj+T : même place, même historique", Order() == "lot6c,c,a,b" && activeView == tabs[1] && Active.CanForward
+            && !Active.CanBack, Order());
         Active.Forward();
         await WaitLoaded();
         Check("(6c) Suivant repart de l'historique rouvert", Active.Location == At("a"), Active.Location);
@@ -116,7 +117,8 @@ public partial class MainWindow
 
         // éjection : toutes les fenêtres quittent le lecteur
         LeaveDrive(At("c"));
-        Check("(6c) libérer un lecteur vaut pour toutes les fenêtres", other.AllTabs.All(t => !t.Location.StartsWith(At("c"), StringComparison.OrdinalIgnoreCase)));
+        Check("(6c) libérer un lecteur vaut pour toutes les fenêtres",
+            other.AllTabs.All(t => !t.Location.StartsWith(At("c"), StringComparison.OrdinalIgnoreCase)));
 
         other.Close();
         await Until(() => Windows().Count == 1);

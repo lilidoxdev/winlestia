@@ -1,5 +1,6 @@
-// language: C# 12, file: DockDrop.cs, target: Windows 11 / .NET 8. Fichiers déposés sur une icône du dock : validation des chemins, ligne de
-// lancement sans concaténation, activation d'une application empaquetée. L'objet déposé n'est jamais exécuté, seulement passé en argument.
+// language: C# 12, file: DockDrop.cs, target: Windows 11 / .NET 8. Fichiers déposés sur une icône du dock : validation des chemins,
+// ligne de lancement sans concaténation, activation d'une application empaquetée.
+// L'objet déposé n'est jamais exécuté, seulement passé en argument.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -34,7 +35,8 @@ internal static class DockDrop
             return null;
         foreach (string p in paths)
             if (p.Length == 0 || p.IndexOfAny(new[] { '"', '\0', '\r', '\n' }) >= 0 || !Path.IsPathFullyQualified(p)
-                || p.Replace('/', '\\').StartsWith(@"\\?\", StringComparison.Ordinal) || p.Replace('/', '\\').StartsWith(@"\\.\", StringComparison.Ordinal)
+                || p.Replace('/', '\\').StartsWith(@"\\?\", StringComparison.Ordinal)
+                || p.Replace('/', '\\').StartsWith(@"\\.\", StringComparison.Ordinal)
                 || !(File.Exists(p) || Directory.Exists(p)))
                 return null;
         return paths;
@@ -70,7 +72,8 @@ internal static class DockDrop
     internal static bool DropsFiles(string exe, string arguments)
         => Path.GetFileName(exe).Equals("update.exe", StringComparison.OrdinalIgnoreCase)
             || SplitArguments(arguments).Any(a => a.StartsWith("--processStart", StringComparison.OrdinalIgnoreCase)
-                || a.StartsWith("--app-id=", StringComparison.OrdinalIgnoreCase) || a.StartsWith("--app=", StringComparison.OrdinalIgnoreCase));
+                || a.StartsWith("--app-id=", StringComparison.OrdinalIgnoreCase)
+                || a.StartsWith("--app=", StringComparison.OrdinalIgnoreCase));
 
     internal static ProcessStartInfo StartInfo(string exe, string arguments, string[] paths)
     {
@@ -92,7 +95,8 @@ internal static class DockDrop
             return Array.Empty<string>();
         try
         {
-            return Enumerable.Range(1, count - 1).Select(i => Marshal.PtrToStringUni(Marshal.ReadIntPtr(argv, i * IntPtr.Size)) ?? "").ToArray();
+            return Enumerable.Range(1, count - 1).Select(i => Marshal.PtrToStringUni(Marshal.ReadIntPtr(argv, i * IntPtr.Size))
+                ?? "").ToArray();
         }
         finally { LocalFree(argv); }
     }

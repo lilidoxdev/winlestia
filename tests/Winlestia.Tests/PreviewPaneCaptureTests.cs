@@ -41,7 +41,8 @@ public class PreviewPaneCaptureTests
     static Brush Token(string role)
     {
         var roles = Files.GetType("PanneauxGlass.M3Role", true)!;
-        return (Brush)Files.GetType("PanneauxGlass.UI", true)!.GetMethod("T", Any)!.Invoke(null, new[] { Enum.Parse(roles, role), (byte)255 })!;
+        return (Brush)Files.GetType("PanneauxGlass.UI", true)!.GetMethod("T", Any)!.Invoke(null,
+            new[] { Enum.Parse(roles, role), (byte)255 })!;
     }
 
     static void Pump(Func<bool> done, int settle = 250)
@@ -90,9 +91,11 @@ public class PreviewPaneCaptureTests
         var visual = new DrawingVisual();
         using (var dc = visual.RenderOpen())
         {
-            dc.DrawRectangle(new LinearGradientBrush(Color.FromRgb(36, 62, 110), Color.FromRgb(236, 150, 110), 90), null, new Rect(0, 0, 1200, 800));
+            dc.DrawRectangle(new LinearGradientBrush(Color.FromRgb(36, 62, 110), Color.FromRgb(236, 150, 110), 90), null,
+                new Rect(0, 0, 1200, 800));
             dc.DrawEllipse(new SolidColorBrush(Color.FromRgb(255, 224, 170)), null, new Point(860, 300), 90, 90);
-            dc.DrawGeometry(new SolidColorBrush(Color.FromRgb(38, 44, 76)), null, Geometry.Parse("M0,640 L300,390 520,580 760,430 1200,700 1200,800 0,800Z"));
+            dc.DrawGeometry(new SolidColorBrush(Color.FromRgb(38, 44, 76)), null,
+                Geometry.Parse("M0,640 L300,390 520,580 760,430 1200,700 1200,800 0,800Z"));
         }
         var render = new RenderTargetBitmap(1200, 800, 96, 96, PixelFormats.Pbgra32);
         render.Render(visual);
@@ -102,7 +105,8 @@ public class PreviewPaneCaptureTests
             png.Save(s);
         File.WriteAllText(paths["code"] = At("script.ps1"),
             "# Sauvegarde hebdomadaire\nparam([string]$Cible = 'D:\\Sauvegardes')\n\n$date = Get-Date -Format 'yyyy-MM-dd'\n"
-            + "foreach ($dossier in 'Documents', 'Images') {\n    $source = Join-Path $HOME $dossier\n    Compress-Archive $source \"$Cible\\$dossier-$date.zip\"\n}\n"
+            + "foreach ($dossier in 'Documents', 'Images') {\n    $source = Join-Path $HOME $dossier\n    Compress-Archive $source "
+            + "\"$Cible\\$dossier-$date.zip\"\n}\n"
             + "Write-Host \"Terminé : $date\"\n");
         File.WriteAllText(paths["pdf"] = At("Contrat signé.pdf"), Pdf(), Encoding.Latin1);
         using (var wav = new BinaryWriter(File.Create(paths["audio"] = At("Ambiance.wav"))))
@@ -124,7 +128,8 @@ public class PreviewPaneCaptureTests
 
     static string Pdf()
     {
-        var content = "BT /F1 22 Tf 60 770 Td (Contrat de prestation) Tj /F1 11 Tf 0 -40 Td (Entre les soussignes, il a ete convenu ce qui suit.) Tj ET\n"
+        var content = "BT /F1 22 Tf 60 770 Td (Contrat de prestation) Tj /F1 11 Tf 0 -40 Td (Entre les soussignes, il a ete convenu ce qui "
+            + "suit.) Tj ET\n"
             + string.Concat(Enumerable.Range(0, 24).Select(i => $"0.75 g 60 {690 - i * 22} {(i % 5 == 4 ? 280 : 470)} 7 re f\n"));
         var objects = new[]
         {
@@ -184,10 +189,12 @@ public class PreviewPaneCaptureTests
                     var pane = new PreviewPane { Width = PreviewPane.PreferredWidth };
                     var host = Offscreen(new Window
                     {
-                        Width = PreviewPane.PreferredWidth + 24, Height = 640, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize,
+                        Width = PreviewPane.PreferredWidth + 24, Height = 640, WindowStyle = WindowStyle.None,
+                            ResizeMode = ResizeMode.NoResize,
                         Content = new Border { Background = Token("Surface"), Padding = new Thickness(12), Child = pane }
                     });
-                    var styles = (ResourceDictionary)Files.GetType("WinlestiaFiles.Styles", true)!.GetMethod("Load", Any)!.Invoke(null, null)!;
+                    var styles = (ResourceDictionary)Files.GetType("WinlestiaFiles.Styles", true)!.GetMethod("Load", Any)!.Invoke(null,
+                        null)!;
                     host.Resources.MergedDictionaries.Add(styles);
                     host.Show();
                     var root = (FrameworkElement)host.Content;
@@ -214,7 +221,8 @@ public class PreviewPaneCaptureTests
                     Pump(() => (DateTime.UtcNow - start).TotalSeconds > 1);
                     Save(root, Path.Combine(shots, "volet-audio-lecture-" + suffix + ".png"));
                     var moved = demo["audio"] + ".moved";
-                    try { File.Move(demo["audio"], moved); File.Move(moved, demo["audio"]); log.AppendLine("renommage pendant lecture : ok"); }
+                    try { File.Move(demo["audio"], moved); File.Move(moved, demo["audio"]);
+                        log.AppendLine("renommage pendant lecture : ok"); }
                     catch (IOException ex) { log.AppendLine("renommage pendant lecture : refusé " + ex.HResult.ToString("X")); }
                     pane.Clear();
                     Pump(() => true, 500);

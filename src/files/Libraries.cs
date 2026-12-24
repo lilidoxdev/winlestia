@@ -14,13 +14,15 @@ internal sealed record Library(string Name, IReadOnlyList<string> Folders);
 internal static class Libraries
 {
     // Remplacé au banc.
-    internal static string Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Windows\Libraries");
+    internal static string Root = Path.Combine(Environment.GetFolderPath(
+        Environment.SpecialFolder.ApplicationData), @"Microsoft\Windows\Libraries");
 
     internal static List<Library> Read()
     {
         try
         {
-            return Directory.EnumerateFiles(Root, "*.library-ms").Select(f => new Library(NameOf(Path.GetFileNameWithoutExtension(f)), Folders(f)))
+            return Directory.EnumerateFiles(Root, "*.library-ms").Select(f =>
+                new Library(NameOf(Path.GetFileNameWithoutExtension(f)), Folders(f)))
                 .Where(l => l.Folders.Count > 0).OrderBy(l => l.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return new(); }
@@ -40,7 +42,8 @@ internal static class Libraries
 
     // « knownfolder:{guid} » ou chemin complet ; tout le reste (recherche, MAPI) est ignoré.
     static string? Resolve(string url) =>
-        url.StartsWith("knownfolder:", StringComparison.OrdinalIgnoreCase) ? Guid.TryParse(url[12..], out var id) ? VirtualFolders.KnownFolder(id) : null
+        url.StartsWith("knownfolder:", StringComparison.OrdinalIgnoreCase) ? Guid.TryParse(url[12..], out var id)
+        ? VirtualFolders.KnownFolder(id) : null
         : Path.IsPathFullyQualified(url) ? url.TrimEnd('\\') : null;
 
     // Les bibliothèques d'origine ont un nom de fichier anglais dans toutes les langues.

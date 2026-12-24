@@ -583,7 +583,8 @@ internal static class GlassBackdrop
         brush.ImageSource = texture.Image;
         brush.Viewport = ViewportFor(shell.Screens[i], area.TopLeft, scale);
         var (bezel, shift) = LensFor(shell.Style);
-        edge.Bake(new(area.X, area.Y, (int)area.Width, (int)area.Height, scale, shell.Screens[i], true), texture, shell.Recipe, cap, bezel, shift);
+        edge.Bake(new(area.X, area.Y, (int)area.Width, (int)area.Height, scale, shell.Screens[i], true), texture, shell.Recipe, cap, bezel,
+            shift);
         return true;
     }
 

@@ -50,14 +50,16 @@ public partial class MainWindow
             await NewItems.LoadAsync();
             var menu = await WithMenu(() => Fire(ShowNewMenuAsync), _ => 0);
             Check("(6a) menu Nouveau : dossier en tête, raccourci, documents", menu.Count > 2 && menu[0].Id == CxNewFolder
-                && NewItems.Cached.Any(m => m.Kind == NewItemKind.Shortcut) && NewItems.Cached.Any(m => m.Extension == ".txt"), string.Join(",", menu.Select(m => m.Text)));
+                && NewItems.Cached.Any(m => m.Kind == NewItemKind.Shortcut)
+                && NewItems.Cached.Any(m => m.Extension == ".txt"), string.Join(",", menu.Select(m => m.Text)));
             int text = NewItems.Cached.ToList().FindIndex(m => m.Extension == ".txt");
             if (text >= 0)
             {
                 int before = Directory.GetFiles(dir).Length;
                 await RunContext(CxNewBase + (uint)text, Array.Empty<FileItem>(), true);
                 string? made = Directory.GetFiles(dir).FirstOrDefault(p => Path.GetFileName(p) is not ("source.txt" or "autre.txt"));
-                Check("(6a) document créé et son nom proposé", made != null && Directory.GetFiles(dir).Length == before + 1 && renaming?.FullPath == made, renaming?.Name ?? "rien");
+                Check("(6a) document créé et son nom proposé", made != null && Directory.GetFiles(dir).Length == before + 1
+                    && renaming?.FullPath == made, renaming?.Name ?? "rien");
                 CancelRename();
                 await UndoAsync();
                 Check("(6a) Ctrl+Z retire le document", made != null && !File.Exists(made));
@@ -86,7 +88,8 @@ public partial class MainWindow
             Check("(6a) déplacement annulé", File.Exists(At("autre.txt")));
             ShortcutOps.PickFolder = (_, _, _) => Path.Combine(target, "deja.txt", "..");
             var wrong = await SendToFolderAsync(new[] { target }, true, Target());
-            Check("(6a) déplacer un dossier dans lui-même est refusé", wrong?.Error != null && File.Exists(Path.Combine(target, "deja.txt")), wrong?.Error ?? "aucune erreur");
+            Check("(6a) déplacer un dossier dans lui-même est refusé", wrong?.Error != null
+                && File.Exists(Path.Combine(target, "deja.txt")), wrong?.Error ?? "aucune erreur");
 
             // effets du glisser
             var files = new[] { At("source.txt") };
@@ -112,7 +115,8 @@ public partial class MainWindow
             Check("(6a) glisser droit : accepté, puis rien d'annoncé à la source", hover != 0 && answer == 0, hover + "/" + answer);
             await LastDrop;
             Check("(6a) le menu est demandé", asked != null, asked ?? "non");
-            Check("(6a) annuler ne touche à rien", Directory.Exists(target) && Directory.GetFileSystemEntries(dir).Length == 3, string.Join(",", Directory.GetFileSystemEntries(dir).Select(Path.GetFileName)));
+            Check("(6a) annuler ne touche à rien", Directory.Exists(target) && Directory.GetFileSystemEntries(dir).Length == 3,
+                string.Join(",", Directory.GetFileSystemEntries(dir).Select(Path.GetFileName)));
             AskRightDrop = (_, _, _, _) => DropChoice.Link;
             DndEnter(data, MK_RBUTTON, spot, 7);
             DndDrop(data, 0, spot, 7);
@@ -157,7 +161,8 @@ public partial class MainWindow
         try
         {
             var menu = await WithMenu(() => ShowContextMenu(null, @"Q:\"), _ => 0);
-            Check("(6b) menu du lecteur", menu.Any(i => i.Id == CxDriveBase + (uint)DriveAction.Eject) && menu.Any(i => i.Id == CxDriveBase + (uint)DriveAction.Rename)
+            Check("(6b) menu du lecteur", menu.Any(i => i.Id == CxDriveBase + (uint)DriveAction.Eject)
+                && menu.Any(i => i.Id == CxDriveBase + (uint)DriveAction.Rename)
                 && menu.All(i => i.Id != CxDelete), string.Join(",", menu.Select(m => m.Text)));
 
             // tous les onglets quittent le lecteur, les autres restent
@@ -169,7 +174,8 @@ public partial class MainWindow
             await WaitLoaded();
             LeaveDrive(drive);
             var where = AllTabs.Select(t => t.Location).Where(l => l.Length > 0).ToList();
-            Check("(6b) onglets du lecteur ramenés à Ce PC", where.Count(ThisPc.Is) >= 2 && !where.Any(l => l.StartsWith(drive, StringComparison.OrdinalIgnoreCase)), string.Join(" | ", where));
+            Check("(6b) onglets du lecteur ramenés à Ce PC", where.Count(ThisPc.Is) >= 2
+                && !where.Any(l => l.StartsWith(drive, StringComparison.OrdinalIgnoreCase)), string.Join(" | ", where));
             Check("(6b) les autres dossiers restent ouverts", where.Any(l => l.EndsWith("ailleurs")));
             Check("(6b) le dossier n'est plus tenu", await Until(() =>
             {

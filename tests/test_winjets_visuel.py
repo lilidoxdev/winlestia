@@ -4,7 +4,8 @@ from pathlib import Path
 
 from PySide6.QtQuick import QQuickWindow
 
-from test_winjets_qml import FRONT, QQmlComponent, QUrl, bridge, charger, journal, messages, moteur, pump, qapp, rendu  # noqa: F401 (fixtures)
+from test_winjets_qml import (  # noqa: F401 (fixtures)
+    FRONT, QQmlComponent, QUrl, bridge, charger, journal, messages, moteur, pump, qapp, rendu)
 
 OUTIL = Path(__file__).resolve().parents[1] / 'tools' / 'winjet_render.py'
 

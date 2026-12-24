@@ -79,7 +79,12 @@ internal sealed class ColumnLayout
     }
 
     internal double Width(string column) => column == "loc" ? loc
-        : Set.Columns.FirstOrDefault(c => c.Id == (column switch { "mod" => ColumnId.Modified, "type" => ColumnId.Type, _ => ColumnId.Size }))?.Width ?? 0;
+        : Set.Columns.FirstOrDefault(c => c.Id == (column switch
+        {
+            "mod" => ColumnId.Modified,
+            "type" => ColumnId.Type,
+            _ => ColumnId.Size
+        }))?.Width ?? 0;
 
     void Update()
     {

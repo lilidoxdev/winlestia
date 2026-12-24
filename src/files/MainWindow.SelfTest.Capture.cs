@@ -193,7 +193,8 @@ public sealed partial class MainWindow
         var origin = PointToScreen(new Point(0, 0));
         string shell = Path.Combine(dir, $"glass-{id}.json");
         File.WriteAllText(shell, "{\"version\":1,\"style\":\"" + (light ? "givre" : "profond") + "\",\"recipe\":{\"light\":" +
-            (light ? "true,\"tint\":\"#f4f4f6\",\"alpha\":0.35,\"bound\":0.7" : "false,\"tint\":\"#5e676e\",\"alpha\":0.14,\"bound\":0.058") +
+            (light ? "true,\"tint\":\"#f4f4f6\",\"alpha\":0.35,\"bound\":0.7"
+            : "false,\"tint\":\"#5e676e\",\"alpha\":0.14,\"bound\":0.058") +
             ",\"gain\":1,\"saturation\":1.35,\"lift\":0,\"curve\":-1,\"rim\":1,\"rimColor\":\"#e0ebf4\"}," +
             "\"screens\":[{\"png\":" + System.Text.Json.JsonSerializer.Serialize(image) +
             ",\"x\":" + (int)(origin.X - 100) + ",\"y\":" + (int)(origin.Y - 100) + ",\"w\":1600,\"h\":1000}]}");

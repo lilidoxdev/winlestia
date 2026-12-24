@@ -115,7 +115,8 @@ internal sealed partial class FilePane
             SwallowedPress = null;
             if (e.ClickCount != 1 || Keyboard.Modifiers != ModifierKeys.None || Renaming != null)
                 return;
-            if (MainWindow.OnCheckBox(e.OriginalSource) || e.OriginalSource is not DependencyObject src || ItemsControl.ContainerFromElement(List, src) is not ListBoxItem
+            if (MainWindow.OnCheckBox(e.OriginalSource) || e.OriginalSource is not DependencyObject src
+                || ItemsControl.ContainerFromElement(List, src) is not ListBoxItem
                 {
                     DataContext: FileItem item
                 })

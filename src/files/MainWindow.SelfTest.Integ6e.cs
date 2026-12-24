@@ -30,10 +30,12 @@ public partial class MainWindow
         ApplySort(new SortSpec(SortColumn.Name, false));
         SetGroup(GroupSpec.For(GroupBy.Type));
         await At(other);
-        Check("(6e) un autre dossier garde l'affichage commun", view == ViewMode.Details && Active.Sort == FilesSettings.InitialSort() && Active.Group.By == GroupBy.None,
+        Check("(6e) un autre dossier garde l'affichage commun", view == ViewMode.Details && Active.Sort == FilesSettings.InitialSort()
+            && Active.Group.By == GroupBy.None,
             $"{view} {Active.Sort} {Active.Group}");
         await At(images);
-        Check("(6e) le dossier retrouve sa vue, son tri et son groupe", view == ViewMode.Large && Active.Sort == new SortSpec(SortColumn.Name, false)
+        Check("(6e) le dossier retrouve sa vue, son tri et son groupe", view == ViewMode.Large
+            && Active.Sort == new SortSpec(SortColumn.Name, false)
             && Active.Group.By == GroupBy.Type, $"{view} {Active.Sort} {Active.Group}");
         Check("(6e) ordre appliqué au chargement", Active.Items[0].Name == "photo39.txt", Active.Items[0].Name);
         Active.Back();
@@ -58,24 +60,28 @@ public partial class MainWindow
             HandleKey(key, ModifierKeys.Control | ModifierKeys.Shift);
             list.UpdateLayout();
             var box = Tree<ListBoxItem>(list).FirstOrDefault();
-            Check($"(6e) Ctrl+Maj+{key - Key.D0} : {ViewName(mode)}", view == mode && box is { ActualHeight: > 10 } && Tree<TextBlock>(box).Any(t => t.Text == Active.Items[0].DisplayName),
+            Check($"(6e) Ctrl+Maj+{key - Key.D0} : {ViewName(mode)}", view == mode && box is { ActualHeight: > 10 }
+                && Tree<TextBlock>(box).Any(t => t.Text == Active.Items[0].DisplayName),
                 $"{view} {box?.ActualWidth}x{box?.ActualHeight}");
             list.UnselectAll();
             var cell = ActivePane.Cell;
             ActivePane.RubberStart(new Point(2, 2), false);
             ActivePane.RubberMove(new Point(mode is ViewMode.Content or ViewMode.Details ? 60 : cell.W * 1.5, cell.H * 0.5));
             ActivePane.RubberEnd();
-            Check($"(6e) rectangle : {ViewName(mode)}", list.SelectedItems.Count == (mode is ViewMode.Content or ViewMode.Details ? 1 : 2), list.SelectedItems.Count + "");
+            Check($"(6e) rectangle : {ViewName(mode)}", list.SelectedItems.Count == (mode is ViewMode.Content or ViewMode.Details ? 1 : 2),
+                list.SelectedItems.Count + "");
         }
         SetView(ViewMode.Content);
         ApplySort(new SortSpec(SortColumn.Name, true));
         ApplyViewToAll();
         await At(other);
-        Check("(6e) appliquer à tous les dossiers", view == ViewMode.Content && Active.Sort == new SortSpec(SortColumn.Name, true) && !Prefs.Has(images));
+        Check("(6e) appliquer à tous les dossiers", view == ViewMode.Content && Active.Sort == new SortSpec(SortColumn.Name, true)
+            && !Prefs.Has(images));
         ResetSort();
         SetView(ViewMode.Details);
         ApplyViewToAll();
-        Check("(6e) retour au réglage d'origine", FilesSettings.InitialSort() == SortSpec.Default && FilesSettings.InitialView() == "details");
+        Check("(6e) retour au réglage d'origine", FilesSettings.InitialSort() == SortSpec.Default
+            && FilesSettings.InitialView() == "details");
     }
 }
 #endif

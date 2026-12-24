@@ -155,7 +155,8 @@ def wrapped(engine, url):
         for percent in (100, 150):
             b.update_state({'state': {
                 'settings': {'uiScalePercent': percent, 'dockScale': percent, 'pill': False, 'reducedEffects': True},
-                'social': {'networks': [{'id': 'discord', 'name': 'Discord', 'enabled': True, 'count': 3, 'connected': True, 'muted': False}]},
+                'social': {'networks': [{'id': 'discord', 'name': 'Discord', 'enabled': True, 'count': 3,
+                    'connected': True, 'muted': False}]},
             }})
             yield 400
             b.shellEvent.emit('socialPeek')

@@ -122,8 +122,10 @@ internal sealed partial class FilePane
             Margin = new Thickness(0, 0, M3.Sp2, 0)
         };
         (ViewMode Mode, string Glyph, string Tip)[] defs = {
-            (ViewMode.List, "\uE8FD", L.Tip("view.list", "Ctrl+Shift+5")), (ViewMode.Details, "\uE9D5", L.Tip("view.details", "Ctrl+Shift+6")),
-            (ViewMode.Medium, "\uF0E2", L.Tip("view.medium", "Ctrl+Shift+3")), (ViewMode.Large, "\uE91B", L.Tip("view.large", "Ctrl+Shift+2")) };
+            (ViewMode.List, "\uE8FD", L.Tip("view.list", "Ctrl+Shift+5")), (ViewMode.Details, "\uE9D5",
+                L.Tip("view.details", "Ctrl+Shift+6")),
+            (ViewMode.Medium, "\uF0E2", L.Tip("view.medium", "Ctrl+Shift+3")), (ViewMode.Large, "\uE91B",
+            L.Tip("view.large", "Ctrl+Shift+2")) };
         foreach (var d in defs)
         {
             var b = UI.Flat(UI.Glyph(d.Glyph, 14), Metrics.QuickHeight, new CornerRadius(14));

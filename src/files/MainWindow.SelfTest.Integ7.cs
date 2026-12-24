@@ -31,12 +31,16 @@ public partial class MainWindow
         await At(alpha);
         var chevrons = crumbs.Children.OfType<Button>().Where(b => b.Tag as string == "chevron").ToList();
         var segments = crumbs.Children.OfType<Button>().Where(b => b.Tag is string t && t != "chevron").ToList();
-        Check("(7) un chevron nommé derrière chaque segment", chevrons.Count == segments.Count && chevrons.All(b => AutomationProperties.GetName(b).Length > 0),
+        Check("(7) un chevron nommé derrière chaque segment", chevrons.Count == segments.Count
+            && chevrons.All(b => AutomationProperties.GetName(b).Length > 0),
             $"{chevrons.Count}/{segments.Count}");
-        var menu = await WithMenu(() => chevrons[^2].RaiseEvent(new RoutedEventArgs(Button.ClickEvent)), items => items.First(i => i.Text.StartsWith("beta")).Id);
-        Check("(7) chevron : sous-dossiers, esperluette doublée, dossier du chemin coché", menu.Count == 4 && menu.Any(i => i.Text == "beta && co")
+        var menu = await WithMenu(() => chevrons[^2].RaiseEvent(new RoutedEventArgs(Button.ClickEvent)), items =>
+            items.First(i => i.Text.StartsWith("beta")).Id);
+        Check("(7) chevron : sous-dossiers, esperluette doublée, dossier du chemin coché", menu.Count == 4
+            && menu.Any(i => i.Text == "beta && co")
             && menu.Single(i => i.Checked).Text == "alpha", string.Join(",", menu.Select(i => i.Text)));
-        Check("(7) chevron : ouvre le sous-dossier choisi", await Until(() => Path.GetFileName(Active.Location) == "beta & co"), Active.Location);
+        Check("(7) chevron : ouvre le sous-dossier choisi", await Until(() => Path.GetFileName(Active.Location) == "beta & co"),
+            Active.Location);
         await WaitLoaded();
         menu = await WithMenu(() => crumbs.Children.OfType<Button>().Last().RaiseEvent(new RoutedEventArgs(Button.ClickEvent)), _ => 0);
         Check("(7) chevron final sans sous-dossier : entrée inactive", menu.Count == 1 && menu[0].Disabled);
@@ -46,7 +50,8 @@ public partial class MainWindow
         Width = MinWidth;
         await Until(() => crumbMore != null && crumbs.Children.Contains(crumbMore));
         menu = crumbMore != null && crumbs.Children.Contains(crumbMore) ? await WithMenu(ShowFoldedCrumbs, items => items[0].Id) : new();
-        Check("(7) segments repliés : menu", menu.Count > 0 && await Until(() => Active.Location == Path.GetPathRoot(deep)), menu.Count + " " + Active.Location);
+        Check("(7) segments repliés : menu", menu.Count > 0
+            && await Until(() => Active.Location == Path.GetPathRoot(deep)), menu.Count + " " + Active.Location);
         Width = was;
 
         // ---- mosaïques et contenu : le type est écrit ----
@@ -65,7 +70,8 @@ public partial class MainWindow
         Active.Back();
         await WaitLoaded();
         menu = await WithMenu(ShowHistory, items => items.First().Id);
-        Check("(7) historique : actuel coché, plus récent en haut", menu.Count >= 3 && menu[0].Text == MenuText(alpha) && menu[1].Checked && menu[1].Text == MenuText(root)
+        Check("(7) historique : actuel coché, plus récent en haut", menu.Count >= 3 && menu[0].Text == MenuText(alpha) && menu[1].Checked
+            && menu[1].Text == MenuText(root)
             && await Until(() => Active.Location == alpha), string.Join(",", menu.Select(i => i.Text)));
 
         // ---- plein écran ----
@@ -74,7 +80,8 @@ public partial class MainWindow
         var info = new ScreenInfo { Size = System.Runtime.InteropServices.Marshal.SizeOf<ScreenInfo>() };
         ScreenData(ScreenOf(Hwnd, 2), ref info);
         WindowRect(Hwnd, out var full);
-        Check("(7) F11 couvre l'écran entier", FullScreen && full.Equals(info.Monitor) && frame.Margin == new Thickness(), $"{full.Right}x{full.Bottom}");
+        Check("(7) F11 couvre l'écran entier", FullScreen && full.Equals(info.Monitor)
+            && frame.Margin == new Thickness(), $"{full.Right}x{full.Bottom}");
         HandleKey(Key.F11, ModifierKeys.None);
         WindowRect(Hwnd, out var after);
         Check("(7) F11 rend la place d'avant", !FullScreen && after.Equals(before));
@@ -90,7 +97,8 @@ public partial class MainWindow
         SetShowHidden(true);
         await Until(() => Active.Find(hid) != null);
         await WaitLoaded();
-        Check("(7) fichiers cachés visibles, protégés non", Active.Find(hid) != null && Active.Find(secret) == null && Active.Find(folder) == null
+        Check("(7) fichiers cachés visibles, protégés non", Active.Find(hid) != null && Active.Find(secret) == null
+            && Active.Find(folder) == null
             && FolderTreeView.List(root, true).All(d => d.Name != "sys"));
         File.AppendAllText(secret, "y");
         await Task.Delay(700);
@@ -111,7 +119,8 @@ public partial class MainWindow
             var item = Active.Items.First(i => i.Name == name);
             list.SelectedItem = item;
             ActivePane.DragItem = pressed ? item : null;
-            list.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.PreviewMouseLeftButtonUpEvent });
+            list.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0,
+                MouseButton.Left) { RoutedEvent = UIElement.PreviewMouseLeftButtonUpEvent });
             await Task.Delay(120);
         }
         await Release("alpha", true);
@@ -134,12 +143,14 @@ public partial class MainWindow
         Activate(second);
         SaveTabs();
         var saved = SavedTabs();
-        Check("(7) onglets mémorisés, l'actif marqué", saved is { Count: 3 } && saved[0] == root && saved[1] == "|" + alpha && saved[2] == deep,
+        Check("(7) onglets mémorisés, l'actif marqué", saved is { Count: 3 } && saved[0] == root && saved[1] == "|" + alpha
+            && saved[2] == deep,
             string.Join(" ; ", saved ?? new()));
         foreach (var t in tabs.Skip(1).ToList())
             CloseTab(t);
         RestoreTabs(saved);
-        Check("(7) onglets rouverts dans l'ordre, le même devant", tabs.Select(t => t.Active.Location).SequenceEqual(new[] { root, alpha, deep }) && activeView == tabs[1],
+        Check("(7) onglets rouverts dans l'ordre, le même devant",
+            tabs.Select(t => t.Active.Location).SequenceEqual(new[] { root, alpha, deep }) && activeView == tabs[1],
             string.Join(" ; ", tabs.Select(t => t.Active.Location)));
         foreach (var t in tabs.Skip(1).ToList())
             CloseTab(t);
@@ -158,8 +169,13 @@ public partial class MainWindow
         // ---- bibliothèques ----
         string kept = Libraries.Root, libs = Path.Combine(root, "libs");
         Directory.CreateDirectory(libs);
-        string Lib(params string[] urls) => "<?xml version=\"1.0\"?><libraryDescription xmlns=\"http://schemas.microsoft.com/windows/2009/library\"><searchConnectorDescriptionList>"
-            + string.Concat(urls.Select(u => $"<searchConnectorDescription><simpleLocation><url>{System.Security.SecurityElement.Escape(u)}</url></simpleLocation></searchConnectorDescription>"))
+        string Lib(
+            params string[] urls) => "<?xml version=\"1.0\"?><libraryDescription "
+            + "xmlns=\"http://schemas.microsoft.com/windows/2009/library\"><searchConnectorDescriptionList>"
+            + string.Concat(
+            urls.Select(
+            u => $"<searchConnectorDescription><simpleLocation><url>"
+                + $"{System.Security.SecurityElement.Escape(u)}</url></simpleLocation></searchConnectorDescription>"))
             + "</searchConnectorDescriptionList></libraryDescription>";
         File.WriteAllText(Path.Combine(libs, "Projets.library-ms"), Lib(alpha, Path.Combine(root, "beta & co"), "mapi://x"));
         File.WriteAllText(Path.Combine(libs, "Seul.library-ms"), Lib(alpha));
@@ -170,13 +186,15 @@ public partial class MainWindow
             Navigate("shell:Libraries");
             Active.Go(VirtualFolders.ResolveShell("shell:Libraries")!);
             await Until(() => ActivePane.PageItems.Count == 3);
-            Check("(7) bibliothèques : vrais dossiers, fichier cassé ignoré", ActivePane.PageItems.Count == 3 && Places.IsLibraries(Active.Location), ActivePane.PageItems.Count + "");
+            Check("(7) bibliothèques : vrais dossiers, fichier cassé ignoré", ActivePane.PageItems.Count == 3
+                && Places.IsLibraries(Active.Location), ActivePane.PageItems.Count + "");
             await At(libs);
             Open(Active.Items.First(i => i.Name == "Seul.library-ms"));
             Check("(7) bibliothèque d'un seul dossier : ouvre ce dossier", await Until(() => Active.Location == alpha), Active.Location);
             await At(libs);
             Open(Active.Items.First(i => i.Name == "Projets.library-ms"));
-            Check("(7) bibliothèque de plusieurs dossiers : ouvre la page", await Until(() => Places.IsLibraries(Active.Location)), Active.Location);
+            Check("(7) bibliothèque de plusieurs dossiers : ouvre la page", await Until(() => Places.IsLibraries(Active.Location)),
+                Active.Location);
         }
         finally { Libraries.Root = kept; }
 

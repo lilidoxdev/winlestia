@@ -26,7 +26,8 @@ public sealed partial class MainWindow
         b.Padding = new Thickness(0);
         b.Foreground = UI.Label;
         b.Tag = "chevron";
-        string name = Words.Of("Folders in ", "Dossiers de ", "Carpetas de ", "Папки в ") + (Path.GetFileName(parent.TrimEnd('\\')) is { Length: > 0 } n ? n : parent);
+        string name = Words.Of("Folders in ", "Dossiers de ", "Carpetas de ", "Папки в ")
+            + (Path.GetFileName(parent.TrimEnd('\\')) is { Length: > 0 } n ? n : parent);
         Accessible(b, name);
         b.ToolTip = name;
         b.Click += (_, _) => Fire(() => ShowSubfolders(parent, next));
@@ -47,7 +48,8 @@ public sealed partial class MainWindow
         if (items.Count == 0)
             items.Add(new(0, Words.Of("No subfolder", "Aucun sous-dossier", "Ninguna subcarpeta", "Нет вложенных папок"), false, true));
         if (found.Count > MenuFolders)
-            items.Add(new(0, Words.Of("Open the folder to see the rest", "Ouvrez le dossier pour voir la suite", "Abra la carpeta para ver el resto",
+            items.Add(new(0,
+                Words.Of("Open the folder to see the rest", "Ouvrez le dossier pour voir la suite", "Abra la carpeta para ver el resto",
                 "Откройте папку, чтобы увидеть остальное"), false, true));
         uint id = NativeMenu.Show(Hwnd, items);
         if (id != 0 && id <= found.Count)
@@ -70,8 +72,10 @@ public sealed partial class MainWindow
     // Segments repliés faute de place.
     void ShowFoldedCrumbs()
     {
-        var folded = crumbs.Children.OfType<Button>().Where(b => b.Visibility != Visibility.Visible && b.Tag is string t && t != "chevron").ToList();
-        var items = folded.Select((b, i) => (NativeMenu.Item?)new NativeMenu.Item((uint)i + 1, MenuText(System.IO.Path.GetFileName(((string)b.Tag).TrimEnd('\\')) is { Length: > 0 } n ? n : ((string)b.Tag).TrimEnd('\\')))).ToList();
+        var folded = crumbs.Children.OfType<Button>().Where(b => b.Visibility != Visibility.Visible && b.Tag is string t
+            && t != "chevron").ToList();
+        var items = folded.Select((b, i) => (NativeMenu.Item?)new NativeMenu.Item((uint)i + 1, MenuText(
+            System.IO.Path.GetFileName(((string)b.Tag).TrimEnd('\\')) is { Length: > 0 } n ? n : ((string)b.Tag).TrimEnd('\\')))).ToList();
         uint id = NativeMenu.Show(Hwnd, items);
         if (id != 0 && id <= folded.Count)
             Active.Go((string)folded[(int)id - 1].Tag);
@@ -83,7 +87,8 @@ public sealed partial class MainWindow
         var tab = Active;
         var entries = Enumerable.Reverse(tab.History(false)).Select(h => (h.Path, h.Offset)).Append((Path: tab.Location, Offset: 0))
             .Concat(tab.History(true).Select(h => (h.Path, h.Offset))).ToList();
-        uint id = NativeMenu.Show(Hwnd, entries.Select((h, i) => (NativeMenu.Item?)new NativeMenu.Item((uint)i + 1, MenuText(PlaceLabel(h.Path)), h.Offset == 0)).ToList());
+        uint id = NativeMenu.Show(Hwnd, entries.Select((h, i) =>
+            (NativeMenu.Item?)new NativeMenu.Item((uint)i + 1, MenuText(PlaceLabel(h.Path)), h.Offset == 0)).ToList());
         if (id != 0 && id <= entries.Count && entries[(int)id - 1].Offset != 0)
             tab.Jump(entries[(int)id - 1].Offset);
     }

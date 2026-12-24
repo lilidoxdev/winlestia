@@ -7,7 +7,7 @@
 //   await DriveActions.RunAsync(action, hwnd, racine)     exécute une action du menu (sauf Rename).
 //   await DriveActions.RenameAsync(racine, nom)           renomme le volume ; Windows demande l'élévation si elle est nécessaire.
 //   DriveActions.LabelError(nom, systeme)                 message de saisie, null si le nom convient.
-//   await DriveActions.ConnectAsync(hwnd, @"\\srv\part")  dialogue « Connecter un lecteur réseau » (chemin facultatif) ; Root = lecteur créé.
+// await DriveActions.ConnectAsync(hwnd, @"\\srv\part") dialogue « Connecter un lecteur réseau » (chemin facultatif) ; Root = lecteur créé.
 // Chaque appel rend un DriveResult : Ok, Outcome et Message prêt à afficher (vide si rien à dire, par exemple après une annulation).
 // Avant d'éjecter ou de déconnecter, quitter le lecteur dans tous les volets et arrêter ses surveillances : une poignée ouverte par
 // Fichiers suffit à faire refuser l'éjection.
@@ -164,11 +164,13 @@ internal static class DriveActions
 
     internal static string? LabelError(string label, string fileSystem)
     {
-        bool wide = fileSystem.Equals("NTFS", StringComparison.OrdinalIgnoreCase) || fileSystem.Equals("ReFS", StringComparison.OrdinalIgnoreCase);
+        bool wide = fileSystem.Equals("NTFS", StringComparison.OrdinalIgnoreCase)
+            || fileSystem.Equals("ReFS", StringComparison.OrdinalIgnoreCase);
         int max = wide ? 32 : 11;
         if (label.Trim().Length > max)
             return ExtrasText.T("drive.label.long", max);
-        return label.Any(c => char.IsControl(c) || (wide ? "\"" : "*?/\\|.,;:+=[]<>\"").Contains(c)) ? ExtrasText.T("drive.label.chars") : null;
+        return label.Any(c => char.IsControl(c) || (wide ? "\"" : "*?/\\|.,;:+=[]<>\"").Contains(c)) ? ExtrasText.T("drive.label.chars")
+            : null;
     }
 
     internal static async Task<DriveResult> ConnectAsync(IntPtr owner, string? remote = null)
@@ -190,7 +192,8 @@ internal static class DriveActions
     static DriveResult Describe(EjectReply r, string name) => r.Outcome switch
     {
         DriveOutcome.Done => new(r.Outcome, ExtrasText.T("drive.ejected", name)),
-        DriveOutcome.InUse => new(r.Outcome, r.By is { Length: > 0 } by ? ExtrasText.T("drive.inuseby", name, by) : ExtrasText.T("drive.inuse", name)),
+        DriveOutcome.InUse => new(r.Outcome, r.By is { Length: > 0 } by ? ExtrasText.T("drive.inuseby", name, by)
+        : ExtrasText.T("drive.inuse", name)),
         DriveOutcome.Denied => new(r.Outcome, ExtrasText.T("drive.denied", name)),
         DriveOutcome.Unsupported => Unsupported(name),
         DriveOutcome.Cancelled => new(r.Outcome),

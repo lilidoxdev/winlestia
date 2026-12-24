@@ -96,7 +96,8 @@ internal static class NewItems
         if (list.Count > 0 && !list.Any(t => t.Extension.Equals(".txt", StringComparison.OrdinalIgnoreCase)))
         {
             string name = source.TypeName(".txt") is { Length: > 0 } type ? type : ExtrasText.T("new.type", "TXT");
-            list.Add(new NewItemTemplate(".txt", name, Staging.CleanName(ExtrasText.T("new.base", name)), NewItemKind.Empty, Icon: source.Icon(".txt", null)));
+            list.Add(new NewItemTemplate(".txt", name, Staging.CleanName(ExtrasText.T("new.base", name)), NewItemKind.Empty,
+                Icon: source.Icon(".txt", null)));
         }
         return list.OrderBy(t => t.Kind != NewItemKind.Shortcut).ThenBy(t => t.Name, StringComparer.Create(L.Culture, true))
             .ThenBy(t => t.Extension, StringComparer.OrdinalIgnoreCase).ToList();
@@ -208,7 +209,11 @@ internal static class NewItems
             });
             return p != null;
         }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException) { Perf.Log("wizard: " + ex.Message); return false; }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException)
+        {
+            Perf.Log("wizard: " + ex.Message);
+            return false;
+        }
     }
 }
 
@@ -248,7 +253,8 @@ internal sealed class WindowsNewItemSource : INewItemSource
     public string? TypeName(string extension)
     {
         var info = new FileInfoW();
-        return SHGetFileInfoW("x" + extension, NORMAL, ref info, (uint)Marshal.SizeOf<FileInfoW>(), SHGFI_TYPENAME | SHGFI_USEFILEATTRIBUTES)
+        return SHGetFileInfoW("x" + extension, NORMAL, ref info, (uint)Marshal.SizeOf<FileInfoW>(),
+            SHGFI_TYPENAME | SHGFI_USEFILEATTRIBUTES)
             == IntPtr.Zero ? null : info.TypeName;
     }
 
@@ -269,7 +275,8 @@ internal sealed class WindowsNewItemSource : INewItemSource
             int comma = iconPath.LastIndexOf(','), index = 0;
             if (comma > 0 && int.TryParse(iconPath[(comma + 1)..], out index))
                 iconPath = iconPath[..comma];
-            if (!VirtualFolders.IsUnc(iconPath) && SHDefExtractIconW(iconPath.Trim('"'), index, 0, out var large, out small, 32 | 16 << 16) == 0
+            if (!VirtualFolders.IsUnc(iconPath) && SHDefExtractIconW(iconPath.Trim('"'), index, 0, out var large, out small,
+                32 | 16 << 16) == 0
                 && large != IntPtr.Zero)
                 DestroyIcon(large);
         }

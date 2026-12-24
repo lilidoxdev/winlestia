@@ -5,9 +5,12 @@ namespace WinlestiaFiles;
 
 public partial class MainWindow
 {
-    const string IcOpen = "\uE8E5", IcTab = "\uE8A7", IcWindow = "\uE78B", IcPane = "\uE89F", IcCopy = "\uE8C8", IcPath = "\uE71B", IcRename = "\uE8AC",
-        IcDelete = "\uE74D", IcPin = "\uE718", IcTerminal = "\uE756", IcProps = "\uE946", IcMore = "\uE712", IcRefresh = "\uE72C", IcUndo = "\uE7A7",
-        IcConnect = "\uE8CE", IcSort = "\uE8CB", IcView = "\uECA5", IcNew = "\uE710", IcFolder = "\uE8B7", IcMove = "\uE8DE", IcExtract = "\uE8DA",
+    const string IcOpen = "\uE8E5", IcTab = "\uE8A7", IcWindow = "\uE78B", IcPane = "\uE89F", IcCopy = "\uE8C8", IcPath = "\uE71B",
+        IcRename = "\uE8AC",
+        IcDelete = "\uE74D", IcPin = "\uE718", IcTerminal = "\uE756", IcProps = "\uE946", IcMore = "\uE712", IcRefresh = "\uE72C",
+        IcUndo = "\uE7A7",
+        IcConnect = "\uE8CE", IcSort = "\uE8CB", IcView = "\uECA5", IcNew = "\uE710", IcFolder = "\uE8B7", IcMove = "\uE8DE",
+        IcExtract = "\uE8DA",
         IcCopyTo = "\uF413", IcClose = "\uE8BB";
 
     static readonly Dictionary<uint, string> cxIcons = new()

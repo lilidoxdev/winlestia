@@ -260,7 +260,8 @@ public sealed class CrashRecoveryTests
     [Fact]
     public void Une_cle_retiree_pendant_la_session_est_retiree_du_fichier()
     {
-        static System.Text.Json.Nodes.JsonObject Json(string text) => (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(text)!;
+        static System.Text.Json.Nodes.JsonObject Json(string text) =>
+            (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(text)!;
         var file = Json("{\"Map\":{\"x\":true,\"y\":true}}");
         Assert.True(Store.MergeSession(file, Json("{\"Map\":{\"x\":false}}"), Json("{\"Map\":{}}")));
         Assert.Equal("{\"Map\":{\"y\":true}}", file.ToJsonString());
@@ -269,7 +270,8 @@ public sealed class CrashRecoveryTests
     [Fact]
     public void Les_changements_de_session_completent_le_fichier_sans_y_ecrire_les_defauts()
     {
-        static System.Text.Json.Nodes.JsonObject Json(string text) => (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(text)!;
+        static System.Text.Json.Nodes.JsonObject Json(string text) =>
+            (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(text)!;
         var file = Json("{\"A\":1,\"B\":2,\"Map\":{\"x\":true,\"y\":true},\"List\":[\"mien\"]}");
         var before = Json("{\"A\":0,\"B\":0,\"Map\":{\"x\":false},\"List\":[]}");
         Assert.True(Store.MergeSession(file, before, Json("{\"A\":0,\"B\":5,\"Map\":{\"x\":false,\"z\":true},\"List\":[]}")));

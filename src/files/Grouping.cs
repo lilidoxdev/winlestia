@@ -94,7 +94,8 @@ internal static class Grouping
         if (day >= month.AddMonths(-1))
             return new GroupKey("date:lastmonth", 3, Words.Of("Last month", "Le mois dernier", "El mes pasado", "В прошлом месяце"));
         if (day.Year == today.Year)
-            return new GroupKey("date:year", 2, Words.Of("Earlier this year", "Plus tôt cette année", "A principios de año", "Ранее в этом году"));
+            return new GroupKey("date:year", 2,
+                Words.Of("Earlier this year", "Plus tôt cette année", "A principios de año", "Ранее в этом году"));
         return new GroupKey("date:older", 1, Words.Of("Older", "Plus ancien", "Más antiguo", "Давно"));
     }
 

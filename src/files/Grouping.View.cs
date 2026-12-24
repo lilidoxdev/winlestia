@@ -9,8 +9,10 @@ namespace WinlestiaFiles;
 
 public sealed class GroupHeader : ToggleButton
 {
-    public static readonly DependencyProperty TitleProperty = DependencyProperty.Register(nameof(Title), typeof(string), typeof(GroupHeader));
-    public static readonly DependencyProperty TotalProperty = DependencyProperty.Register(nameof(Total), typeof(string), typeof(GroupHeader));
+    public static readonly DependencyProperty TitleProperty =
+        DependencyProperty.Register(nameof(Title), typeof(string), typeof(GroupHeader));
+    public static readonly DependencyProperty TotalProperty =
+        DependencyProperty.Register(nameof(Total), typeof(string), typeof(GroupHeader));
     public string Title
     {
         get => (string)GetValue(TitleProperty); set => SetValue(TitleProperty, value);
@@ -49,7 +51,8 @@ public sealed class GroupHeader : ToggleButton
   <Setter Property="Template"><Setter.Value>
 <ControlTemplate TargetType="local:GroupHeader">
   <Grid Background="Transparent">
-    <Border x:Name="Hv" CornerRadius="10" Margin="0,2" Opacity="0" Background="{Binding Hover, Source={x:Static local:LiveBrushes.Instance}}"/>
+    <Border x:Name="Hv" CornerRadius="10" Margin="0,2" Opacity="0"
+        Background="{Binding Hover, Source={x:Static local:LiveBrushes.Instance}}"/>
     <StackPanel Orientation="Horizontal" Margin="9,0" VerticalAlignment="Center">
       <Path x:Name="Chevron" Data="M0,0 L4,4 L8,0" Width="8" Height="4" StrokeThickness="1.4" Margin="3,1,13,0"
         Stroke="{Binding Label, Source={x:Static local:LiveBrushes.Instance}}" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5"/>

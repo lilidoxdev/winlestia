@@ -44,7 +44,9 @@ ENGLISH = '''
         System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = System.Globalization.CultureInfo.CurrentUICulture = english;
 '''
 CONTENT = r'''
-            File.WriteAllText(Path.Combine(demo, "Meeting notes.md"), "# Studio meeting\n\n- Review the new home page\n- Pick the colour palette\n- Plan the launch video\n\n## Next steps\n\nAlex sends the mockups on Friday.\n");
+            File.WriteAllText(Path.Combine(demo, "Meeting notes.md"),
+                "# Studio meeting\n\n- Review the new home page\n- Pick the colour palette\n- Plan the launch video\n\n"
+                + "## Next steps\n\nAlex sends the mockups on Friday.\n");
             File.WriteAllText(Path.Combine(demo, "Notes.txt"), "Ideas for the next release.\n");
             File.WriteAllText(Path.Combine(demo, "Budget forecast.csv"), "item,amount\ndesign,1200\nhosting,240\n");
             foreach (var (picture, from) in new[] { ("Sunset beach.jpg", "claire"), ("Hike.jpg", "sombre") })

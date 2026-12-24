@@ -67,7 +67,8 @@ internal static class SearchSql
         var inv = CultureInfo.InvariantCulture;
         foreach (var s in q.Sizes)
         {
-            string clause = "(System.Size >= " + s.Min.ToString(inv) + (s.Max == long.MaxValue ? "" : " AND System.Size <= " + s.Max.ToString(inv)) + ")";
+            string clause = "(System.Size >= " + s.Min.ToString(inv) + (s.Max == long.MaxValue ? ""
+                : " AND System.Size <= " + s.Max.ToString(inv)) + ")";
             where.Add(s.Negated ? "NOT " + clause : clause);
         }
         // L'index compare en UTC.
@@ -82,7 +83,8 @@ internal static class SearchSql
             if (parts.Count > 0)
                 where.Add((d.Negated ? "NOT " : "") + "(" + string.Join(" AND ", parts) + ")");
         }
-        return "SELECT TOP " + max.ToString(inv) + " System.ItemPathDisplay, System.ItemType, System.Size, System.DateModified, System.FileAttributes"
+        return "SELECT TOP " + max.ToString(inv)
+            + " System.ItemPathDisplay, System.ItemType, System.Size, System.DateModified, System.FileAttributes"
             + " FROM SystemIndex WHERE " + string.Join(" AND ", where);
     }
 }
@@ -114,7 +116,9 @@ internal static class IndexScope
     {
         try
         {
-            using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows Search\CrawlScopeManager\Windows\SystemIndex\WorkingSetRules");
+            using var key =
+                Registry.LocalMachine.OpenSubKey(
+                    @"SOFTWARE\Microsoft\Windows Search\CrawlScopeManager\Windows\SystemIndex\WorkingSetRules");
             if (key == null)
                 return false;
             var rules = new List<(string, bool)>();
@@ -143,7 +147,8 @@ internal static class IndexScope
             while (!(bool)records.EOF)
             {
                 dynamic fields = records.Fields;
-                object? path = fields[0].Value, kind = fields[1].Value, size = fields[2].Value, date = fields[3].Value, attr = fields[4].Value;
+                object? path = fields[0].Value, kind = fields[1].Value, size = fields[2].Value, date = fields[3].Value,
+                    attr = fields[4].Value;
                 if (path is string p)
                     yield return new IndexRow(p, kind as string == "Directory", size is null or DBNull ? 0 : Convert.ToInt64(size),
                         date is DateTime d ? System.DateTime.SpecifyKind(d, DateTimeKind.Utc).ToLocalTime() : default,
@@ -174,7 +179,8 @@ internal sealed class IndexedSearch
     internal int MaxResults = 5000;
 
     // `batch` est appelé sur un thread de travail : à reposter sur l'interface (en revérifiant le jeton).
-    internal Task<SearchOutcome> RunAsync(string root, SearchQuery query, bool hidden, Action<List<FileItem>> batch, CancellationToken token) =>
+    internal Task<SearchOutcome> RunAsync(string root, SearchQuery query, bool hidden, Action<List<FileItem>> batch,
+        CancellationToken token) =>
         Task.Run(() => Run(root, query, hidden, batch, token));
 
     SearchOutcome Run(string root, SearchQuery query, bool hidden, Action<List<FileItem>> batch, CancellationToken token)
@@ -193,7 +199,8 @@ internal sealed class IndexedSearch
     }
 
     // null = échec avant tout résultat : repli sur le parcours. L'interrogation tourne à part : un fournisseur bloqué est abandonné.
-    SearchOutcome? FromIndex(string root, SearchQuery query, bool hidden, Sink sink, Dictionary<string, string> types, CancellationToken token)
+    SearchOutcome? FromIndex(string root, SearchQuery query, bool hidden, Sink sink, Dictionary<string, string> types,
+        CancellationToken token)
     {
         var rows = new System.Collections.Concurrent.BlockingCollection<IndexRow>();
         using var stop = new CancellationTokenSource();
@@ -293,7 +300,8 @@ internal sealed class IndexedSearch
                     if (Stop())
                         throw new OperationCanceledException();
                     sink.Tick();
-                    return !HiddenRule.Off(e.Attributes, hidden) && query.Matches(e.FileName.ToString(), e.IsDirectory, e.IsDirectory ? 0 : e.Length,
+                    return !HiddenRule.Off(e.Attributes, hidden)
+                        && query.Matches(e.FileName.ToString(), e.IsDirectory, e.IsDirectory ? 0 : e.Length,
                         e.LastWriteTimeUtc.LocalDateTime);
                 },
                 // Étiquette illisible : le dossier est écarté, la recherche continue.

@@ -19,7 +19,8 @@ internal static class Places
     internal static string LibrariesLabel => Words.Of("Libraries", "Bibliothèques", "Bibliotecas", "Библиотеки");
 
     // Nom affiché : onglet, fil d'Ariane, historique. Un dossier garde son chemin.
-    internal static string Label(string path) => ThisPc.Is(path) ? ThisPc.Label : IsHome(path) ? HomeLabel : IsNetwork(path) ? NetworkLabel : IsLibraries(path) ? LibrariesLabel
+    internal static string Label(string path) => ThisPc.Is(path) ? ThisPc.Label : IsHome(path) ? HomeLabel : IsNetwork(path) ? NetworkLabel
+        : IsLibraries(path) ? LibrariesLabel
         : VirtualFolders.IsRecycle(path) ? L.T("sb.recycle") : IsServer(path) ? path.Trim('\\') : path;
 
     // Dossier parent d'une page ou d'un partage ; null : pas de cas particulier.

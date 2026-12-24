@@ -470,7 +470,8 @@ public static partial class PreviewContent
             data.Note = PreviewText.T(data.Kind switch
             {
                 PreviewKind.Image => ex is NotSupportedException { Message: "size" } or OutOfMemoryException ? "hugeimage" : "badimage",
-                PreviewKind.Pdf => ex is NotSupportedException ? "hugepdf" : ex.HResult == unchecked((int)0x8007052B) ? "lockedpdf" : "badpdf",
+                PreviewKind.Pdf => ex is NotSupportedException ? "hugepdf" : ex.HResult == unchecked((int)0x8007052B) ? "lockedpdf"
+                : "badpdf",
                 PreviewKind.Zip => "badzip",
                 _ => "unreadable"
             });

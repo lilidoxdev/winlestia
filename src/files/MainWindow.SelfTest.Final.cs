@@ -1,4 +1,5 @@
-// Captures finales : dossiers d'exemple, fond réel avec la palette et la recette que le frontend en tire (WALLDIR = fond-reel). Les menus sont composés sur la fenêtre, à leur place.
+// Captures finales : dossiers d'exemple, fond réel avec la palette et la recette que le frontend en tire (WALLDIR = fond-reel). Les menus
+// sont composés sur la fenêtre, à leur place.
 #if WINLESTIA_SELFTEST
 using System;
 using System.Collections.Generic;
@@ -18,13 +19,15 @@ namespace WinlestiaFiles;
 public partial class MainWindow
 {
     // La fenêtre et son menu dans la même image, coins compris. Le choix éventuel est ignoré : la capture n'exécute jamais de commande.
-    void ShotMenu(string dir, string name, IReadOnlyList<NativeMenu.Item?> items, IReadOnlyDictionary<uint, string>? icons, Point at, params Key[] keys)
+    void ShotMenu(string dir, string name, IReadOnlyList<NativeMenu.Item?> items, IReadOnlyDictionary<uint, string>? icons, Point at,
+        params Key[] keys)
     {
         var client = PointToScreen(new Point(0, 0));
         double scale = System.Windows.Media.VisualTreeHelper.GetDpi(this).DpiScaleX;
         GlassMenu.BenchAt = PointToScreen(at);
         GlassMenu.BenchKeyboard = true;
-        GlassMenu.BenchWork = new Rect(client.X, client.Y, 1600 * scale, 1000 * scale);   // la fenêtre et le verre simulé sont hors du vrai écran
+        // la fenêtre et le verre simulé sont hors du vrai écran
+        GlassMenu.BenchWork = new Rect(client.X, client.Y, 1600 * scale, 1000 * scale);
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         timer.Tick += (_, _) =>
         {
@@ -69,7 +72,8 @@ public partial class MainWindow
                 var place = new Rect(area.X - client.X, area.Y - client.Y, area.Width, area.Height);
                 w = Math.Max(w, place.Right);
                 h = Math.Max(h, place.Bottom);
-                var image = new RenderTargetBitmap((int)area.Width, (int)area.Height, 96 * scale, 96 * scale, System.Windows.Media.PixelFormats.Pbgra32);
+                var image = new RenderTargetBitmap((int)area.Width, (int)area.Height, 96 * scale, 96 * scale,
+                    System.Windows.Media.PixelFormats.Pbgra32);
                 image.Render(root);
                 double radius = GlassEdge.Radius * scale;
                 dc.PushClip(new System.Windows.Media.RectangleGeometry(place, radius, radius));
@@ -106,7 +110,8 @@ public partial class MainWindow
             string zip = Path.Combine(demo, "Sauvegarde.zip");
             File.Delete(zip);
             using (var made = System.IO.Compression.ZipFile.Open(zip, System.IO.Compression.ZipArchiveMode.Create))
-                foreach (var (entry, size) in new[] { ("Maquettes/accueil.txt", 900), ("Sources/index.html", 12_400), ("Compte rendu.docx", 48_200),
+                foreach (var (entry, size) in new[] { ("Maquettes/accueil.txt", 900), ("Sources/index.html", 12_400), ("Compte rendu.docx",
+                    48_200),
                     ("Budget prévisionnel.xlsx", 131_000), ("Lisez-moi.txt", 1_800), ("Palette.png", 64_000) })
                 {
                     using var into = made.CreateEntry(entry).Open();
@@ -198,7 +203,8 @@ public partial class MainWindow
                 PaintChips();
                 chips.IsOpen = true;
                 await Task.Delay(400);
-                var popup = new System.Windows.Media.Imaging.RenderTargetBitmap((int)chipsHost.ActualWidth, (int)chipsHost.ActualHeight, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+                var popup = new System.Windows.Media.Imaging.RenderTargetBitmap((int)chipsHost.ActualWidth, (int)chipsHost.ActualHeight, 96,
+                    96, System.Windows.Media.PixelFormats.Pbgra32);
                 popup.Render(chipsHost);
                 chips.IsOpen = false;
                 var png = new PngBitmapEncoder();
@@ -216,7 +222,8 @@ public partial class MainWindow
                 await Take("double-volet", 1400);
                 SetDual(false);
                 await At(demo);
-                var rename = new BatchRenameWindow(Directory.GetFiles(photos).OrderBy(f => f).ToList(), _ => { }) { Left = -20000, Top = 0, ShowActivated = false };
+                var rename = new BatchRenameWindow(Directory.GetFiles(photos).OrderBy(f => f).ToList(), _ => { }) { Left = -20000, Top = 0,
+                    ShowActivated = false };
                 rename.Show();
                 await Task.Delay(800);
                 Tree<System.Windows.Controls.TextBox>(rename).First().Text = "é";
@@ -235,9 +242,12 @@ public partial class MainWindow
                 var chosen = Selection();
                 ShotMenu(shots, "menu-fichier-" + tone, ContextItems(KindOf(chosen, false), chosen, null), cxIcons, over);
                 var none = new List<FileItem>();
-                ShotMenu(shots, "menu-fond-" + tone, ContextItems(KindOf(none, true), none, null), cxIcons, over, Key.Down, Key.Down, Key.Down, Key.Down, Key.Right);
-                ShotMenu(shots, "menu-onglet-" + tone, new NativeMenu.Item?[] { new(TabNew, L.M("tab.new", "Ctrl+T")), new(TabDuplicate, L.T("tab.duplicate")),
-                    new(TabDetach, L.T("tab.detach"), false, true), null, new(TabClose, L.M("tab.close", "Ctrl+W")) }, tabIcons, new Point(120, 44));
+                ShotMenu(shots, "menu-fond-" + tone, ContextItems(KindOf(none, true), none, null), cxIcons, over, Key.Down, Key.Down,
+                    Key.Down, Key.Down, Key.Right);
+                ShotMenu(shots, "menu-onglet-" + tone, new NativeMenu.Item?[] { new(TabNew, L.M("tab.new", "Ctrl+T")),
+                    new(TabDuplicate, L.T("tab.duplicate")),
+                    new(TabDetach, L.T("tab.detach"), false, true), null, new(TabClose, L.M("tab.close", "Ctrl+W")) }, tabIcons,
+                    new Point(120, 44));
             }
             Trace("captures finales terminées, verre actif : " + GlassBackdrop.IsActive);
         }

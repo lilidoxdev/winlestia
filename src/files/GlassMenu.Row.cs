@@ -36,7 +36,8 @@ internal sealed partial class GlassMenu
         internal bool Lit;
         internal readonly GlassMenu Menu;
 
-        internal Row(GlassMenu menu, int level, int index, NativeMenu.Item item, string? icon, bool column, IReadOnlyDictionary<uint, string>? icons)
+        internal Row(GlassMenu menu, int level, int index, NativeMenu.Item item, string? icon, bool column, IReadOnlyDictionary<uint,
+            string>? icons)
         {
             (Menu, Level, Index, Item, Icons) = (menu, level, index, item, icons);
             (Label, Shortcut, Key) = MenuModel.Split(item.Text);
@@ -128,7 +129,8 @@ internal sealed partial class GlassMenu
 
     sealed class SubPeer(Row row) : RowPeer(row), IExpandCollapseProvider
     {
-        public override object? GetPattern(PatternInterface pattern) => pattern == PatternInterface.ExpandCollapse ? this : base.GetPattern(pattern);
+        public override object? GetPattern(PatternInterface pattern) => pattern == PatternInterface.ExpandCollapse ? this
+            : base.GetPattern(pattern);
         public ExpandCollapseState ExpandCollapseState => Row.Menu.levels.Exists(l => l.Root.Tag == Row) ? ExpandCollapseState.Expanded
             : ExpandCollapseState.Collapsed;
         public void Expand() => Row.Menu.OpenSub(Row, false);

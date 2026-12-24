@@ -39,7 +39,8 @@ public sealed partial class MainWindow
     async Task DualSteps()
     {
         await WaitLoaded();
-        string F = Path.Combine(Fixture(), "dual"), left = Path.Combine(F, "gauche"), right = Path.Combine(F, "droite"), big = Path.Combine(F, "gros");
+        string F = Path.Combine(Fixture(), "dual"), left = Path.Combine(F, "gauche"), right = Path.Combine(F, "droite"),
+            big = Path.Combine(F, "gros");
         foreach (var dir in new[] { left, right, big })
             Directory.CreateDirectory(dir);
         foreach (var name in new[] { "a.txt", "b.txt", "c.txt", "d.txt" })
@@ -62,7 +63,8 @@ public sealed partial class MainWindow
         await WaitPanes();
         var p0 = panes[0];
         var p1 = panes[^1];
-        Check("(1) F6 shows two panes on the same folder", panes.Count == 2 && p0.Shown && p1.Shown && p1.Tab?.Location == left && DualVisible);
+        Check("(1) F6 shows two panes on the same folder", panes.Count == 2 && p0.Shown && p1.Shown && p1.Tab?.Location == left
+            && DualVisible);
         Check("(1) remembered", File.ReadAllText(Path.Combine(FilesSettings.Dir, "settings.json")).Contains("dualPane"));
         Check("(1) both watched, two distinct messages", p0.Watch.Id != 0 && p1.Watch.Id != 0 && p0.Watch.Id != p1.Watch.Id);
         list.Focus();
@@ -98,14 +100,16 @@ public sealed partial class MainWindow
         await move;
         await WaitPanes();
         Check("(3) move, origin pane left its folder meanwhile", File.Exists(Path.Combine(right, "c.txt"))
-            && !File.Exists(Path.Combine(left, "c.txt")) && Shows(p1, "c.txt") && !Shows(p0, "c.txt") && p0.Tab.Items.Count == DualBigFolder);
+            && !File.Exists(Path.Combine(left, "c.txt")) && Shows(p1, "c.txt") && !Shows(p0, "c.txt")
+            && p0.Tab.Items.Count == DualBigFolder);
         p0.Tab.Go(left);
         await WaitPanes();
         SelectPane(p0);
         var made = NewFolderAsync(Target());
         SelectPane(p1);
         await made;
-        Check("(3) new folder created in the pane that asked", Directory.GetDirectories(left).Length == 1 && Directory.GetDirectories(right).Length == 0
+        Check("(3) new folder created in the pane that asked", Directory.GetDirectories(left).Length == 1
+            && Directory.GetDirectories(right).Length == 0
             && p0.Tab.Items.Any(i => i.IsDir) && !p1.Tab.Items.Any(i => i.IsDir));
         CancelRename();
         p0.CancelRename();
@@ -128,7 +132,8 @@ public sealed partial class MainWindow
             ((IDropTarget)dropTarget!).Drop(data, 0, free, ref effect);
             await LastDrop;
             Check("(3) OLE drop over the other pane's empty area moves the file there", over == 2
-                && await WaitFor(() => Shows(p0, "r.txt") && !Shows(p1, "r.txt")) && File.Exists(Path.Combine(left, "r.txt")), $"effect {over}");
+                && await WaitFor(() => Shows(p0, "r.txt") && !Shows(p1, "r.txt"))
+                && File.Exists(Path.Combine(left, "r.txt")), $"effect {over}");
         }
         await WaitFor(() => journal.NextUndo != null);
         await UndoAsync();
@@ -151,7 +156,8 @@ public sealed partial class MainWindow
         p0.BeginRename(p0.Tab.Items.First(i => i.Name == "d.txt"));
         p0.RenameBox.Text = "d2.txt";
         SelectPane(p1);
-        Check("(3) a rename is committed in its own pane when the other one is chosen", await WaitFor(() => Shows(p0, "d2.txt") && !Shows(p0, "d.txt"))
+        Check("(3) a rename is committed in its own pane when the other one is chosen", await WaitFor(() => Shows(p0, "d2.txt")
+            && !Shows(p0, "d.txt"))
             && File.Exists(Path.Combine(left, "d2.txt")) && IsActivePane(p1));
 
         // ---- 4. fenêtre étroite puis large ----
@@ -195,7 +201,8 @@ public sealed partial class MainWindow
             GC.Collect();
             GC.WaitForPendingFinalizers();
         }
-        Check("(5) closed while loading: both folders are collected", gone.All(w => !w.IsAlive), string.Join(",", gone.Select(w => w.IsAlive)));
+        Check("(5) closed while loading: both folders are collected", gone.All(w => !w.IsAlive),
+            string.Join(",", gone.Select(w => w.IsAlive)));
         Check("(5) the remaining tab is intact", p0.Tab?.Location == left && p1.Tab?.Location == right && Shows(p0, "b.txt"));
 
         // ---- 6. retour à un seul volet depuis le second ----
@@ -203,7 +210,8 @@ public sealed partial class MainWindow
         Mark(p1, "c.txt");
         Press(Key.F6);
         await WaitPanes();
-        Check("(6) one pane again, on the folder that was active", !Dual && p0.Shown && !p1.Shown && p0.Tab?.Location == right && Marked(p0, "c.txt"),
+        Check("(6) one pane again, on the folder that was active", !Dual && p0.Shown && !p1.Shown && p0.Tab?.Location == right
+            && Marked(p0, "c.txt"),
             $"{p0.Tab?.Location} {p0.List.SelectedItems.Count}");
         Check("(6) hidden pane released", p1.Watch.Id == 0 && p1.Tab == null);
         Press(Key.F6);
@@ -216,7 +224,8 @@ public sealed partial class MainWindow
         // ---- 7. colonnes ----
         Width = DualWide;
         await Task.Delay(PauseAnimationMs);
-        Check("(7) names stay readable", panes.All(p => p.List.ActualWidth >= Metrics.PaneMin - Metrics.Gap), string.Join(",", panes.Select(p => p.List.ActualWidth)));
+        Check("(7) names stay readable", panes.All(p => p.List.ActualWidth >= Metrics.PaneMin - Metrics.Gap),
+            string.Join(",", panes.Select(p => p.List.ActualWidth)));
 
         Press(Key.F6);
         await WaitPanes();

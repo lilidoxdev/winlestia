@@ -18,7 +18,8 @@ from ctypes import wintypes as wt
 
 user = ctypes.WinDLL('user32', use_last_error=True)
 user.CreateWindowExW.restype = wt.HWND
-user.CreateWindowExW.argtypes = [wt.DWORD, wt.LPCWSTR, wt.LPCWSTR, wt.DWORD] + [ctypes.c_int] * 4 + [wt.HWND, wt.HMENU, wt.HINSTANCE, wt.LPVOID]
+user.CreateWindowExW.argtypes = [wt.DWORD, wt.LPCWSTR, wt.LPCWSTR, wt.DWORD] + [ctypes.c_int] * 4 + [wt.HWND, wt.HMENU,
+    wt.HINSTANCE, wt.LPVOID]
 user.GetWindow.restype = wt.HWND
 user.GetWindow.argtypes = [wt.HWND, wt.UINT]
 user.SetWindowPos.argtypes = [wt.HWND, wt.HWND] + [ctypes.c_int] * 4 + [wt.UINT]

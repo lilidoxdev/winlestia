@@ -53,7 +53,8 @@ public sealed partial class MainWindow
         if (action == DriveAction.Rename)
         {
             var facts = await DriveActions.ReadAsync(root);
-            if (facts == null || AskText(this, DriveActions.Text(action), facts.Label, t => DriveActions.LabelError(t, facts.FileSystem)) is not { } name
+            if (facts == null || AskText(this, DriveActions.Text(action), facts.Label, t =>
+                DriveActions.LabelError(t, facts.FileSystem)) is not { } name
                 || name.Trim() == facts.Label)
                 return null;
             result = await DriveActions.RenameAsync(root, name);

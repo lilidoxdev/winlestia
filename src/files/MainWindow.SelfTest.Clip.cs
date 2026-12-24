@@ -108,7 +108,8 @@ public sealed partial class MainWindow
         await Try("paste gives up", HeldLongMs, () => PasteAsync(into, at), () => Pasted() == 1);
         var inside = new PaneTarget(ActivePane, Active, into, Selection());
         await Try("paste shortcut waits", HeldShortMs, () => PasteLinksAsync(inside), () => Directory.GetFiles(into, "*.lnk").Length == 1);
-        await Try("paste shortcut gives up", HeldLongMs, () => PasteLinksAsync(inside), () => Directory.GetFiles(into, "*.lnk").Length == 1);
+        await Try("paste shortcut gives up", HeldLongMs, () => PasteLinksAsync(inside), () =>
+            Directory.GetFiles(into, "*.lnk").Length == 1);
         bool wrote = false;
         await Try("copy waits", HeldShortMs, async () => wrote = await SetClipboardAsync(new[] { source }, false), () => wrote);
         await Try("copy gives up", HeldLongMs, async () => wrote = await SetClipboardAsync(new[] { source }, false), () => !wrote);
@@ -170,7 +171,8 @@ public sealed partial class MainWindow
             HideToast(null, EventArgs.Empty);
             var clock = System.Diagnostics.Stopwatch.StartNew();
             await act();
-            Check($"stuck clipboard owner: {name} says {(late ? "late" : "busy")}", ClipBusyTold() && ClipLateTold() == late && clock.ElapsedMilliseconds < HeldLongMs,
+            Check($"stuck clipboard owner: {name} says {(late ? "late" : "busy")}", ClipBusyTold() && ClipLateTold() == late
+                && clock.ElapsedMilliseconds < HeldLongMs,
                 $"{clock.ElapsedMilliseconds} ms");
         }
     }

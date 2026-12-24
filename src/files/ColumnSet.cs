@@ -37,7 +37,8 @@ internal sealed record ColumnDef(ColumnId Id, double Width, bool Right = false, 
     {
         new(ColumnId.Name, 320), new(ColumnId.Modified, Metrics.ColModified), new(ColumnId.Created, Metrics.ColModified, Lazy: true),
         new(ColumnId.Type, Metrics.ColType), new(ColumnId.Size, Metrics.ColSize, Right: true), new(ColumnId.Extension, 90),
-        new(ColumnId.Dimensions, 120, Lazy: true), new(ColumnId.Duration, 90, Right: true, Lazy: true), new(ColumnId.Artist, 160, Lazy: true),
+        new(ColumnId.Dimensions, 120, Lazy: true), new(ColumnId.Duration, 90, Right: true, Lazy: true),
+        new(ColumnId.Artist, 160, Lazy: true),
         new(ColumnId.Album, 160, Lazy: true), new(ColumnId.DateTaken, Metrics.ColModified, Lazy: true), new(ColumnId.Cloud, 150, Lazy: true)
     };
 

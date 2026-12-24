@@ -42,7 +42,8 @@ public class FilesNewItemsTests
     public void Lit_NullFile_Data_et_FileName_directs_ou_sous_le_ProgID()
     {
         var f = new Fake();
-        f.Add(".txt", "", "", "txtfile").Add(".txt", @"\txtfile\ShellNew", "NullFile", "").Add(".txt", @"\txtfile\ShellNew", "ItemName", "@a.dll,-1");
+        f.Add(".txt", "", "", "txtfile").Add(".txt", @"\txtfile\ShellNew", "NullFile", "")
+            .Add(".txt", @"\txtfile\ShellNew", "ItemName", "@a.dll,-1");
         f.Add(".rtf", @"\ShellNew", "Data", "{\\rtf1}").Add(".bin", @"\ShellNew", "Data", new byte[] { 1, 2 });
         f.Add(".doc", @"\ShellNew", "FileName", "modele.doc");
         f.Files.Add(@"C:\Modeles\modele.doc");
@@ -60,7 +61,8 @@ public class FilesNewItemsTests
         var f = new Fake();
         f.Add(".cmdx", @"\ShellNew", "Command", "calc.exe").Add(".hnd", @"\ShellNew", "Handler", "{x}");
         f.Add(".abs", @"\ShellNew", "FileName", "absent.abs").Add(".net", @"\ShellNew", "FileName", @"\\srv\p\m.net");
-        f.Add(".up", @"\ShellNew", "FileName", @"..\m.up").Add("Folder", @"\ShellNew", "NullFile", "").Add(".zzz", @"\ShellNew", "NullFile", "");
+        f.Add(".up", @"\ShellNew", "FileName", @"..\m.up").Add("Folder", @"\ShellNew", "NullFile", "")
+            .Add(".zzz", @"\ShellNew", "NullFile", "");
         f.Add(".lnk", @"\ShellNew", "Command", "autre.exe");
         f.Files.UnionWith(new[] { @"\\srv\p\m.net", @"C:\Modeles\..\m.up" });
         var list = NewItems.Read(f);

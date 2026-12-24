@@ -43,7 +43,9 @@ internal sealed class AudioDeviceWatcher(Action<bool> changed) : IMMNotification
 internal sealed class AudioServiceWatcher : IDisposable
 {
     delegate void Notify(uint state, IntPtr context);
-    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern IntPtr OpenSCManagerW(string? machine, string? database, uint access);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
+    static extern IntPtr OpenSCManagerW(string? machine, string? database,
+        uint access);
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern IntPtr OpenServiceW(IntPtr manager, string name, uint access);
     [DllImport("advapi32.dll")] static extern bool CloseServiceHandle(IntPtr handle);
     [DllImport("sechost.dll")]

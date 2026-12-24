@@ -18,7 +18,8 @@ internal static class CloudStatus
 {
     const int RecallOnOpen = 0x40000, Pinned = 0x80000, Unpinned = 0x100000, RecallOnData = 0x400000;
 
-    internal static bool WouldRecall(FileAttributes a) => ((int)a & (RecallOnOpen | RecallOnData)) != 0 || (a & FileAttributes.Offline) != 0;
+    internal static bool WouldRecall(FileAttributes a) => ((int)a & (RecallOnOpen | RecallOnData)) != 0
+        || (a & FileAttributes.Offline) != 0;
 
     internal static CloudState From(FileAttributes a, bool inSyncRoot)
     {
@@ -31,7 +32,8 @@ internal static class CloudStatus
     }
 
     static readonly string[] Roots = new[] { "OneDrive", "OneDriveConsumer", "OneDriveCommercial" }
-        .Select(Environment.GetEnvironmentVariable).Where(v => !string.IsNullOrEmpty(v)).Select(v => Path.TrimEndingDirectorySeparator(v!) + "\\")
+        .Select(Environment.GetEnvironmentVariable).Where(v => !string.IsNullOrEmpty(v)).Select(v =>
+        Path.TrimEndingDirectorySeparator(v!) + "\\")
         .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
     internal static bool InSyncRoot(string path) => Roots.Any(r => (path + "\\").StartsWith(r, StringComparison.OrdinalIgnoreCase));
@@ -123,7 +125,8 @@ internal static class ColumnText
                 case ColumnId.Album:
                     return Str(item, "System.Music.AlbumTitle");
                 case ColumnId.Duration:
-                    return Key("System.Media.Duration", out var d) && item.GetUInt64(ref d, out var ticks) == 0 ? (long)Math.Min(ticks, long.MaxValue) : null;
+                    return Key("System.Media.Duration", out var d)
+                    && item.GetUInt64(ref d, out var ticks) == 0 ? (long)Math.Min(ticks, long.MaxValue) : null;
                 case ColumnId.DateTaken:
                     return Key("System.Photo.DateTaken", out var t) && item.GetFileTime(ref t, out var ft) == 0 && ft > 0
                         ? ft : null;

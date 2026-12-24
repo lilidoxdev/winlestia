@@ -1,5 +1,6 @@
 #if WINLESTIA_SELFTEST
-// WINLESTIA_FILES_SELFTEST=integ : modules reliés à la fenêtre, lot par lot, sur un dossier temporaire et hors écran (aucune souris réelle).
+// WINLESTIA_FILES_SELFTEST=integ : modules reliés à la fenêtre, lot par lot, sur un dossier temporaire et hors écran (aucune
+// souris réelle).
 // WINLESTIA_FILES_INTEG="0,1" choisit les lots. Résultats PASS/FAIL dans selftest.log.
 using System;
 using System.Collections.Generic;
@@ -81,7 +82,8 @@ public sealed partial class MainWindow
         int got = DndDrop(offer.Data, 0, At(panes[1]), 7);
         await LastDrop;
         string made = Path.Combine(dest, "lourd.bin");
-        Check("(arc) déposé intact dans l'autre volet", got == DROPEFFECT_COPY && File.Exists(made) && File.ReadAllBytes(made).AsSpan().SequenceEqual(noise));
+        Check("(arc) déposé intact dans l'autre volet", got == DROPEFFECT_COPY && File.Exists(made)
+            && File.ReadAllBytes(made).AsSpan().SequenceEqual(noise));
         Check("(arc) la liste d'arrivée le montre", await Until(() => panes[1].Tab!.Find(made) != null));
         ToggleDual();
     }
@@ -171,7 +173,8 @@ public sealed partial class MainWindow
         Check("(1) aperçu masqué au départ", !PreviewShown);
         HandleKey(Key.P, ModifierKeys.Alt);
         UpdateLayout();
-        Check("(1) Alt+P montre l'aperçu", PreviewShown && preview!.Mode == PreviewMode.Preview && preview.ActualWidth >= PreviewPane.MinimumWidth);
+        Check("(1) Alt+P montre l'aperçu", PreviewShown && preview!.Mode == PreviewMode.Preview
+            && preview.ActualWidth >= PreviewPane.MinimumWidth);
         Mark(ActivePane, "a.txt");
         await Until(() => !preview!.IsLoading);
         Check("(1) l'aperçu suit la sélection", Tree<System.Windows.Controls.TextBlock>(preview!).Any(t => t.Text == "a.txt"));
@@ -183,7 +186,8 @@ public sealed partial class MainWindow
         HandleKey(Key.P, ModifierKeys.Alt);
         SizePreview(400);
         UpdateLayout();
-        Check("(1) largeur mémorisée", preview!.ActualWidth is > 398 and < 402 && FilesSettings.Data.PreviewWidth == 400, $"{preview.ActualWidth}");
+        Check("(1) largeur mémorisée", preview!.ActualWidth is > 398 and < 402
+            && FilesSettings.Data.PreviewWidth == 400, $"{preview.ActualWidth}");
         Width = 760;
         await Task.Delay(200);
         Check("(1) trop étroit : masqué, le contenu garde sa place", !PreviewShown && list.ActualWidth > 300);
@@ -233,7 +237,8 @@ public sealed partial class MainWindow
                 };
                 await RunContext(CxMore, Selection(), mark.Length == 0, outside);
                 Check($"(0a) menu du shell sur {outside}, {mark.Length} sélectionné(s)", seen is { Background: false, Outside: true }
-                    && seen.Sel.Count == 1 && seen.Sel[0].FullPath == outside, seen == null ? "aucun menu" : string.Join("|", seen.Sel.Select(i => i.FullPath)));
+                    && seen.Sel.Count == 1 && seen.Sel[0].FullPath == outside, seen == null ? "aucun menu"
+                    : string.Join("|", seen.Sel.Select(i => i.FullPath)));
                 Check("(0a) pas de renommage proposé hors de la liste", !verbs.Contains("rename"), string.Join(",", verbs.Take(30)));
                 if (outside.Length == 3)
                     Check("(0a) un lecteur n'offre pas Supprimer", !verbs.Contains("delete"));
@@ -267,7 +272,8 @@ public sealed partial class MainWindow
         bool outer = await ShowAt(one);
         watch.RemoveValueChanged(this, Nested);
         Check("(0c) demande externe montrée", outer);
-        Check("(0c) demande différée répondue après son affichage", inner != null && !early && await inner && Active.Location == two, Title);
+        Check("(0c) demande différée répondue après son affichage", inner != null && !early && await inner
+            && Active.Location == two, Title);
         while (tabs.Count > 1)
             CloseTab(tabs[^1]);
 
@@ -284,7 +290,8 @@ public sealed partial class MainWindow
         await Task.Delay(400);
         Check("(marge) agrandie : égaux aussi", Edges() == new Thickness(Metrics.WindowPad), Edges().ToString());
         WindowRect(Hwnd, out var r);
-        Check("(marge) agrandie : débordement rendu", frame.Margin.Left > 0 || r.Left >= 0, $"{frame.Margin} fenêtre {r.Left},{r.Top},{r.Right},{r.Bottom}");
+        Check("(marge) agrandie : débordement rendu", frame.Margin.Left > 0
+            || r.Left >= 0, $"{frame.Margin} fenêtre {r.Left},{r.Top},{r.Right},{r.Bottom}");
         WindowState = WindowState.Normal;
         await Task.Delay(300);
         Check("(marge) restaurée", frame.Margin == new Thickness());

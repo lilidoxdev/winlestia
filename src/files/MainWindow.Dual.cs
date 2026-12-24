@@ -86,7 +86,11 @@ public sealed partial class MainWindow
     void PaneGrid()
     {
         for (int i = 0; i < 3; i++)
-            panesGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(i == 0 ? 1 : 0, i == 0 ? GridUnitType.Star : GridUnitType.Pixel) });
+            panesGrid.ColumnDefinitions.Add(new ColumnDefinition
+            {
+                Width = new GridLength(i == 0 ? 1 : 0, i == 0 ? GridUnitType.Star
+                : GridUnitType.Pixel)
+            });
         splitter = Splitter(L.T("pane.splitter"));
         splitter.DragCompleted += (_, _) => SaveRatio();
         splitter.KeyUp += (_, e) => { if (e.Key is Key.Left or Key.Right) SaveRatio(); };

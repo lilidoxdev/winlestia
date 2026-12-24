@@ -41,7 +41,8 @@ public class FilesViewsLogicTests
     public void Regroupement_stable_dans_les_deux_sens()
     {
         var input = new[] { Item("b2"), Item("a2"), Item("b1"), Item("Éa"), Item("a1"), Item("9") };
-        string Run(bool asc) => string.Join(",", Grouping.Arrange(input, new(GroupBy.Name, asc), Now, DayOfWeek.Monday).Select(i => i.Name));
+        string Run(bool asc) => string.Join(",", Grouping.Arrange(input, new(GroupBy.Name, asc), Now, DayOfWeek.Monday).Select(i =>
+            i.Name));
         Assert.Equal("9,a2,a1,b2,b1,Éa", Run(true));
         Assert.Equal("Éa,b2,b1,a2,a1,9", Run(false));
     }

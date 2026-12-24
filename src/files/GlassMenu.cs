@@ -61,7 +61,11 @@ internal sealed partial class GlassMenu
     GlassMenu(IntPtr hwnd, Window? window)
     {
         owner = hwnd;
-        hover = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(Math.Clamp(SystemParameters.MenuShowDelay, 0, 1000)) };
+        hover = new DispatcherTimer(DispatcherPriority.Input)
+        {
+            Interval =
+            TimeSpan.FromMilliseconds(Math.Clamp(SystemParameters.MenuShowDelay, 0, 1000))
+        };
         hover.Tick += (_, _) => { hover.Stop(); Follow(); };
         if (window?.TryFindResource(typeof(System.Windows.Controls.Primitives.ScrollBar)) is Style bar)
             look = new ResourceDictionary { [typeof(System.Windows.Controls.Primitives.ScrollBar)] = bar };
@@ -144,7 +148,8 @@ internal sealed partial class GlassMenu
         GetCursorPos(out var at);
         if (InputManager.Current.MostRecentInputDevice is not KeyboardDevice)
             return (at, false);
-        if (Keyboard.FocusedElement is FrameworkElement { IsVisible: true } focused and not Window && PresentationSource.FromVisual(focused) != null)
+        if (Keyboard.FocusedElement is FrameworkElement { IsVisible: true } focused and not Window
+            && PresentationSource.FromVisual(focused) != null)
         {
             var under = focused.PointToScreen(focused is Button ? new Point(0, focused.ActualHeight)
                 : new Point(Math.Min(Metrics.IconColumn, focused.ActualWidth / 2), Math.Min(Metrics.RowCompact, focused.ActualHeight / 2)));
@@ -158,7 +163,8 @@ internal sealed partial class GlassMenu
         var monitor = MonitorFromPoint(at, 2);
         var info = new Info { Size = Marshal.SizeOf<Info>() };
         GetMonitorInfoW(monitor, ref info);
-        work = new Rect(info.Work.Left, info.Work.Top, Math.Max(1, info.Work.Right - info.Work.Left), Math.Max(1, info.Work.Bottom - info.Work.Top));
+        work = new Rect(info.Work.Left, info.Work.Top, Math.Max(1, info.Work.Right - info.Work.Left),
+            Math.Max(1, info.Work.Bottom - info.Work.Top));
         scale = GetDpiForMonitor(monitor, 0, out uint dpi, out _) == 0 && dpi >= 48 ? dpi / 96.0 : 1;
 #if WINLESTIA_SELFTEST
         work = BenchWork ?? work;
@@ -186,7 +192,8 @@ internal sealed partial class GlassMenu
     // Toute activation, tout déplacement ou clic dans la barre de titre ferme le menu.
     IntPtr Hook(IntPtr hwnd, int message, IntPtr w, IntPtr l, ref bool handled)
     {
-        if (message is WM_CANCELMODE or WM_NCLBUTTONDOWN or WM_NCRBUTTONDOWN or WM_MOVE or WM_SIZE || message == WM_ACTIVATEAPP && w == IntPtr.Zero)
+        if (message is WM_CANCELMODE or WM_NCLBUTTONDOWN or WM_NCRBUTTONDOWN or WM_MOVE or WM_SIZE || message == WM_ACTIVATEAPP
+            && w == IntPtr.Zero)
             Close();
         return IntPtr.Zero;
     }
@@ -216,7 +223,8 @@ internal sealed partial class GlassMenu
     {
         var level = new Level();
         int index = levels.Count;
-        string? Icon(NativeMenu.Item? item) => item == null ? null : item.Checked ? "\uE73E" : item.Icon ?? icons?.GetValueOrDefault(item.Id);
+        string? Icon(NativeMenu.Item? item) => item == null ? null : item.Checked ? "\uE73E" : item.Icon
+            ?? icons?.GetValueOrDefault(item.Id);
         bool column = items.Any(i => Icon(i) != null);
         var stack = new StackPanel { Margin = new Thickness(Metrics.MenuPad) };
         int count = items.Count(i => i != null), rank = 0;
@@ -225,7 +233,12 @@ internal sealed partial class GlassMenu
             if (item == null)
             {
                 level.Rows.Add(null);
-                stack.Children.Add(new Border { Height = 1, Background = UI.Hairline, Margin = new Thickness(Metrics.MenuInset, Metrics.MenuPad, Metrics.MenuInset, Metrics.MenuPad) });
+                stack.Children.Add(new Border
+                {
+                    Height = 1,
+                    Background = UI.Hairline,
+                    Margin = new Thickness(Metrics.MenuInset, Metrics.MenuPad, Metrics.MenuInset, Metrics.MenuPad)
+                });
                 continue;
             }
             var row = new Row(this, index, level.Rows.Count, item, Icon(item), column, icons) { Rank = ++rank, Count = count };
@@ -246,12 +259,19 @@ internal sealed partial class GlassMenu
         layers.Children.Add(edge);   // sous le voile : sa bande opaque dessinerait sinon un cadre au milieu du texte
         layers.Children.Add(new Border { Background = GlassSurface.Active });
         layers.Children.Add(scroll);
-        var root = level.Root = new Root { Child = layers, Background = UI.T(M3Role.SurfaceContainer), UseLayoutRounding = true, SnapsToDevicePixels = true };
+        var root = level.Root = new Root
+        {
+            Child = layers,
+            Background = UI.T(M3Role.SurfaceContainer),
+            UseLayoutRounding = true,
+            SnapsToDevicePixels = true
+        };
         if (look != null)
             root.Resources = look;
         TextOptions.SetTextFormattingMode(root, TextFormattingMode.Display);
         root.Measure(new Size(Metrics.MenuMax, work.Height / scale));
-        var size = new Size(Math.Ceiling(Math.Max(Metrics.MenuMin, root.DesiredSize.Width) * scale), Math.Ceiling(root.DesiredSize.Height * scale));
+        var size = new Size(Math.Ceiling(Math.Max(Metrics.MenuMin, root.DesiredSize.Width) * scale),
+            Math.Ceiling(root.DesiredSize.Height * scale));
         var area = level.Area = place(size);
         bool glass = GlassBackdrop.Lay(brush, edge, area, scale);
 #if WINLESTIA_SELFTEST

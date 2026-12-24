@@ -31,8 +31,10 @@ public partial class MainWindow
             var headers = Tree<GroupHeader>(list).ToList();
             Check(at + "trois en-têtes, huit lignes", headers.Count == 3 && Tree<ListBoxItem>(list).Count() == 8,
                 headers.Count + " / " + Tree<ListBoxItem>(list).Count());
-            Check(at + "l'en-tête est au-dessus de sa première ligne", headers.Count == 3 && list.ItemContainerGenerator.ContainerFromItem(Active.Items[0]) is ListBoxItem r0
-                && Math.Abs(r0.TranslatePoint(new Point(), list).Y - headers[0].TranslatePoint(new Point(), list).Y - GroupMap.HeaderHeight) < 6);
+            Check(at + "l'en-tête est au-dessus de sa première ligne", headers.Count == 3
+                && list.ItemContainerGenerator.ContainerFromItem(Active.Items[0]) is ListBoxItem r0
+                && Math.Abs(r0.TranslatePoint(new Point(), list).Y - headers[0].TranslatePoint(new Point(), list)
+                .Y - GroupMap.HeaderHeight) < 6);
             Mark(pane, "a1.txt", "b1.txt", "b2.txt");
             pane.SetCollapsed(new[] { Section("B") }, true);
             UpdateLayout();
@@ -50,13 +52,15 @@ public partial class MainWindow
             Mark(pane, "a3.txt");
             string seen = Names() + " " + list.SelectedIndex + " " + Keyboard.FocusedElement + " ";
             pane.GroupStep(GroupMove.End, true);
-            Check(at + "Maj+Fin saute le groupe replié", Names() == "a3.txt,c1.txt,c2.txt,c3.txt", seen + Names() + " " + string.Join(",", Active.Items.Select(i => i.Name)));
+            Check(at + "Maj+Fin saute le groupe replié", Names() == "a3.txt,c1.txt,c2.txt,c3.txt",
+                seen + Names() + " " + string.Join(",", Active.Items.Select(i => i.Name)));
         }
         SetView(ViewMode.Details, false);
         Mark(pane, "a3.txt");
         pane.FocusList();
         pane.GroupStep(GroupMove.Down, false);
-        Check("(2) flèche bas : en-tête suivant", Keyboard.FocusedElement is GroupHeader { Section.Key.Label: "B" }, Keyboard.FocusedElement?.ToString() ?? "rien");
+        Check("(2) flèche bas : en-tête suivant", Keyboard.FocusedElement is GroupHeader { Section.Key.Label: "B" },
+            Keyboard.FocusedElement?.ToString() ?? "rien");
         pane.SetCollapsed(new[] { Section("B") }, false);
         pane.GroupStep(GroupMove.Down, false);
 
@@ -72,7 +76,8 @@ public partial class MainWindow
         File.WriteAllText(Path.Combine(dir, "a9.txt"), "");
         File.WriteAllText(Path.Combine(dir, "b9.txt"), "");
         Active.Sync(new[] { Path.Combine(dir, "a9.txt"), Path.Combine(dir, "b9.txt") }, false);
-        Check("(2) insertion dans le bon groupe", await Until(() => string.Join(",", Active.Items.Select(i => i.Name)) == "a9.txt,b1.txt,b2.txt,b9.txt"
+        Check("(2) insertion dans le bon groupe", await Until(() =>
+            string.Join(",", Active.Items.Select(i => i.Name)) == "a9.txt,b1.txt,b2.txt,b9.txt"
             && pane.Map.Sections.Count == 2), string.Join(",", Active.Items.Select(i => i.Name)));
         Check("(2) le groupe reste replié après l'insertion", Section("B").Collapsed);
         pane.Unfold(new[] { Active.Find(Path.Combine(dir, "b9.txt"))! });
@@ -94,9 +99,12 @@ public partial class MainWindow
         list.ScrollIntoView(Active.Items[1400]);
         UpdateLayout();
         await Task.Delay(150);
-        Check("(2) aucune ligne vide après un grand saut", Tree<ListBoxItem>(list).Count() >= 12, Tree<ListBoxItem>(list).Count().ToString());
+        Check("(2) aucune ligne vide après un grand saut", Tree<ListBoxItem>(list).Count() >= 12,
+            Tree<ListBoxItem>(list).Count().ToString());
         Check("(2) mise en vue dans un groupe lointain", list.ItemContainerGenerator.ContainerFromIndex(1400) is ListBoxItem far
-            && far.TranslatePoint(new Point(), list).Y is var y && y >= 0 && y < list.ActualHeight, pane.ListScroller()?.VerticalOffset + " y " + (list.ItemContainerGenerator.ContainerFromIndex(1400) as ListBoxItem)?.TranslatePoint(new Point(), list) + "/" + list.ActualHeight);
+            && far.TranslatePoint(new Point(), list).Y is var y && y >= 0
+            && y < list.ActualHeight, pane.ListScroller()?.VerticalOffset + " y " + (list.ItemContainerGenerator.ContainerFromIndex(
+            1400) as ListBoxItem)?.TranslatePoint(new Point(), list) + "/" + list.ActualHeight);
         double kept = pane.ListScroller()!.VerticalOffset;
         Active.Sync(Array.Empty<string>(), true);
         await Task.Delay(400);
@@ -109,7 +117,8 @@ public partial class MainWindow
         Active.Go(dir);
         await WaitLoaded();
         Width = 1500;
-        Check("(2) groupe retrouvé au retour dans le dossier", Active.Group is { By: GroupBy.Name, Ascending: false }, Active.Group.ToString());
+        Check("(2) groupe retrouvé au retour dans le dossier", Active.Group is { By: GroupBy.Name, Ascending: false },
+            Active.Group.ToString());
         SetGroup(GroupSpec.None);
         var start = pane.Columns;
         pane.SetColumns(start.Toggle(ColumnId.Created));
@@ -118,9 +127,12 @@ public partial class MainWindow
         pane.SetColumns(pane.Columns.Move(ColumnId.Created, 1).Resize(ColumnId.Created, 222));
         Check("(2) colonne déplacée et redimensionnée", pane.Columns.Columns[1] is { Id: ColumnId.Created, Width: 222 });
         pane.SortBy(ColumnId.Created);
-        Check("(2) tri par une colonne lue sur disque", await Until(() => Active.Sort.Column == SortColumn.Created && Active.Items.Count == 4
-            && Active.Items.Select(i => File.GetCreationTimeUtc(i.FullPath)).SequenceEqual(Active.Items.Select(i => File.GetCreationTimeUtc(i.FullPath)).OrderBy(d => d))),
-            Active.Sort + " " + Active.State + " " + string.Join(", ", Active.Items.Select(i => i.Name + "=" + File.GetCreationTimeUtc(i.FullPath).ToString("ss.fffffff"))));
+        Check("(2) tri par une colonne lue sur disque", await Until(() => Active.Sort.Column == SortColumn.Created
+            && Active.Items.Count == 4
+            && Active.Items.Select(i => File.GetCreationTimeUtc(i.FullPath))
+            .SequenceEqual(Active.Items.Select(i => File.GetCreationTimeUtc(i.FullPath)).OrderBy(d => d))),
+            Active.Sort + " " + Active.State + " " + string.Join(", ",
+            Active.Items.Select(i => i.Name + "=" + File.GetCreationTimeUtc(i.FullPath).ToString("ss.fffffff"))));
         Active.Go(integRoot);
         await WaitLoaded();
         Check("(2) les colonnes sont propres au dossier", !pane.Columns.Has(ColumnId.Created));

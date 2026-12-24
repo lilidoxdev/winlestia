@@ -261,7 +261,8 @@ public sealed class FilesUndoJournalTests : IDisposable
     {
         File.WriteAllText(P("a.txt"), "x");
         await Rename("a.txt", "b.txt");
-        var during = new UndoContext(() => { journal.RecordPermanentDelete(); return IntPtr.Zero; }, () => new HashSet<string>(), _ => false);
+        var during = new UndoContext(() => { journal.RecordPermanentDelete(); return IntPtr.Zero;
+            }, () => new HashSet<string>(), _ => false);
         Assert.Null((await journal.UndoAsync(during))!.Value.Result!.Error);
         Assert.Equal((1, 0), (journal.UndoCount, journal.RedoCount));
     }

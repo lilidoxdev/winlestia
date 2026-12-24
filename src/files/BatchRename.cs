@@ -199,7 +199,8 @@ public sealed class BatchRenameWindow : Window
         regex.Margin = new Thickness(0, M3.Pad1, 0, 0);
         form.Children.Add(regex);
         form.Children.Add(PreviewKit.Check(PreviewText.T("r.matchcase"), v => Options = options with { MatchCase = v }));
-        form.Children.Add(Columns(Cell("r.prefix", "", (o, v) => o with { Prefix = v }), Cell("r.suffix", "", (o, v) => o with { Suffix = v })));
+        form.Children.Add(Columns(Cell("r.prefix", "", (o, v) => o with { Prefix = v }),
+            Cell("r.suffix", "", (o, v) => o with { Suffix = v })));
 
         var numbers = Columns(Cell("r.start", "1", (o, v) => o with { Start = Int(v, 1) }),
             Cell("r.step", "1", (o, v) => o with { Step = Int(v, 1) }),
@@ -233,7 +234,8 @@ public sealed class BatchRenameWindow : Window
         return form;
     }
 
-    static int Int(string text, int fallback) => int.TryParse(text.Trim(), out var v) ? Math.Clamp(v, -1_000_000_000, 1_000_000_000) : fallback;
+    static int Int(string text, int fallback) => int.TryParse(text.Trim(), out var v) ? Math.Clamp(v, -1_000_000_000, 1_000_000_000)
+        : fallback;
 
     Border Preview()
     {
@@ -243,10 +245,12 @@ public sealed class BatchRenameWindow : Window
     <Grid.ColumnDefinitions>
       <ColumnDefinition/><ColumnDefinition Width="28"/><ColumnDefinition/><ColumnDefinition Width="124"/>
     </Grid.ColumnDefinitions>
-    <TextBlock Text="{Binding Old}" ToolTip="{Binding Old}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="12,0,0,0" Opacity="0.72"/>
+    <TextBlock Text="{Binding Old}" ToolTip="{Binding Old}" TextTrimming="CharacterEllipsis"
+        VerticalAlignment="Center" Margin="12,0,0,0" Opacity="0.72"/>
     <TextBlock Grid.Column="1" Text="&#xE72A;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Opacity="0.5"
       HorizontalAlignment="Center" VerticalAlignment="Center"/>
-    <TextBlock Grid.Column="2" Text="{Binding New}" ToolTip="{Binding New}" Foreground="{Binding Color}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+    <TextBlock Grid.Column="2" Text="{Binding New}" ToolTip="{Binding New}" Foreground="{Binding Color}"
+        TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
     <TextBlock Grid.Column="3" Text="{Binding Note}" Foreground="{Binding Color}" TextTrimming="CharacterEllipsis" TextAlignment="Right"
       VerticalAlignment="Center" Margin="8,0,12,0"/>
   </Grid>
@@ -327,7 +331,10 @@ public sealed class BatchRenameWindow : Window
                 bool dir = Directory.Exists(p);
                 return new RenameSource(p, dir, dir ? Directory.GetLastWriteTime(p) : File.GetLastWriteTime(p));
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return new RenameSource(p, false, DateTime.Now); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return new RenameSource(p, false, DateTime.Now);
+            }
         }).ToList());
         await Compute();
     }

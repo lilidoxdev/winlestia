@@ -88,7 +88,8 @@ internal static class VirtualFolders
             return ResolveShell(v[6..]);
         if (v.Equals(HomeId, StringComparison.OrdinalIgnoreCase))
             return HomeId;
-        if (v.Equals("shell:NetworkPlacesFolder", StringComparison.OrdinalIgnoreCase) || v.Equals(NetworkId, StringComparison.OrdinalIgnoreCase))
+        if (v.Equals("shell:NetworkPlacesFolder", StringComparison.OrdinalIgnoreCase)
+            || v.Equals(NetworkId, StringComparison.OrdinalIgnoreCase))
             return NetworkId;
         if (v.Equals("shell:Libraries", StringComparison.OrdinalIgnoreCase) || v.Equals(LibrariesId, StringComparison.OrdinalIgnoreCase))
             return LibrariesId;

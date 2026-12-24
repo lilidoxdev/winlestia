@@ -59,7 +59,8 @@ public sealed partial class MainWindow
     }
 
     internal static List<string>? SavedTabs() =>
-        FilesSettings.Data is { ReopenTabs: true, Tabs: { Count: > 0 } saved } ? saved.Where(t => t.Trim('|').Length > 0).Take(MaxTabs).ToList() is { Count: > 0 } kept
+        FilesSettings.Data is { ReopenTabs: true, Tabs: { Count: > 0 } saved }
+        ? saved.Where(t => t.Trim('|').Length > 0).Take(MaxTabs).ToList() is { Count: > 0 } kept
             ? kept : null : null;
 
     // Le premier est déjà ouvert.

@@ -52,7 +52,8 @@ public class BatchRenameTests
     public void Trop_long_doublon_existant_et_regex()
     {
         Assert.Equal(RenameStatus.TooLong, Run(new() { Prefix = new string('a', 256) }, "x")[0].Status);
-        Assert.All(Run(new() { Find = @"\d", Replace = "", UseRegex = true }, "a1", "a2"), i => Assert.Equal(RenameStatus.Duplicate, i.Status));
+        Assert.All(Run(new() { Find = @"\d", Replace = "", UseRegex = true }, "a1", "a2"), i =>
+            Assert.Equal(RenameStatus.Duplicate, i.Status));
         Assert.Equal(RenameStatus.Exists, Run(new() { Prefix = "n" }, p => p.EndsWith(@"\nx"), "x")[0].Status);
         // La cible est un élément de la sélection qui ne bouge pas.
         Assert.Equal(RenameStatus.Duplicate, Run(new() { Find = "a", Replace = "b" }, _ => true, "a", "b")[0].Status);

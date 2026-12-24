@@ -36,12 +36,14 @@ internal sealed partial class FilePane
         if (!pc)
             StopPage();
         string key =
-            pc ? "page|" + tab.Location : noResult ? "nores|" + tab.Filter : tab.State is LoadState.Loading or LoadState.Ready ? "list" : tab.State + "|"
+            pc ? "page|" + tab.Location : noResult ? "nores|" + tab.Filter : tab.State is LoadState.Loading or LoadState.Ready ? "list"
+            : tab.State + "|"
                 + tab.Location;
         if (key != ShownKey)
         {
             ShownKey = key;
-            Host.Child = ThisPc.Is(tab.Location) ? ThisPcPageView() : pc ? PlacePage(tab.Location) : noResult ? shell.NoResult(tab) : tab.State is LoadState.Loading or LoadState.Ready ? ListHost
+            Host.Child = ThisPc.Is(tab.Location) ? ThisPcPageView() : pc ? PlacePage(tab.Location) : noResult ? shell.NoResult(tab)
+                : tab.State is LoadState.Loading or LoadState.Ready ? ListHost
                 : EmptyFor(tab);
         }
         if (Renaming != null && Current.Find(Renaming.FullPath) == null)
@@ -85,7 +87,8 @@ internal sealed partial class FilePane
         }
         if (Places.IsPage(Current.Location))
         {
-            Status.Text = Places.IsHome(Current.Location) || Places.IsLibraries(Current.Location) ? "" : L.N("status.items.one", "status.items.many", PageItems.Count);
+            Status.Text = Places.IsHome(Current.Location) || Places.IsLibraries(Current.Location) ? ""
+                : L.N("status.items.one", "status.items.many", PageItems.Count);
             StatusChanged();
             return;
         }

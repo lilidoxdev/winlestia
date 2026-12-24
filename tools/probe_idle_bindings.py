@@ -110,7 +110,8 @@ bridge.action = lambda *a, **k: None
 def winjets_state():
     root = FRONT.parent.parent
     packages = []
-    for folder in (*sorted((FRONT.parent / 'winjets' / 'builtin').iterdir()), root / 'docs' / 'winjets' / 'examples' / 'com.exemple.citation'):
+    for folder in (*sorted((FRONT.parent / 'winjets' / 'builtin').iterdir()),
+        root / 'docs' / 'winjets' / 'examples' / 'com.exemple.citation'):
         manifest = json.loads((folder / 'manifest.json').read_text('utf-8'))
         definition = json.loads((folder / 'widget.json').read_text('utf-8'))
         packages.append({'id': manifest['id'], 'name': manifest['name'], 'builtin': True, 'dir': str(folder), 'network': [],
@@ -283,7 +284,8 @@ def animations():
         pump(4.0)
         idle_report(label)
     control = QQmlComponent(engine)
-    control.setData(b'import QtQuick\nItem { property real v; NumberAnimation on v { from: 0; to: 1; duration: 300; loops: Animation.Infinite } }',
+    control.setData(b'import QtQuick\nItem { property real v; '
+                        b'NumberAnimation on v { from: 0; to: 1; duration: 300; loops: Animation.Infinite } }',
                     QUrl.fromLocalFile(str(FRONT / 'qml' / 'TemoinPositif.qml')))
     witness = control.create()
     witness.setParent(engine)

@@ -215,7 +215,8 @@ internal sealed class FolderPrefs
         change(memory);
         data = memory;
         pending.Add(change);
-        string key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(System.IO.Path.GetFullPath(file).ToUpperInvariant())))[..24];
+        string key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(System.IO.Path.GetFullPath(file)
+            .ToUpperInvariant())))[..24];
         using var mutex = new Mutex(false, "Winlestia.Files.FolderPrefs." + key);
         bool held = false;
         try

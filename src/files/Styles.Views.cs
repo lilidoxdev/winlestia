@@ -56,7 +56,8 @@ internal static class ViewStyles
     static string Icon(int size, bool thumb, int glyph) => $$"""
       <TextBlock x:Name="Ic" Text="{Binding Icon, Mode=OneTime}" FontFamily="{DynamicResource IconFont}" FontSize="{{glyph}}"
         Foreground="{{LiveLabel}}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-      <local:ShellImage Thumb="{{thumb}}" Cell="{{size}}" Width="{{size}}" Height="{{size}}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+      <local:ShellImage Thumb="{{thumb}}" Cell="{{size}}" Width="{{size}}" Height="{{size}}"
+          HorizontalAlignment="Center" VerticalAlignment="Center"/>
 """;
 
     static string Line(string binding, string extra = "") =>
@@ -80,7 +81,9 @@ internal static class ViewStyles
       </StackPanel>
 """,
             ViewMode.Content => $$"""
-      <Grid.ColumnDefinitions><ColumnDefinition Width="60"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="60"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
 {{Icon(40, true, 28)}}
       <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="2,0,16,0">
         {{Line("DisplayName")}}{{Quiet("TypeLabel", "Margin=\"0,3,0,0\"")}}

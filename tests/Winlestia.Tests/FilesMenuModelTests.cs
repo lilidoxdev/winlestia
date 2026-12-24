@@ -65,5 +65,6 @@ public sealed class FilesMenuModelTests
         Assert.True(Work.Contains(tight));
     }
 
-    static char?[] Keys(params string?[] labels) => System.Array.ConvertAll<string?, char?>(labels, l => l == null ? null : MenuModel.Split(l).Key);
+    static char?[] Keys(params string?[] labels) => System.Array.ConvertAll<string?,
+        char?>(labels, l => l == null ? null : MenuModel.Split(l).Key);
 }

@@ -5,7 +5,7 @@
 //   var r = await NetworkPlaces.SharesAsync(@"\\SERVEUR", jeton)        dossiers partagés, Path = « \\SERVEUR\Partage » (partages
 //                                                                       cachés, imprimantes et files exclus).
 //   r.Items toujours utilisable ; r.Error = message à montrer (null = réussi) ; r.TimedOut = délai dépassé.
-//   NetworkPlaces.IsServer(chemin)                                      vrai pour « \\SERVEUR » sans partage : à lister ici, pas sur disque.
+// NetworkPlaces.IsServer(chemin) vrai pour « \\SERVEUR » sans partage : à lister ici, pas sur disque.
 // Annuler lève OperationCanceledException. Windows ne sait pas interrompre ces appels : le thread abandonné finit seul, et une nouvelle
 // demande identique le rejoint au lieu d'en lancer un second.
 using System;
@@ -50,7 +50,8 @@ internal static class NetworkPlaces
         string name = text.Trim().TrimEnd('\\');
         if (name.StartsWith(@"\\", StringComparison.Ordinal))
             name = name[2..];
-        return name.Length is > 0 and <= 255 && name is not ("." or "?") && !name.Any(c => c is '\\' or '/' or '"' or '*' or '?' or '<' or '>' or '|'
+        return name.Length is > 0 and <= 255 && name is not ("." or "?")
+            && !name.Any(c => c is '\\' or '/' or '"' or '*' or '?' or '<' or '>' or '|'
             || char.IsControl(c) || char.IsWhiteSpace(c)) ? name : null;
     }
 

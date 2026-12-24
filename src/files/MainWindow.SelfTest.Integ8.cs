@@ -23,7 +23,8 @@ public sealed partial class MainWindow
     {
         string walls = Environment.GetEnvironmentVariable("WINLESTIA_FILES_WALLDIR")!;
         string shots = Environment.GetEnvironmentVariable("WINLESTIA_FILES_SHOTDIR")!;
-        string deep = Path.Combine(walls, "shell-img0-profond-sombre.json"), was = Environment.GetEnvironmentVariable("WINLESTIA_FILES_GLASS_SHELL") ?? "";
+        string deep = Path.Combine(walls, "shell-img0-profond-sombre.json"),
+            was = Environment.GetEnvironmentVariable("WINLESTIA_FILES_GLASS_SHELL") ?? "";
         if (!File.Exists(deep))
         {
             T("SKIP lot 8 : WALLDIR sans fond réel");
@@ -47,7 +48,8 @@ public sealed partial class MainWindow
         try
         {
             await Publish(deep, integRoot);
-            Check("(verre) actif sur le fond publié", await Glass(true) && Background is ImageBrush && Rim(), $"{GlassBackdrop.IsActive} {Background}");
+            Check("(verre) actif sur le fond publié", await Glass(true) && Background is ImageBrush
+                && Rim(), $"{GlassBackdrop.IsActive} {Background}");
 
             WindowState = WindowState.Maximized;
             await Task.Delay(500);
@@ -58,10 +60,12 @@ public sealed partial class MainWindow
             var edges = new Thickness(p.X, p.Y, frame.ActualWidth - p.X - root.ActualWidth, frame.ActualHeight - p.Y - root.ActualHeight);
             Check("(agrandie) marge égale sur les quatre côtés", edges == new Thickness(Metrics.WindowPad), edges.ToString());
             WindowRect(Hwnd, out var r);
-            Check("(agrandie) débordement de Windows rendu", frame.Margin.Left > 0 || r.Left >= 0, $"{frame.Margin} {r.Left},{r.Top},{r.Right},{r.Bottom} {ActualWidth}x{ActualHeight} {Overflow()}");
+            Check("(agrandie) débordement de Windows rendu", frame.Margin.Left > 0
+                || r.Left >= 0, $"{frame.Margin} {r.Left},{r.Top},{r.Right},{r.Bottom} {ActualWidth}x{ActualHeight} {Overflow()}");
             var screen = new ScreenInfo { Size = System.Runtime.InteropServices.Marshal.SizeOf<ScreenInfo>() };
             ScreenData(ScreenOf(Hwnd, 2), ref screen);
-            Check("(agrandie) remplit exactement la zone de travail", (r.Left, r.Top, r.Right, r.Bottom) == (screen.Work.Left, screen.Work.Top, screen.Work.Right, screen.Work.Bottom),
+            Check("(agrandie) remplit exactement la zone de travail", (r.Left, r.Top, r.Right, r.Bottom) == (screen.Work.Left,
+                screen.Work.Top, screen.Work.Right, screen.Work.Bottom),
                 $"{screen.Work.Left},{screen.Work.Top},{screen.Work.Right},{screen.Work.Bottom}");
             Check("(agrandie) verre sans liseré ni coin", GlassBackdrop.IsActive && !Rim());
             Shot(shots, "agrandie-sombre");
@@ -78,12 +82,14 @@ public sealed partial class MainWindow
                 void Readable(string what)
                 {
                     Color back = ((SolidColorBrush)Background).Color, panel = Over(UI.Panel.Color, back);
-                    double main = Ratio(Theme.Current.Role(M3Role.OnSurface), panel), quiet = Ratio(Theme.Current.Role(M3Role.OnSurfaceVariant), panel);
+                    double main = Ratio(Theme.Current.Role(M3Role.OnSurface), panel),
+                        quiet = Ratio(Theme.Current.Role(M3Role.OnSurfaceVariant), panel);
                     Check($"({what} {tone}) texte lisible sur fond opaque", main >= 7 && quiet >= 4.5, $"{main:F1} / {quiet:F1}");
                 }
                 GlassBackdrop.BenchContrast = true;
                 GlassBackdrop.PaletteChanged();
-                Check($"(contraste élevé {tone}) verre et liseré retirés, fond opaque", await Glass(false) && !Rim() && Solid(), $"{Background}");
+                Check($"(contraste élevé {tone}) verre et liseré retirés, fond opaque", await Glass(false) && !Rim()
+                    && Solid(), $"{Background}");
                 if (Solid())
                     Readable("contraste élevé");
                 Shot(shots, "contraste-eleve-" + tone);
@@ -92,7 +98,8 @@ public sealed partial class MainWindow
                 Check($"(contraste élevé {tone}) fin : le verre revient", await Glass(true) && await Until(Rim));
 
                 string plain = Path.Combine(integRoot, "glass-actuel.json");
-                File.WriteAllText(plain, File.ReadAllText(Path.Combine(walls, $"shell-img0-profond-{tone}.json")).Replace("\"profond\"", "\"actuel\""));
+                File.WriteAllText(plain, File.ReadAllText(Path.Combine(walls, $"shell-img0-profond-{tone}.json"))
+                    .Replace("\"profond\"", "\"actuel\""));
                 Environment.SetEnvironmentVariable("WINLESTIA_FILES_GLASS_SHELL", plain);
                 GlassBackdrop.PaletteChanged();
                 Check($"(style actuel {tone}) sans verre ni liseré, fond opaque", await Glass(false) && !Rim() && Solid(), $"{Background}");

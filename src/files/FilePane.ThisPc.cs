@@ -25,7 +25,13 @@ internal sealed partial class FilePane
         if (ThisPcPage == null)
         {
             ThisPcWrap = new WrapPanel { Margin = new Thickness(Metrics.WindowPad + 4, Metrics.WindowPad + 4, 4, 4) };
-            ThisPcPage = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = ThisPcWrap, Background = Brushes.Transparent, Focusable = false };
+            ThisPcPage = new ScrollViewer
+            {
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Content = ThisPcWrap,
+                Background = Brushes.Transparent,
+                Focusable = false
+            };
             ThisPcPage.SizeChanged += (_, _) => FitCards();
             WirePageMenu(ThisPcPage);
         }

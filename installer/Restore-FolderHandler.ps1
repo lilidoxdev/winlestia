@@ -6,11 +6,14 @@ param(
     [string]$Backup = (Join-Path $env:LOCALAPPDATA 'Winlestia\Files\handler-backup.json')
 )
 $ErrorActionPreference = 'Stop'
-if ($ClassesRoot -ne 'Software\Classes' -and -not $ClassesRoot.StartsWith('Software\WinlestiaTest\', [StringComparison]::OrdinalIgnoreCase)) { throw 'ClassesRoot refuse.' }
+if ($ClassesRoot -ne 'Software\Classes' -and -not $ClassesRoot.StartsWith('Software\WinlestiaTest\', [StringComparison]::OrdinalIgnoreCase))
+    { throw 'ClassesRoot refuse.' }
 $hkcu = [Microsoft.Win32.Registry]::CurrentUser
 $verb = 'winlestia'
 $saved = $null
-if (Test-Path -LiteralPath $Backup) { try { $saved = Get-Content -LiteralPath $Backup -Raw -Encoding UTF8 | ConvertFrom-Json } catch { $saved = $null } }
+if (Test-Path -LiteralPath $Backup) {
+    try { $saved = Get-Content -LiteralPath $Backup -Raw -Encoding UTF8 | ConvertFrom-Json
+    } catch { $saved = $null } }
 $ours = @($Exe) + @(if ($saved -and $saved.Exe) { $saved.Exe }) | ForEach-Object { '"' + $_ + '"' }
 function Remove-IfEmpty([string]$Path) {
     $k = $hkcu.OpenSubKey($Path)
@@ -29,11 +32,15 @@ foreach ($target in 'Directory', 'Drive', 'CompressedFolder') {
         $command = $hkcu.OpenSubKey($shellPath + '\' + $verb + '\command')
         $line = if ($command) { [string]$command.GetValue(''); $command.Close() } else { $null }
         # Un verbe 'winlestia' qui lance autre chose n'est pas le notre : on n'y touche pas.
-        if ($line -and -not ($ours | Where-Object { $line.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) })) { $skipped = $true; continue }
+        if ($line -and -not ($ours | Where-Object {
+            $line.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) })) { $skipped = $true; continue }
         $has = $shell.GetValueNames() -contains ''
         $mine = $has -and ([string]$shell.GetValue('')) -eq $verb
         if ($entry -and $entry.DefaultExisted -and (-not $has -or $mine)) {
-            $kind = if ($entry.DefaultKind -eq 'ExpandString') { [Microsoft.Win32.RegistryValueKind]::ExpandString } else { [Microsoft.Win32.RegistryValueKind]::String }
+            $kind = if ($entry.DefaultKind -eq 'ExpandString') {
+                [Microsoft.Win32.RegistryValueKind]::ExpandString
+                } else {
+                [Microsoft.Win32.RegistryValueKind]::String }
             $shell.SetValue('', [string]$entry.Default, $kind)
         }
         elseif ($mine) { $shell.DeleteValue('', $false) }
@@ -48,6 +55,7 @@ foreach ($target in 'Directory', 'Drive', 'CompressedFolder') {
 # Une cible ignoree garde la sauvegarde : elle pourra encore etre rendue.
 if (-not $skipped -and (Test-Path -LiteralPath $Backup)) { Remove-Item -LiteralPath $Backup -Force }
 if ($ClassesRoot -eq 'Software\Classes') {
-    Add-Type -Namespace Winlestia -Name Shell -MemberDefinition '[System.Runtime.InteropServices.DllImport("shell32.dll")] public static extern void SHChangeNotify(int e, uint f, System.IntPtr a, System.IntPtr b);'
+    Add-Type -Namespace Winlestia -Name Shell -MemberDefinition ('[System.Runtime.InteropServices.DllImport("shell32.dll")] ' +
+        'public static extern void SHChangeNotify(int e, uint f, System.IntPtr a, System.IntPtr b);')
     [Winlestia.Shell]::SHChangeNotify(0x08000000, 0x3000, [IntPtr]::Zero, [IntPtr]::Zero)
 }

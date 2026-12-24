@@ -399,14 +399,16 @@ public sealed class FilesLinksTests : IDisposable
         BitConverter.GetBytes(ThirdParty).CopyTo(data, 0);
         BitConverter.GetBytes((ushort)4).CopyTo(data, 4);
         Guid.NewGuid().ToByteArray().CopyTo(data, 8);
-        Assert.True(DeviceIoControl(folder, 0x000900A4 /* FSCTL_SET_REPARSE_POINT */, data, data.Length, IntPtr.Zero, 0, out _, IntPtr.Zero),
+        Assert.True(DeviceIoControl(folder, 0x000900A4 /* FSCTL_SET_REPARSE_POINT */, data, data.Length, IntPtr.Zero, 0, out _,
+            IntPtr.Zero),
             Marshal.GetLastWin32Error().ToString());
     }
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     static extern SafeFileHandle CreateFileW(string name, uint access, int share, IntPtr security, int mode, uint flags, IntPtr template);
     [DllImport("kernel32.dll", SetLastError = true)]
-    static extern bool DeviceIoControl(SafeFileHandle file, uint code, byte[] data, int size, IntPtr result, int room, out int got, IntPtr over);
+    static extern bool DeviceIoControl(SafeFileHandle file, uint code, byte[] data, int size, IntPtr result, int room, out int got,
+        IntPtr over);
 
     [Theory]
     [InlineData(@"C:\a\x.", @"\\?\C:\a\x.")]

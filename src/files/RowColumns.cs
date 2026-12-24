@@ -11,7 +11,8 @@ namespace WinlestiaFiles;
 
 public sealed class RowColumns : Panel
 {
-    internal static readonly DependencyProperty ShownProperty = DependencyProperty.RegisterAttached("Shown", typeof(IReadOnlyList<ColumnState>),
+    internal static readonly DependencyProperty ShownProperty =
+        DependencyProperty.RegisterAttached("Shown", typeof(IReadOnlyList<ColumnState>),
         typeof(RowColumns), new FrameworkPropertyMetadata(Array.Empty<ColumnState>(), FrameworkPropertyMetadataOptions.Inherits,
             (d, _) => (d as RowColumns)?.Rebuild()));
 

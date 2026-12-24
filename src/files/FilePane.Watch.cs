@@ -145,7 +145,8 @@ internal sealed partial class FilePane
         if (sv != null)
         {
             s.Offset = sv.VerticalOffset;
-            int index = Map.On ? Map.FirstAt(sv.VerticalOffset) : Pixels ? (int)(sv.VerticalOffset / Cell.H) * Cols() : (int)sv.VerticalOffset;
+            int index = Map.On ? Map.FirstAt(sv.VerticalOffset) : Pixels ? (int)(sv.VerticalOffset / Cell.H) * Cols()
+                : (int)sv.VerticalOffset;
             if (index > 0 && index < List.Items.Count && List.Items[index] is FileItem top)
                 s.TopPath = top.FullPath;
         }
@@ -187,7 +188,8 @@ internal sealed partial class FilePane
                     break;
                 }
             if (at >= 0)
-                target = Map.On ? Map.Cell(at).Top - (Map.Of(at)?.First == at ? GroupMap.HeaderHeight : 0) : Pixels ? (at / Cols()) * Cell.H : at;
+                target = Map.On ? Map.Cell(at).Top - (Map.Of(at)?.First == at ? GroupMap.HeaderHeight : 0) : Pixels ? (at / Cols()) * Cell.H
+                    : at;
         }
         if (Math.Abs(sv.VerticalOffset - target) < 0.5)
             return;
@@ -310,6 +312,10 @@ internal sealed partial class FilePane
         tab.SyncIfStale();
         if (!shell.Saved.Remove(tab, out var s))
             return;
-        Dispatcher.BeginInvoke(() => { if (ReferenceEquals(tab, Tab) && !shell.IsGone) Restore(s, Keep.Anchor); }, DispatcherPriority.Loaded);
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (ReferenceEquals(tab, Tab) && !shell.IsGone)
+                Restore(s, Keep.Anchor);
+        }, DispatcherPriority.Loaded);
     }
 }

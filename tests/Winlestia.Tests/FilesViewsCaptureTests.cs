@@ -93,7 +93,8 @@ public class FilesViewsCaptureTests
             var now = DateTime.Now;
             var raw = new[]
             {
-                Item("Factures 2026", now, 0, true), Item("Projets", now, 0, true), Item("Compte rendu.docx", now.AddMinutes(-30), 48000, false),
+                Item("Factures 2026", now, 0, true), Item("Projets", now, 0, true),
+                    Item("Compte rendu.docx", now.AddMinutes(-30), 48000, false),
                 Item("Budget prévisionnel.xlsx", now.AddDays(-1), 131000, false), Item("Notes.txt", now.AddDays(-2), 900, false),
                 Item("Maquette accueil.png", now.AddDays(-7), 2300000, false), Item("Bande-annonce.mp4", now.AddDays(-45), 61000000, false),
                 Item("Ambiance.mp3", now.AddDays(-55), 5100000, false), Item("Sauvegarde.zip", now.AddDays(-400), 240000000, false),
@@ -107,7 +108,9 @@ public class FilesViewsCaptureTests
                 return array;
             }
             string demo = Path.Combine(Environment.GetEnvironmentVariable("WINLESTIA_CAPTURE_DIR")!, "claude-groupes-arbre");
-            foreach (var sub in new[] { @"Atelier\Factures 2026", @"Atelier\Projets\Site web", @"Atelier\Projets\Identité visuelle", @"Atelier\Photos de vacances" })
+            foreach (
+                var sub in new[] { @"Atelier\Factures 2026", @"Atelier\Projets\Site web", @"Atelier\Projets\Identité visuelle",
+                    @"Atelier\Photos de vacances" })
                 Directory.CreateDirectory(Path.Combine(demo, sub));
             var tree = (FrameworkElement)Make("WinlestiaFiles.FolderTreeView");
             var host = Panel(tree);

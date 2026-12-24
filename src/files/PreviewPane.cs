@@ -314,7 +314,13 @@ public sealed class PreviewPane : UserControl
         var stack = new StackPanel();
         if (item.Image != null)
         {
-            var image = new Image { Source = item.Image, Height = 96, Stretch = Stretch.Uniform, Margin = new Thickness(0, M3.Pad1, 0, M3.Sp3) };
+            var image = new Image
+            {
+                Source = item.Image,
+                Height = 96,
+                Stretch = Stretch.Uniform,
+                Margin = new Thickness(0, M3.Pad1, 0, M3.Sp3)
+            };
             RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
             stack.Children.Add(image);
         }

@@ -40,7 +40,8 @@ internal sealed class RecoveryGuard
         void Stop();
     }
     static readonly string Suffix = Environment.ProcessId + "-" + Guid.NewGuid().ToString("N");
-    internal static readonly string ReadyName = "Local\\PanneauxGuardReady-" + Suffix, ReleaseName = "Local\\PanneauxGuardRelease-" + Suffix;
+    internal static readonly string ReadyName = "Local\\PanneauxGuardReady-" + Suffix,
+        ReleaseName = "Local\\PanneauxGuardRelease-" + Suffix;
     internal static readonly RecoveryGuard Shared = new(Start);
 
     // Relances automatiques par minute : au-delà, un gardien qui meurt aussitôt n'est plus relancé avant une demande explicite.
@@ -157,7 +158,12 @@ internal sealed class RecoveryGuard
             var release = new EventWaitHandle(false, EventResetMode.ManualReset, ReleaseName);
             ready.Reset();
             release.Reset();
-            var info = new ProcessStartInfo(native ? nativeGuard : Environment.ProcessPath!) { UseShellExecute = false, CreateNoWindow = true };
+            var info = new ProcessStartInfo(native ? nativeGuard
+                : Environment.ProcessPath!)
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
             info.ArgumentList.Add(native ? "--watch-parent" : "--taskbar-guard");
             info.ArgumentList.Add(Environment.ProcessId.ToString());
             if (native)

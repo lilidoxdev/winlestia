@@ -22,7 +22,8 @@ public sealed partial class MainWindow
     {
         var hint = UI.Text(Words.Of("Also: size:>5mb, name:report*, content:word, \u2011type:image",
             "Aussi : taille:>5mo, nom:rapport*, contenu:mot, \u2011type:image",
-            "También: size:>5mb, name:informe*, content:palabra, \u2011type:image", "Также: size:>5mb, name:отчёт*, content:слово, \u2011type:image"),
+            "También: size:>5mb, name:informe*, content:palabra, \u2011type:image", "Также: size:>5mb, name:отчёт*, content:слово, "
+            + "\u2011type:image"),
             M3.FontSmall, UI.Label);
         hint.TextWrapping = TextWrapping.Wrap;
         hint.Margin = new Thickness(M3.Pad1, M3.Pad3, M3.Pad1, 0);
@@ -57,7 +58,8 @@ public sealed partial class MainWindow
             PlacementTarget = filterHost,
             Placement = PlacementMode.Custom,
             CustomPopupPlacementCallback = (popup, target, _) =>
-                new[] { new CustomPopupPlacement(new Point(target.Width - popup.Width, target.Height + M3.Pad2), PopupPrimaryAxis.Horizontal) },
+                new[] { new CustomPopupPlacement(new Point(target.Width - popup.Width, target.Height + M3.Pad2),
+                PopupPrimaryAxis.Horizontal) },
             AllowsTransparency = true,
             StaysOpen = true,
             Child = chipsHost

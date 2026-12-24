@@ -68,7 +68,8 @@ internal static class MenuModel
     // Menu ouvert en un point : vers la droite et le bas, de l'autre côté s'il déborde, toujours dans la zone de travail.
     internal static Rect Place(Point at, Size size, Rect work)
     {
-        double x = at.X + size.Width > work.Right ? at.X - size.Width : at.X, y = at.Y + size.Height > work.Bottom ? at.Y - size.Height : at.Y;
+        double x = at.X + size.Width > work.Right ? at.X - size.Width : at.X, y = at.Y + size.Height > work.Bottom ? at.Y - size.Height
+            : at.Y;
         return Inside(new Point(x, y), size, work);
     }
 

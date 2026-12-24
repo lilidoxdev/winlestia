@@ -91,7 +91,8 @@ public sealed class FilesFolderPrefsTests : IDisposable
     public void Valeurs_inconnues_remplacees_et_champs_futurs_gardes()
     {
         Directory.CreateDirectory(dir.Combine("reglages"));
-        File.WriteAllText(File0, "{\"Futur\":1,\"Folders\":[null,{\"Path\":\"C:\\\\a\",\"View\":\"hologramme\",\"Sort\":\"99\",\"IconSize\":9999,"
+        File.WriteAllText(
+            File0, "{\"Futur\":1,\"Folders\":[null,{\"Path\":\"C:\\\\a\",\"View\":\"hologramme\",\"Sort\":\"99\",\"IconSize\":9999,"
             + "\"Columns\":[null,{\"Id\":\"zz\"}]}]}");
         var p = new FolderPrefs(File0);
         var v = p.Get(@"C:\a");

@@ -21,7 +21,8 @@ public sealed class FilesHomeItemsTests : IDisposable
         internal ManualResetEventSlim? Block;
         internal bool Obey = true;
         public string? RecentDir() => Dir;
-        public LinkTarget? ReadLink(string file) => Links.TryGetValue(Path.GetFileName(file), out var t) ? t : throw new COMException("abîmé");
+        public LinkTarget? ReadLink(string file) => Links.TryGetValue(Path.GetFileName(file), out var t) ? t
+            : throw new COMException("abîmé");
         public bool IsNetwork(string path) => path.StartsWith(@"\\") || path.StartsWith("N:");
         public bool Exists(string path)
         {

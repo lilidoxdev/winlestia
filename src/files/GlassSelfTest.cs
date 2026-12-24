@@ -39,7 +39,8 @@ public sealed partial class MainWindow
             (typeof(App).GetField("healthyTimer", BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)
                 as System.Threading.Timer)?.Dispose();
             MakeDemo(demo);
-            Sidebar.DriveSource = () => new() { (@"C:\", "Système", 182L << 30, 953L << 30), (@"D:\", "Projets et archives", 41L << 30, 931L << 30) };
+            Sidebar.DriveSource = () => new() { (@"C:\", "Système", 182L << 30, 953L << 30), (@"D:\", "Projets et archives", 41L << 30,
+                931L << 30) };
             await sidebar.DevicesChanged();
             Width = 1200;
             Height = 760;
@@ -160,7 +161,8 @@ public sealed partial class MainWindow
             }
             sync.Sort();
             full.Sort();
-            Trace($"{what} : appel médiane {sync[75]:F2} ms, p95 {sync[142]:F2} ; jusqu'au rendu médiane {full[75]:F2} ms, p95 {full[142]:F2}");
+            Trace($"{what} : appel médiane {sync[75]:F2} ms, p95 {sync[142]:F2} ; jusqu'au rendu médiane {full[75]:F2} ms, p95 "
+                + $"{full[142]:F2}");
         }
         double left = Left;
         await Run("déplacement", i => Left = left + i % 50);

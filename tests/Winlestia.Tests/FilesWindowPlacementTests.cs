@@ -41,7 +41,8 @@ public class FilesWindowPlacementTests
     public void Reglage_absent_ou_absurde_donne_la_taille_par_defaut_visible()
     {
         var saved = new SavedPlacement?[] { null, new(0, 0, 0, 0, 96, true), new(0, 0, 800, 600, 0, true),
-            new(int.MaxValue, int.MinValue, int.MaxValue, int.MaxValue, 96, false), new(0, -5000, 800, 600, 96, false), new(100, 100, 9000, 9000, 96, false) };
+            new(int.MaxValue, int.MinValue, int.MaxValue, int.MaxValue, 96, false), new(0, -5000, 800, 600, 96, false),
+            new(100, 100, 9000, 9000, 96, false) };
         Assert.All(saved, s => Inside(WindowPlacement.Resolve(s, One).Bounds, Main));
         Assert.False(WindowPlacement.Resolve(saved[1], One).Maximized);
         // Écran plus petit que la taille minimale.

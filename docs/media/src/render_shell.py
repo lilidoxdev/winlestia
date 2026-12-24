@@ -225,7 +225,8 @@ def child(job_file):
         rep['api'] = str(api[0])
         rep['times']['total'] = round(time.perf_counter() - started, 1)
         Path(job['report']).write_text(json.dumps(rep, ensure_ascii=False, indent=1), encoding='utf-8')
-        ctypes.windll.kernel32.TerminateProcess(ctypes.c_void_p(-1), code)  # sans déchargement des DLL : évite le plantage de shiboken en sortie
+        # sans déchargement des DLL : évite le plantage de shiboken en sortie
+        ctypes.windll.kernel32.TerminateProcess(ctypes.c_void_p(-1), code)
 
     api = [None]
     original_load = f.QQmlApplicationEngine.load
@@ -411,7 +412,9 @@ def child(job_file):
                      ('notes', 90, 254, 352, 352)]
             screen = app.primaryScreen().name()
             key = f'{screen}|{round(W / S)}x{round(H / S)}'
-            items = [{'id': f'w-{n}', 'packageId': f'winlestia.{n}', 'hidden': False, 'settings': {'city': 'Demo City'} if n == 'meteo' else {}, 'state': {},
+                      'geometry': {'screen': key, 'x': x, 'y': y, 'w': w_, 'h': h_,
+                                   'nx': x * S / W, 'ny': y * S / H}}
+                'state': {},
                       'geometry': {'screen': key, 'x': x, 'y': y, 'w': w_, 'h': h_, 'nx': x * S / W, 'ny': y * S / H}}
                      for n, x, y, w_, h_ in boxes]
             data = {'w-systeme': {}, 'w-stockage': {}}
@@ -477,7 +480,8 @@ def child(job_file):
                 opened.discard(event)
             b.update_state({'state': STATE})
             for w in app.allWindows():
-                if w.isVisible() and w not in (b.top, b.dock, b.social_win, b.bookmarks_win) and w.metaObject().className().startswith('DockMenu'):
+                if w.isVisible() and w not in (b.top, b.dock,
+                    b.social_win, b.bookmarks_win) and w.metaObject().className().startswith('DockMenu'):
                     w.hide()
             app.sendEvent(b.dock, QEvent(QEvent.Leave))
             b.shellEvent.emit('dockHide')
@@ -553,7 +557,8 @@ def child(job_file):
             b.walltheme.for_screen = lambda name: theme
             b.update_state({'state': STATE, 'bookmarksItems': {'items': bookmarks, 'version': 1}})
             b.theme_ready()
-            rep['verre'] = {'style': b.glassStyle, 'fonds': b.glassBackdrops, 'glassOpacity': b.glassOpacity, 'glassTintOpacity': round(b.glassTintOpacity, 3),
+            rep['verre'] = {'style': b.glassStyle, 'fonds': b.glassBackdrops, 'glassOpacity': b.glassOpacity,
+                'glassTintOpacity': round(b.glassTintOpacity, 3),
                             'dark': b.dark, 'uiScale': b.uiScale}
             rep['times']['demarrage'] = round(time.perf_counter() - started, 1)
             QTimer.singleShot(1500, step)

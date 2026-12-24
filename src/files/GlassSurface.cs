@@ -21,7 +21,8 @@ internal static class GlassSurface
     // Contour des cartes : aucun sur le verre.
     internal static readonly SolidColorBrush Edge = new();
     // Contour du volet actif : la lumière du liseré, venue du haut, éteinte à mi-hauteur.
-    internal static readonly LinearGradientBrush ActiveEdge = new(new GradientStopCollection { shine, fade }, new Point(.35, 0), new Point(.5, 1));
+    internal static readonly LinearGradientBrush ActiveEdge =
+        new(new GradientStopCollection { shine, fade }, new Point(.35, 0), new Point(.5, 1));
     static SolidColorBrush? witness;
 
     static GlassSurface()

@@ -14,12 +14,14 @@ namespace WinlestiaFiles;
 internal sealed class WindowsDrivePort : IDrivePort
 {
     const uint GENERIC_READ = 0x80000000, GENERIC_WRITE = 0x40000000, SHARE = 3, OPEN_EXISTING = 3;
-    const uint IOCTL_STORAGE_GET_HOTPLUG_INFO = 0x2D0C14, IOCTL_STORAGE_GET_DEVICE_NUMBER = 0x2D1080, IOCTL_STORAGE_MEDIA_REMOVAL = 0x2D4804,
+    const uint IOCTL_STORAGE_GET_HOTPLUG_INFO = 0x2D0C14, IOCTL_STORAGE_GET_DEVICE_NUMBER = 0x2D1080,
+        IOCTL_STORAGE_MEDIA_REMOVAL = 0x2D4804,
         IOCTL_STORAGE_EJECT_MEDIA = 0x2D4808, FSCTL_LOCK_VOLUME = 0x90018, FSCTL_DISMOUNT_VOLUME = 0x90020;
     const int LockTries = 8, LockPauseMs = 250;
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    static extern SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
+    static extern SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security, uint disposition, uint flags,
+        IntPtr template);
     [DllImport("kernel32.dll", SetLastError = true)]
     static extern bool DeviceIoControl(SafeFileHandle device, uint code, byte[]? input, int inputSize, byte[]? output, int outputSize,
         out int returned, IntPtr overlapped);
@@ -58,7 +60,8 @@ internal sealed class WindowsDrivePort : IDrivePort
     {
         using var volume = Open(root, 0);
         var info = new byte[8];
-        return !volume.IsInvalid && DeviceIoControl(volume, IOCTL_STORAGE_GET_HOTPLUG_INFO, null, 0, info, info.Length, out int n, IntPtr.Zero)
+        return !volume.IsInvalid && DeviceIoControl(volume, IOCTL_STORAGE_GET_HOTPLUG_INFO, null, 0, info, info.Length, out int n,
+            IntPtr.Zero)
             && n >= 7 && info[6] != 0;
     }
 
@@ -115,7 +118,8 @@ internal sealed class WindowsDrivePort : IDrivePort
     [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
     static extern int CM_Get_Device_Interface_ListW(in Guid kind, string? device, [Out] char[] list, uint length, uint flags);
     [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
-    static extern int CM_Get_Device_Interface_PropertyW(string path, in PropertyKey key, out uint type, [Out] byte[] value, ref uint size, uint flags);
+    static extern int CM_Get_Device_Interface_PropertyW(string path, in PropertyKey key, out uint type, [Out] byte[] value, ref uint size,
+        uint flags);
     [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] static extern int CM_Locate_DevNodeW(out uint node, string id, uint flags);
     [DllImport("cfgmgr32.dll")] static extern int CM_Get_Parent(out uint parent, uint node, uint flags);
     [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
@@ -152,7 +156,8 @@ internal sealed class WindowsDrivePort : IDrivePort
     static int DeviceNumber(SafeFileHandle handle)
     {
         var data = new byte[12];
-        return !handle.IsInvalid && DeviceIoControl(handle, IOCTL_STORAGE_GET_DEVICE_NUMBER, null, 0, data, data.Length, out int n, IntPtr.Zero)
+        return !handle.IsInvalid && DeviceIoControl(handle, IOCTL_STORAGE_GET_DEVICE_NUMBER, null, 0, data, data.Length, out int n,
+            IntPtr.Zero)
             && n >= 8 ? BitConverter.ToInt32(data, 4) : -1;
     }
 
@@ -195,17 +200,22 @@ internal sealed class WindowsDrivePort : IDrivePort
         return !p.WaitForExit(30000) ? 1460 /* ERROR_TIMEOUT */ : p.ExitCode == 0 ? 0 : 5;
     }
 
-    public DriveOutcome FormatDialog(IntPtr owner, string root) => SHFormatDrive(owner, (uint)(root[0] - 'A'), 0xFFFF /* format par défaut */, 0) switch
-    {
-        0xFFFFFFFE => DriveOutcome.Cancelled,
-        0xFFFFFFFF or 0xFFFFFFFD => DriveOutcome.Failed,
-        _ => DriveOutcome.Done
-    };
+    public DriveOutcome FormatDialog(IntPtr owner, string root) =>
+        SHFormatDrive(owner, (uint)(root[0] - 'A'), 0xFFFF /* format par défaut */, 0) switch
+        {
+            0xFFFFFFFE => DriveOutcome.Cancelled,
+            0xFFFFFFFF or 0xFFFFFFFD => DriveOutcome.Failed,
+            _ => DriveOutcome.Done
+        };
 
     // Par le shell : dfrgui et cleanmgr demandent eux-mêmes leur élévation.
     public void Launch(string systemProgram, string arguments)
     {
-        using var p = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, systemProgram), arguments) { UseShellExecute = true });
+        using var p = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, systemProgram),
+            arguments)
+        {
+            UseShellExecute = true
+        });
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]

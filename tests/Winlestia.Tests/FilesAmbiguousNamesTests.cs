@@ -82,7 +82,8 @@ public sealed class FilesAmbiguousNamesTests : IDisposable
             "définitive" => FileOps.Delete(IntPtr.Zero, paths, true, none),
             "déplacement" => FileOps.Copy(IntPtr.Zero, paths, P("dest"), true, none),
             "copie" => FileOps.Copy(IntPtr.Zero, paths, P("dest"), false, none),
-            "série" => FileOps.RenameMany(IntPtr.Zero, paths.Select(p => new RenamePair(p, p.TrimEnd('.', ' ') + "-neuf")).ToList(), () => none),
+            "série" => FileOps.RenameMany(IntPtr.Zero, paths.Select(p => new RenamePair(p, p.TrimEnd('.', ' ') + "-neuf")).ToList(), () =>
+            none),
             "transfert" => FileOps.Transfer(IntPtr.Zero, paths.Select((p, i) => (p, P("dest\\" + i))).ToList(), true, none),
             _ => FileOps.Rename(IntPtr.Zero, paths[0], "neuf", none)
         };
@@ -143,7 +144,8 @@ public sealed class FilesAmbiguousNamesTests : IDisposable
             asked.Photos[path] = photo;
         var journal = new UndoJournal();
         journal.Record(asked);
-        await Refuses("x.", async () => (await journal.UndoAsync(new(() => IntPtr.Zero, () => new HashSet<string>(), _ => false)))!.Value.Result!);
+        await Refuses("x.", async () => (await journal.UndoAsync(new(() => IntPtr.Zero, () => new HashSet<string>(), _ =>
+            false)))!.Value.Result!);
     }
 
     [Fact]
@@ -189,7 +191,8 @@ public sealed class FilesAmbiguousNamesTests : IDisposable
         if (original == "x.")
             Directory.Delete(P("x"), true);   // la place du voisin est libre : il renaîtrait sous un autre nom
         var before = State();
-        Assert.Throws<IOException>(() => new RecycleBinFiles(() => Array.Empty<string>()).Restore(new RecycledItem(P("$Rab.txt"), P("$Iab.txt"), P(original), default, 4,
+        Assert.Throws<IOException>(() => new RecycleBinFiles(() =>
+            Array.Empty<string>()).Restore(new RecycledItem(P("$Rab.txt"), P("$Iab.txt"), P(original), default, 4,
             false)));
         Assert.Equal(before, State());
     }

@@ -178,8 +178,10 @@ public class ExplorerTakeoverTests
         string dir = Directory.CreateTempSubdirectory("wl-takeover").FullName, exe = Path.Combine(dir, "Winlestia.Files.exe");
         File.WriteAllText(exe, "x");
         var o = new HandlerOptions { ClassesPath = root + @"\Classes", BackupPath = Path.Combine(dir, "b.json"), Notify = false };
-        string? Default() { using var k = Registry.CurrentUser.OpenSubKey(o.ClassesPath + @"\Directory\shell"); return k?.GetValue("") as string; }
-        void Choose(string verb) { using var k = Registry.CurrentUser.CreateSubKey(o.ClassesPath + @"\Directory\shell"); k.SetValue("", verb); }
+        string? Default() { using var k = Registry.CurrentUser.OpenSubKey(o.ClassesPath + @"\Directory\shell");
+            return k?.GetValue("") as string; }
+        void Choose(string verb) { using var k = Registry.CurrentUser.CreateSubKey(o.ClassesPath + @"\Directory\shell");
+            k.SetValue("", verb); }
         try
         {
             Assert.True(FilesHandler.Register(o, exe).Ok);

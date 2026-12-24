@@ -39,7 +39,8 @@ public class LocalSendHardeningTests
         {
             var files = new JsonObject();
             for (int i = 1; i <= count; i++)
-                files["f" + i] = new JsonObject { ["id"] = "f" + i, ["fileName"] = "f" + i + ".bin", ["size"] = size, ["fileType"] = "x/y" };
+                files["f" + i] = new JsonObject { ["id"] = "f" + i, ["fileName"] = "f" + i + ".bin", ["size"] =
+                    size, ["fileType"] = "x/y" };
             var body = new JsonObject
             {
                 ["info"] = new JsonObject { ["alias"] = "Pixel", ["deviceType"] = "mobile", ["fingerprint"] = "peer-fp-1" },
@@ -61,7 +62,8 @@ public class LocalSendHardeningTests
             Assert.Equal(200, (int)reply.StatusCode);
             var plan = JsonNode.Parse(await reply.Content.ReadAsStringAsync())!;
             return Enumerable.Range(1, count)
-                .Select(i => $"upload?sessionId={(string)plan["sessionId"]!}&fileId=f{i}&token={(string)plan["files"]!["f" + i]!}").ToList();
+                .Select(i => $"upload?sessionId={(string)plan["sessionId"]!}&fileId=f{i}&token={(string)plan["files"]!["f" + i]!}")
+                .ToList();
         }
 
         internal async Task<SslStream> Raw(string url, int length)

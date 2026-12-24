@@ -1,7 +1,8 @@
 """Turns the renders of render_shell.py (and render_files.py) into the README WebP images.
 
 Usage: python docs/media/src/compose_images.py <renders dir> [--files <shots dir>] [name ...]
-<renders dir> is the --out directory of render_shell.py, <shots dir> is <work>/run/shots of render_files.py. No name = every image whose sources exist.
+<renders dir> is the --out directory of render_shell.py, <shots dir> is <work>/run/shots of render_files.py.
+No name = every image whose sources exist.
 """
 import io
 import sys

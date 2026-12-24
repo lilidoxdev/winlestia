@@ -21,7 +21,8 @@ internal sealed partial class FilePane : UserControl
 {
     // ---- liste, en-tête, états vides ----
     internal readonly BulkListBox List = new();
-    internal readonly Border Host = new() { Background = Brushes.Transparent };   // sensible partout (dépôt, clic droit) ; liste, page « Ce PC » ou état vide
+    // sensible partout (dépôt, clic droit) ; liste, page « Ce PC » ou état vide
+    internal readonly Border Host = new() { Background = Brushes.Transparent };
     internal readonly TextBlock Status = UI.Text("", M3.FontSmall, UI.Label);
     internal readonly TextBlock?[] Chevrons = new TextBlock?[Enum.GetValues<SortColumn>().Length];
     internal Grid ListHost = null!, HeaderGrid = null!;
@@ -167,7 +168,8 @@ internal sealed partial class FilePane : UserControl
         frame.Child = grid;
     }
 
-    // Deux volets : chacun sa carte, l'actif plus marqué (GlassSurface), la cible d'un dépôt cernée par l'accent. Un seul : rien, la carte commune suffit.
+    // Deux volets : chacun sa carte, l'actif plus marqué (GlassSurface), la cible d'un dépôt cernée par l'accent. Un seul : rien,
+    // la carte commune suffit.
     internal void PaintFrame(bool dual, bool active, bool target)
     {
         // La sélection du volet inactif reste visible, en retrait : les commandes ne portent pas sur elle.

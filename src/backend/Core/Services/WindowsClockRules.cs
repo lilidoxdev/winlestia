@@ -76,5 +76,6 @@ internal static class WindowsClockRules
         _ => null
     };
 
-    internal static string ResultFor(int code) => code == Ok ? "ok" : code == Declined ? "declined" : code == Pending ? "unknown" : "failed";
+    internal static string ResultFor(int code) => code == Ok ? "ok" : code == Declined ? "declined" : code == Pending ? "unknown"
+        : "failed";
 }

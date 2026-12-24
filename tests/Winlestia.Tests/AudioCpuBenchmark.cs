@@ -28,7 +28,8 @@ public class AudioCpuBenchmark
         {
             var watch = Stopwatch.StartNew();
             mixer.Refresh();
-            lines.Add($"first refresh {watch.Elapsed.TotalMilliseconds:F1} ms, apps {mixer.Applications.Length}, devices {mixer.Devices.Length}");
+            lines.Add($"first refresh {watch.Elapsed.TotalMilliseconds:F1} ms, apps {mixer.Applications.Length}, devices "
+                + $"{mixer.Devices.Length}");
             foreach (var (name, method) in new[] { ("session scan", "Scan"), ("device open", "OpenDevices") })
             {
                 var m = typeof(AudioMixer).GetMethod(method, BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static);

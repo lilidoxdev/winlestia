@@ -17,11 +17,18 @@ internal static class ViewZoom
     static readonly (ViewMode Mode, int Icon)[] steps =
     {
         (ViewMode.Content, 0), (ViewMode.Tiles, 0), (ViewMode.Details, 0), (ViewMode.List, 0), (ViewMode.Small, 0),
-        (ViewMode.Medium, Medium), (ViewMode.Medium, 86), (ViewMode.Large, Large), (ViewMode.Large, 136), (ViewMode.Huge, 176), (ViewMode.Huge, Huge)
+        (ViewMode.Medium, Medium), (ViewMode.Medium, 86), (ViewMode.Large, Large), (ViewMode.Large, 136), (ViewMode.Huge, 176),
+        (ViewMode.Huge, Huge)
     };
 
     internal static bool IsIcon(ViewMode mode) => mode is ViewMode.Medium or ViewMode.Large or ViewMode.Huge;
-    internal static int Standard(ViewMode mode) => mode switch { ViewMode.Medium => Medium, ViewMode.Large => Large, ViewMode.Huge => Huge, _ => 0 };
+    internal static int Standard(ViewMode mode) => mode switch
+    {
+        ViewMode.Medium => Medium,
+        ViewMode.Large => Large,
+        ViewMode.Huge => Huge,
+        _ => 0
+    };
 
     // Taille d'icône utilisable : celle demandée si c'est un cran de cette vue, sinon la taille normale de la vue.
     internal static int Icon(ViewMode mode, int asked) => Array.IndexOf(steps, (mode, asked)) >= 0 ? asked : Standard(mode);

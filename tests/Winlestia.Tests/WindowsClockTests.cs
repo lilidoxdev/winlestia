@@ -14,12 +14,14 @@ public class WindowsClockTests
     static TimeZoneInfo Paris() => TimeZoneInfo.FindSystemTimeZoneById("Romance Standard Time");
 
     const string Head = "-NoProfile -NonInteractive -Command \"$ErrorActionPreference='Stop';$env:PSModulePath=$PSHOME+'\\Modules';";
-    const string Parameters = @"$p=[Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SYSTEM\CurrentControlSet\Services\W32Time\Parameters',$true);";
+    const string Parameters = @"$p=[Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SYSTEM\CurrentControlSet"
+        + @"\Services\W32Time\Parameters',$true);";
 
     [Fact]
     public void ElevatesOnlyWindowsPowerShellWithFixedCommands()
     {
-        Assert.Equal(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"), WindowsClockElevated.PowerShellPath);
+        Assert.Equal(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
+            WindowsClockElevated.PowerShellPath);
         Assert.Equal(Head + @"$x=7;try{$s=[Environment]::SystemDirectory;$w=$s+'\w32tm.exe';" + Parameters
             + "$p.SetValue('Type','NoSync');$x=0;$null=& $w /config /update;}catch{};exit $x\"",
             WindowsClockElevated.SetAuto(false, false, null));

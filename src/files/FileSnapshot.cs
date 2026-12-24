@@ -96,7 +96,8 @@ internal sealed record FileSnapshot(bool Exists, bool IsDir, (ulong Volume, ulon
             while (todo.Count > 0)
             {
                 var (dir, prefix) = todo.Pop();
-                foreach (var e in dir.EnumerateFileSystemInfos("*", new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false }))
+                foreach (var e in dir.EnumerateFileSystemInfos("*",
+                    new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false }))
                 {
                     if (++count > MaxEntries)
                         return (count, size, hash, false);
@@ -135,7 +136,8 @@ internal sealed record FileSnapshot(bool Exists, bool IsDir, (ulong Volume, ulon
     }
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    static extern SafeFileHandle CreateFileW(string name, uint access, FileShare share, IntPtr security, FileMode mode, uint flags, IntPtr template);
+    static extern SafeFileHandle CreateFileW(string name, uint access, FileShare share, IntPtr security, FileMode mode, uint flags,
+        IntPtr template);
     [DllImport("kernel32.dll", SetLastError = true)]
     static extern bool GetFileInformationByHandleEx(SafeFileHandle file, int kind, out FileIdInfo info, int size);
 

@@ -28,7 +28,13 @@ internal sealed partial class FilePane
         if (page == null)
         {
             pageBody = new StackPanel { Margin = new Thickness(Metrics.WindowPad + 4, Metrics.WindowPad + 4, 4, Metrics.WindowPad) };
-            page = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = pageBody, Background = Brushes.Transparent, Focusable = false };
+            page = new ScrollViewer
+            {
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Content = pageBody,
+                Background = Brushes.Transparent,
+                Focusable = false
+            };
             page.SizeChanged += (_, _) => pageGrids.ForEach(g => Fit(page, g));
             WirePageMenu(page);
         }
@@ -76,7 +82,8 @@ internal sealed partial class FilePane
         if (cancel.IsCancellationRequested || shell.IsGone)
             return;
         static string Key(string p) => p.TrimEnd('\\');
-        var pinned = QuickAccess.Entries.Select(q => new HomeFolder(q.Path, string.IsNullOrEmpty(q.Label) ? shell.PlaceName(q.Path) : q.Label, true))
+        var pinned = QuickAccess.Entries.Select(q => new HomeFolder(q.Path, string.IsNullOrEmpty(q.Label) ? shell.PlaceName(q.Path)
+            : q.Label, true))
             .Concat(known.Where(f => f.Pinned)).DistinctBy(f => Key(f.Path), StringComparer.OrdinalIgnoreCase).ToList();
         var seen = pinned.Select(f => Key(f.Path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         FolderSection(Words.Of("Pinned", "Épinglés", "Anclados", "Закреплённые"), pinned);
@@ -103,13 +110,15 @@ internal sealed partial class FilePane
         foreach (var library in found)
             FolderSection(library.Name, library.Folders.Select(f => new HomeFolder(f, shell.PlaceName(f), false)).ToList());
         if (found.Count == 0)
-            pageBody!.Children.Add(Hint(Words.Of("No library on this account.", "Aucune bibliothèque sur ce compte.", "No hay bibliotecas en esta cuenta.",
+            pageBody!.Children.Add(
+                Hint(Words.Of("No library on this account.", "Aucune bibliothèque sur ce compte.", "No hay bibliotecas en esta cuenta.",
                 "В этой учётной записи нет библиотек.")));
     }
 
     Button PageLink(string text, Action action)
     {
-        var b = UI.Flat(UI.Text(text, M3.FontSmall, UI.White), Metrics.CommandHeight, new CornerRadius(Metrics.CommandHeight / 2), UI.T(M3Role.OnSurface, 10));
+        var b = UI.Flat(UI.Text(text, M3.FontSmall, UI.White), Metrics.CommandHeight, new CornerRadius(Metrics.CommandHeight / 2),
+            UI.T(M3Role.OnSurface, 10));
         b.HorizontalAlignment = HorizontalAlignment.Left;
         b.Padding = new Thickness(M3.Sp4, 0, M3.Sp4, 0);
         b.Margin = new Thickness(0, M3.Pad4, 0, 0);
@@ -206,7 +215,12 @@ internal sealed partial class FilePane
         DockPanel.SetDock(icon, Dock.Left);
         row.Children.Add(icon);
         row.Children.Add(texts);
-        var card = new PageButton(row, name, path) { MinHeight = 64, Padding = new Thickness(16, M3.Pad3, 16, M3.Pad3), Margin = new Thickness(0, 0, Metrics.CardGap, Metrics.CardGap) };
+        var card = new PageButton(row, name, path)
+        {
+            MinHeight = 64,
+            Padding = new Thickness(16, M3.Pad3, 16, M3.Pad3),
+            Margin = new Thickness(0, 0, Metrics.CardGap, Metrics.CardGap)
+        };
         card.Open += tab => { if (tab) shell.OpenInNewTab(path); else Current.Go(path); };
         card.Menu += () => shell.ShowPlaceMenu(path, false);
         return card;
@@ -221,7 +235,8 @@ internal sealed partial class FilePane
         icon.HorizontalAlignment = HorizontalAlignment.Left;
         icon.VerticalAlignment = VerticalAlignment.Center;
         var grid = new Grid();
-        foreach (var width in new[] { new GridLength(32), new GridLength(3, GridUnitType.Star), new GridLength(3, GridUnitType.Star), GridLength.Auto })
+        foreach (var width in new[] { new GridLength(32), new GridLength(3, GridUnitType.Star), new GridLength(3, GridUnitType.Star),
+            GridLength.Auto })
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
         void Put(UIElement e, int column)
         {
@@ -234,7 +249,12 @@ internal sealed partial class FilePane
         folder.Margin = new Thickness(M3.Sp4, 0, M3.Sp4, 0);
         Put(folder, 2);
         Put(Trimmed(L.DateTime(item.Modified), UI.Label), 3);
-        var row = new PageButton(grid, file.Name, file.Path, false) { Height = 40, Padding = new Thickness(M3.Pad4, 0, M3.Pad4, 0), Margin = new Thickness(-M3.Pad4, 0, Metrics.CardGap - M3.Pad4, 0) };
+        var row = new PageButton(grid, file.Name, file.Path, false)
+        {
+            Height = 40,
+            Padding = new Thickness(M3.Pad4, 0, M3.Pad4, 0),
+            Margin = new Thickness(-M3.Pad4, 0, Metrics.CardGap - M3.Pad4, 0)
+        };
         row.Open += _ => shell.Open(item);
         row.Menu += () => shell.ShowPlaceMenu(file.Path, true);
         return row;

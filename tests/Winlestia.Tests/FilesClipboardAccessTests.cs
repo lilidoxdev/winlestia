@@ -14,7 +14,8 @@ namespace Winlestia.Tests;
 public sealed class FilesClipboardAccessTests : IDisposable
 {
     static readonly ClipFiles Busy = new(ClipState.Busy, Array.Empty<string>()), Some = new(ClipState.Done, new[] { @"C:\a" }, 2, 7);
-    readonly (Func<IntPtr, ClipFiles>, Func<IntPtr, (uint, byte[])[], uint?, ClipTurn, ClipWrite>) real = (ClipboardAccess.Source, ClipboardAccess.Sink);
+    readonly (Func<IntPtr, ClipFiles>, Func<IntPtr, (uint, byte[])[], uint?, ClipTurn, ClipWrite>) real = (ClipboardAccess.Source,
+        ClipboardAccess.Sink);
 
     public void Dispose()
     {

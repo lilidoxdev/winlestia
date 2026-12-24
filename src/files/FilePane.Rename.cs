@@ -66,7 +66,8 @@ internal sealed partial class FilePane
         {
             ClickArm++;
             Pressed = null;
-            if (MainWindow.OnCheckBox(e.OriginalSource) || e.OriginalSource is not DependencyObject src || ItemsControl.ContainerFromElement(List, src) is not ListBoxItem
+            if (MainWindow.OnCheckBox(e.OriginalSource) || e.OriginalSource is not DependencyObject src
+                || ItemsControl.ContainerFromElement(List, src) is not ListBoxItem
                 {
                     DataContext: FileItem item
                 })
@@ -77,7 +78,8 @@ internal sealed partial class FilePane
         };
         List.PreviewMouseLeftButtonUp += (_, _) =>
         {
-            if (FilesSettings.Data.SingleClick || Pressed is not { alone: true, onName: true } p || List.SelectedItems.Count != 1 || !ReferenceEquals(List.SelectedItem,
+            if (FilesSettings.Data.SingleClick || Pressed is not { alone: true, onName: true } p || List.SelectedItems.Count != 1
+                || !ReferenceEquals(List.SelectedItem,
                 p.item))
                 return;
             MainWindow.Fire(() => SlowClick(p.item));
@@ -110,7 +112,8 @@ internal sealed partial class FilePane
         int arm = ++ClickArm;
         // une seule fois ; tout clic / touche / double clic incrémente clickArm et l'annule
         await Task.Delay((int)GetDoubleClickTime() + 120);
-        if (arm == ClickArm && Shown && shell.IsActivePane(this) && List.SelectedItems.Count == 1 && ReferenceEquals(List.SelectedItem, item))
+        if (arm == ClickArm && Shown && shell.IsActivePane(this) && List.SelectedItems.Count == 1
+            && ReferenceEquals(List.SelectedItem, item))
             BeginRename(item);
     }
 

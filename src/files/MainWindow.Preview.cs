@@ -76,7 +76,8 @@ public sealed partial class MainWindow
         {
             if (e.Key is not (Key.Left or Key.Right))
                 return;
-            SizePreview(previewHost.Width - Metrics.Gap + (e.Key == Key.Left ? previewGrip.KeyboardIncrement : -previewGrip.KeyboardIncrement));
+            SizePreview(previewHost.Width - Metrics.Gap + (e.Key == Key.Left ? previewGrip.KeyboardIncrement
+                : -previewGrip.KeyboardIncrement));
             e.Handled = true;
         };
         var grid = new Grid();
@@ -87,7 +88,8 @@ public sealed partial class MainWindow
         grid.Children.Add(preview);
         previewHost.Child = grid;
         PaintPanes();     // le volet d'aperçu prend les surfaces du verre
-        AutomationProperties.SetName(previewGrip, Words.Of("Preview pane width", "Largeur du volet d’aperçu", "Ancho del panel de vista previa",
+        AutomationProperties.SetName(previewGrip,
+            Words.Of("Preview pane width", "Largeur du volet d’aperçu", "Ancho del panel de vista previa",
             "Ширина области просмотра"));
         FileOps.Starting += ReleasePreview;
         Closed += (_, _) => FileOps.Starting -= ReleasePreview;

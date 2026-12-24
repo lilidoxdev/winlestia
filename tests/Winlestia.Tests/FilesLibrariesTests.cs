@@ -13,9 +13,13 @@ public class FilesLibrariesTests
     {
         using var dir = new TempDir();
         string file = dir.Combine("Projets.library-ms");
-        string One(string url) => "<searchConnectorDescription><simpleLocation><url>" + url + "</url></simpleLocation></searchConnectorDescription>";
-        File.WriteAllText(file, "<?xml version=\"1.0\"?><libraryDescription xmlns=\"http://schemas.microsoft.com/windows/2009/library\"><searchConnectorDescriptionList>"
-            + One(@"C:\A\") + One(@"c:\a") + One("mapi://x") + One("knownfolder:{pas-un-guid}") + One("knownfolder:{FDD39AD0-238F-46AF-ADB4-6C85480369C7}")
+        string One(string url) => "<searchConnectorDescription><simpleLocation><url>" + url
+            + "</url></simpleLocation></searchConnectorDescription>";
+        File.WriteAllText(
+            file, "<?xml version=\"1.0\"?><libraryDescription "
+            + "xmlns=\"http://schemas.microsoft.com/windows/2009/library\"><searchConnectorDescriptionList>"
+            + One(@"C:\A\") + One(@"c:\a") + One("mapi://x") + One("knownfolder:{pas-un-guid}")
+            + One("knownfolder:{FDD39AD0-238F-46AF-ADB4-6C85480369C7}")
             + "</searchConnectorDescriptionList></libraryDescription>");
         var folders = Libraries.Folders(file);
         Assert.Equal(@"C:\A", folders[0]);
