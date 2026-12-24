@@ -167,7 +167,7 @@ Limites : ZIP ≤ 5 Mio, décompressé ≤ 20 Mio, ≤ 200 entrées, profondeur 
   - `chart` : `series` (expression vers un tableau de nombres ou de `[t, v]`), `variant` (`line|area|bars`), `axes` (bool), `period` (texte), `color` (rôle de palette).
   - `stat` : `value`, `label`, `delta` (nombre signé, coloré selon le signe).
   - `progress` : `value` (0..1), `variant` (`ring|bar`), `label`.
-  - `dots` : `matrix` (expression vers un tableau 2D de 0..1) ou `pattern` (`pulse|ripple|torus` animé seulement si visible), `shape` (`circle|square`).
+  - `dots` : `matrix` (expression vers un tableau 2D de 0..1) ou `pattern` (`pulse|ripple|torus` animé au survol ou pendant une lecture audio, fixe au repos), `shape` (`circle|square`).
   - `buttons` : `options` (`[{ value, label }]`), `bind` (`state.<clé>`).
   - `spacer`, `divider`.
 - **Expressions** : `{{ chemin | filtre:arg }}` dans les chaînes. Chemins : `settings.*`, `state.*`, `data.<source>.*`, `now`, `instance.width`, `instance.height`. Filtres : `number:n`, `currency:EUR`, `percent:n`, `date:motif`, `upper`, `lower`, `default:valeur`, `last`, `first`, `delta` (variation relative entre premier et dernier élément d'une série). Conditions (`visibleWhen`, `enabledWhen`) : comparaisons `== != < <= > >=`, `&&`, `||`, `!`, littéraux. Aucune autre évaluation.

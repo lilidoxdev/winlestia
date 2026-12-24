@@ -1,10 +1,18 @@
 # Illustrations
 
-The images in this folder, the banner in `docs/media/` and the two videos are **motion-design illustrations made in HTML/CSS**. They are not screen captures of a running Winlestia. Layout, spacing, labels and colours follow the v0.9.0 QML sources; app icons are neutral stand-ins and the sample values (name "Alex", weather, readings) are placeholders.
+**`v2-*.webp`, `../media/banner.webp` and `../media/demo-preview.webp`** are renders of the real Winlestia 2.0 interface (the QML shell and the Winlestia Files application) with demo data: a user named "Alex", a "Demo network", made-up apps, tracks, folders and readings, and the wallpapers in `docs/media/src/`. They are rendered off screen on a private desktop, so what Windows normally draws is composed by the scripts: the wallpaper, the blur behind the panels and the context menus. The banner adds a title card and the animation is a cross-fade between still renders.
 
-Everything is generated from `docs/media/src/`:
+The other images here and the two videos are older **motion-design illustrations made in HTML/CSS** (v0.9.0 design), not captures of a running Winlestia.
 
-- Stills: `docs/media/src/render.ps1` composes each page from `tokens*.css`, `components.css` and `fragments/*.html`, renders it with headless Microsoft Edge and writes WebP files here (and `banner.webp` in `docs/media/`).
-- Videos: `render.ps1 -Shots`, then `python docs/media/src/video/build_scene.py`, then `python docs/media/src/video/capture.py --size 1920x1080 --seconds 28.8 --audio <theme.wav> --out ...`. `capture.py` drives Edge over the DevTools protocol, one frame per `render(t)` call, and encodes with ffmpeg.
+## Regenerating
 
-Requirements: Windows, Microsoft Edge, ffmpeg in PATH, Python with `websocket-client`. Font: Rubik (OFL), see `THIRD_PARTY_NOTICES.md`.
+With the test venv (PySide6 and Pillow), Windows, Microsoft Edge and, for Winlestia Files, the .NET 8 SDK:
+
+```
+python docs/media/src/render_shell.py --out <renders> [--scene ...] [--wall aurora,teal,warm] [--style profond] [--export <walls>]
+python docs/media/src/render_files.py --walls <walls> --work <scratch> --build
+python docs/media/src/render_files.py --walls <walls> --work <scratch>
+python docs/media/src/compose_images.py <renders> --files <scratch>/run/shots
+```
+
+`<walls>` needs two exports, one as is and one with `--theme clair`. Render the `dock` scene before the desktop scenes so app icons are loaded. Older stills and videos: `docs/media/src/render.ps1` and `docs/media/src/video/`. Font: Rubik (OFL), see `THIRD_PARTY_NOTICES.md`.

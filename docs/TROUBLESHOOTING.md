@@ -7,7 +7,7 @@ Paths below assume the default install in `%LOCALAPPDATA%\Programs\Winlestia`. P
 Winlestia hides the Windows taskbar while it runs. Try these in order, stopping at the first one that works. (Versions before 1.0.4 named the executable `Panneaux.Glass.exe`; use that name instead of `Winlestia.exe` below if that is what your `Glass-v5` folder contains.)
 
 1. **Wait a few seconds.** A separate watchdog process restores the taskbar if the shell is stopped or crashes.
-2. **Press Ctrl+Alt+Backspace.** This runs the independent rescue tool: it stops Winlestia, removes its `WinlestiaShell` start-up task (and the `Panneaux` Run value if one is still present, saving a copy first) and brings back the Desktop icons. The taskbar itself comes back through the watchdog once Winlestia has stopped.
+2. **Press Ctrl+Alt+Backspace.** This runs the independent rescue tool: it stops Winlestia, removes its `WinlestiaShell` start-up task (and the `Panneaux` Run value if one is still present, saving a copy first) and brings back the Desktop icons. The taskbar itself comes back through the watchdog once Winlestia has stopped. If the Winlestia lock screen is up, the same keys also lock Windows.
 3. **Start menu, "Restaurer la barre des tâches Windows"** (created if you left the Start menu option ticked at setup).
 4. **Run `RETABLIR_BARRE_WINDOWS.exe`** from `%LOCALAPPDATA%\Programs\Winlestia\Glass-v5`.
 5. **From a terminal:** `"%LOCALAPPDATA%\Programs\Winlestia\Glass-v5\Winlestia.exe" --restore-taskbar`
@@ -28,7 +28,7 @@ With "Hide the taskbar" unchecked (Settings > Docks and panels), the dock is a s
 
 ## The dock is not visible
 
-The dock auto-hides. Move the pointer to the bottom edge of the screen. The Windows key opens the Start menu, not the dock.
+The dock auto-hides. Move the pointer to the bottom edge of the screen. The Windows key opens the search palette by default, not the dock.
 
 ## Desktop icons are missing or the desktop looks broken
 

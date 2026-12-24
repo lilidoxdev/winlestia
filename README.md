@@ -8,11 +8,11 @@
 
 <a href="https://discord.gg/5jXv7NRj3Q"><img src="https://img.shields.io/badge/Join%20our%20Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join the Winlestia Discord server" height="40"></a>
 
-[![Release](https://img.shields.io/github/v/release/lilidoxdev/winlestia?style=flat-square)](https://github.com/lilidoxdev/winlestia/releases/tag/v1.0.4)
+[![Release](https://img.shields.io/github/v/release/lilidoxdev/winlestia?style=flat-square)](https://github.com/lilidoxdev/winlestia/releases/latest)
 [![License](https://img.shields.io/github/license/lilidoxdev/winlestia?style=flat-square)](LICENSE)
 [![Windows 11](https://img.shields.io/badge/Windows-11-0078D4?style=flat-square)](docs/INSTALL.md)
 
-[Download WinlestiaSetup.exe](https://github.com/lilidoxdev/winlestia/releases/latest) · [Release 1.0.4](https://github.com/lilidoxdev/winlestia/releases/tag/v1.0.4) · [Install guide](docs/INSTALL.md) · [Shortcuts](docs/SHORTCUTS.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Discord](https://discord.gg/5jXv7NRj3Q)
+[Download WinlestiaSetup.exe](https://github.com/lilidoxdev/winlestia/releases/latest) · [2.0.0 release notes](docs/RELEASE-NOTES-2.0.0.md) · [Install guide](docs/INSTALL.md) · [Shortcuts](docs/SHORTCUTS.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Discord](https://discord.gg/5jXv7NRj3Q)
 
 </div>
 
@@ -20,63 +20,41 @@ Winlestia replaces the surface of Windows 11 (taskbar, panels, launcher), not th
 glass panels and desktop widgets (Winjets) sit on top of your normal desktop. Your files, windows and wallpaper stay where they are.
 
 It is a port of [Caelestia](https://github.com/caelestia-dots/shell), its visual reference. The interface uses Qt Quick, and a .NET 8 service
-handles the Windows side. Version 1.0 is the first stable release.
+handles the Windows side. The current version is 2.0.0.
 
-<img src="docs/illustrations/desktop.webp" alt="Winlestia on a Windows 11 desktop" width="100%">
+<img src="docs/illustrations/v2-desktop.webp" alt="Winlestia desktop with the dashboard open, the dock, the bookmark rail and the social rail" width="100%">
 
 ## Colour follows your wallpaper
 
 With the **Automatic** theme, the colours of the panels are derived from the current wallpaper. Change the wallpaper and the shell is recoloured.
 A fresh install uses the **Porcelain** theme (light, warm), which is fixed and does not follow the wallpaper. To switch, open Settings
 (Customize), then Appearance, then Theme, and select **Automatic**. The Automatic theme starts with a glass transparency of 5 %, adjustable in
-Settings. Glass blur comes from Windows itself.
+Settings. The glass is computed from your wallpaper, in four styles: Deep (default), Frosted, Light and Classic. Panels placed over a window show
+the blurred wallpaper, not the window behind them. Classic uses the blur provided by Windows.
 
-<img src="docs/illustrations/palette-1.0.webp" alt="Palette derived from the wallpaper" width="100%">
+<img src="docs/illustrations/v2-palette.webp" alt="The dashboard on three wallpapers (aurora, teal, warm): the interface colours follow each one" width="100%">
 
 The optional terminal integration applies the same palette to Command Prompt (see the Terminal entry in [More](#more)).
 
 ## Demo
 
-<a href="docs/media/winlestia-showcase-16x9.mp4"><img src="docs/media/demo-preview.webp" alt="Winlestia demo: dashboard, workspaces, dock, tools, settings and a wallpaper change that recolours the shell" width="100%"></a>
+<img src="docs/media/demo-preview.webp" alt="Winlestia demo: desktop, Winjets, wallpaper switcher, other wallpapers and lock screen" width="100%">
 
-[Watch the 16:9 video](docs/media/winlestia-showcase-16x9.mp4) · [Vertical 9:16 version](docs/media/winlestia-vertical-9x16.mp4)
+The interface images on this page show the real Winlestia interface and the real Winlestia Files, rendered with demonstration data; the wallpaper
+and the blur are recomposed (see [docs/illustrations](docs/illustrations/README.md)).
 
-The images and videos in this page are motion-design illustrations made in HTML/CSS. They are not screen captures
-(see [docs/illustrations](docs/illustrations/README.md)).
+## What is new in 2.0
 
-## What is new in 1.0.4
+- **Glass**: a new material for panels, docks, menus and desktop cards, computed from the wallpaper. Four styles in Settings > Personalisation: Profond (default), Givré, Clair and Classique.
+- **Windows key**: on its own it now opens the search palette, fullscreen included. Settings offers other targets, or leaves the key to Windows.
+- **Search**: tolerates typos in app names, opens typed paths, `shell:` folders and web addresses, runs Windows commands like Win+R.
+- **Winlestia Files**: rebuilt, with a home page, several views, filters, preview and details panes, dual pane, batch rename, undo and read-only ZIP browsing. It also takes over ZIP archives and "Show in folder".
+- **Phone link** (LocalSend, off by default) and **music recognition** (Ctrl+Alt+M).
+- **Clock**: a click on the dock clock sets the Windows date and time (one Windows permission prompt per change).
+- **Accessibility and power use**: keyboard control and screen reader names for controls; far fewer timers and polls at rest.
+- **Updates**: Settings > General checks for a new version when you click, and opens the official release page.
 
-- **Dock**: left click brings an app to the front, minimises it or launches it; middle click opens a new instance; Shift + right click opens the window's system menu. A "background apps" pill opens a horizontal tray panel above the bar. The bar icons and the pill can be reordered by drag and drop. The notification area is always on.
-- **Notifications rail (right edge)**: Discord, Instagram, Snapchat, WhatsApp, Telegram and Gmail with unread counters, a history drawer, drag to reorder and a right-click menu for extra windows.
-- **Bookmarks rail (left edge)**: open, hide or delete browser bookmarks, and choose the browser.
-- **Screen capture (Ctrl+F3)**: rebuilt editor with twelve tools (shapes, arrows, pen, highlighter, text, numbered steps, pixelate, spotlight, crop), undo history, copy, PNG, pin and OCR. Capture no longer stays modal after its window vanishes.
-- **Rename**: the executable is `Winlestia.exe`; restore the taskbar with `Winlestia.exe --restore-taskbar`. The CLI moved to `Glass-v5\cli`. The installer offers a desktop shortcut.
-
-Full list and fixes: [CHANGELOG.md](CHANGELOG.md) and [release notes](docs/RELEASE-NOTES-1.0.4.md).
-
-## What is new in 1.0.3
-
-- **Interface scale**: the interface scales in proportion to the main screen's resolution (panels, lock screen and guided tour included); 1.0 on a 2560 x 1440 reference, kept between 0.5 and 2.0.
-- **Static bar**: with "Hide the taskbar" unchecked in Settings > Docks and panels, the dock becomes a full-width bar that reserves the bottom edge of the screen. In fullscreen it turns back into the floating dock.
-- **Dock and favourites**: dock size from 75 to 150 %, favourites size from 32 to 72 px, both with a live preview while you adjust. Stable app order, optional standard Windows notification area, jump lists in app menus.
-- **Shortcuts**: a new recorder that shows conflicts and accepts multi-key chords.
-- **Panels and media pill**: optional tab switching on hover and closing when the pointer leaves the top panel; in fullscreen the top panel opens after a 0.5 s hold on the top edge. The media pill can be dragged to any of the four edges.
-- **Also**: programs you launch (portable ones included) join your workspace, browser detection with logos, a centred fixed grid when editing Winjets, MSIX package watching, start-up caches and a warm render pass.
-
-Full list and fixes: [CHANGELOG.md](CHANGELOG.md) and [release notes](docs/RELEASE-NOTES-1.0.3.md).
-
-## What is new in 1.0
-
-- **Dock**: it grows with the open apps and scrolls when it overflows; optional battery pill for Bluetooth and XInput devices; pins of Store (MSIX)
-  apps survive app updates and reboots; windows no longer slip between the dock's glass background and its icons.
-- **Control center**: Wi-Fi page, Bluetooth device connect/disconnect, audio output and microphone pages, per-application mixer.
-- **Command palette**: faster to open, including the first time after start-up.
-- **Winjets**: ten built-in desktop widgets that replace the PC Widgets pack, drawn with the liquid glass v2 treatment and fed with real data.
-- **Social rail**: the right-edge panel gathers notifications from Discord, Instagram, Snapchat, WhatsApp and Telegram.
-- **Guided tour**: 14 short steps with a spotlight on the real element, shown on first start only (also for users who update without having seen it). Skip with Esc; replay from Settings > General.
-- **Also**: push-to-talk voice dictation (off by default), redesigned file manager, lock screen, window overview, and a new WPF installer and uninstaller.
-
-Full list: [CHANGELOG.md](CHANGELOG.md) and [release notes](docs/RELEASE-NOTES-1.0.md).
+Full list: [CHANGELOG.md](CHANGELOG.md) (in French) and [release notes](docs/RELEASE-NOTES-2.0.0.md). Earlier versions: [1.0.4](docs/RELEASE-NOTES-1.0.4.md), [1.0.3](docs/RELEASE-NOTES-1.0.3.md), [1.0](docs/RELEASE-NOTES-1.0.md).
 
 ## Feature tour
 
@@ -84,32 +62,34 @@ Full list: [CHANGELOG.md](CHANGELOG.md) and [release notes](docs/RELEASE-NOTES-1
 
 A dock instead of the Windows taskbar, with window previews on hover and a virtual-desktop indicator. It grows with the open apps and scrolls
 with the mouse wheel when it overflows. It auto-hides: it slides away about 0.45 s after the pointer leaves it, and appears when the pointer
-reaches the bottom edge of the screen. The Windows key opens the normal Windows Start menu.
+reaches the bottom edge of the screen. A click on the clock opens the date and time panel.
 
-With "Hide the taskbar" unchecked, the dock is a static full-width bar that reserves the bottom edge of the screen (it becomes the floating dock in fullscreen). The dock size (75 to 150 %) is set in Settings > Docks and panels, with a live preview. Open apps keep a stable order, jump lists appear in app menus, and the standard Windows notification area can be shown in the dock (off by default).
+With "Hide the taskbar" unchecked, the dock is a static full-width bar that reserves the bottom edge of the screen (it becomes the floating dock in fullscreen). The dock size (75 to 150 %) is set in Settings > Docks and panels, with a live preview. Open apps keep a stable order, jump lists appear in app menus, and the Windows notification area is always in the dock. Files dropped on an app open with it.
 
-<img src="docs/illustrations/dock-1.0.webp" alt="The dock growing with open apps, with the battery pill for connected devices" width="100%">
+<img src="docs/illustrations/v2-dock.webp" alt="The Winlestia dock with pinned apps, running indicators and status icons" width="100%">
+
+<img src="docs/illustrations/v2-dock-menu.webp" alt="An app menu on the dock with recent items, tasks, pin and window actions" width="65%">
 
 Optional battery indicator for connected Bluetooth and XInput devices (headset, gamepad, mouse, keyboard), next to the clock: one icon, gauge
-and percentage per device, in the error colour at 20 % or less. Hovering shows the name and state, clicking opens the Controls panel. Off by
-default; enable it and choose which paired devices appear, and their type, in Settings > Docks and panels > Icon bar.
+and percentage per device, in the error colour at 20 % or less. Hovering shows the name and state, clicking opens the Controls panel.
+Settings > Docks and panels > Icon bar turns it off and chooses which paired devices appear, and their type.
 
 ### Control center and social rail
 
 The Control center has toggle tiles (Wi-Fi, Bluetooth, Dark theme, Light mode), volume and per-display brightness sliders (DDC/CI, external
 displays too) and capture/clipboard shortcuts. Wi-Fi, Bluetooth and Sound sub-pages open inside the panel: Wi-Fi network list, Bluetooth device
 connect/disconnect, output/input device selection and per-application volume. The right-edge social rail gathers notifications from Discord,
-Instagram, Snapchat, WhatsApp and Telegram.
+Instagram, Snapchat, WhatsApp, Telegram and Gmail. A left-edge rail shows your browser bookmarks.
 
-<img src="docs/illustrations/control-center-1.0.webp" alt="Control center and social rail" width="100%">
+<img src="docs/illustrations/v2-control-center.webp" alt="Control center with Wi-Fi, Bluetooth, theme, volume and brightness controls" width="60%">
 
 ### Winjets
 
 Small desktop widgets placed behind your windows, drawn with the liquid glass v2 treatment. The ten built-in Winjets are Calendar, Clock, Music,
-System, Markets, Storage, Files, Notes, Agenda and Weather, plus Battery. Editing and custom Winjets:
+System, Markets, Storage, Files, Notes, Agenda and Weather, plus Battery and Phone. Editing and custom Winjets:
 see [Winjets: editing and custom packages](#winjets-editing-and-custom-packages).
 
-<img src="docs/illustrations/winjets-1.0.webp" alt="The built-in Winjets on the desktop" width="100%">
+<img src="docs/illustrations/v2-winjets.webp" alt="Weather, calendar, processor, storage and notes Winjets on the desktop" width="100%">
 
 ### Personalization and settings
 
@@ -118,9 +98,9 @@ sections: Colours, Motion, Borders and frame, Desktop, Top panel. Each option sh
 help text. Pages: Personalisation, Docks and panels, Keyboard shortcuts, Media and audio, Apps, bookmarks
 and links, Files and Windows, General, Winjets, Lock.
 
-<img src="docs/illustrations/personnalisation-1.0.webp" alt="Personalization page" width="100%">
+<img src="docs/illustrations/v2-settings-glass.webp" alt="Customization settings with the glass styles, animations and window edges" width="70%">
 
-<img src="docs/illustrations/settings-1.0.webp" alt="Settings" width="100%">
+<img src="docs/illustrations/v2-glass-styles.webp" alt="The control center in the four glass styles: Light, Frosted, Deep and Classic" width="70%">
 
 - **Docks and panels**: the dock, the bookmarks panel (left edge) and the social networks panel (right edge) can each be hidden. Hiding the dock
   while it replaces the Windows taskbar gives the Windows taskbar back, so there is always one bar.
@@ -133,35 +113,64 @@ and links, Files and Windows, General, Winjets, Lock.
 - Also in Settings: screen frame, accent border on windows, desktop logo, quiet mode (dock and OSD hidden during fullscreen), on-screen
   indicators for volume, brightness and microphone, and optional automatic tiling (off by default; Ctrl+Alt+arrows).
 
+### Phone link
+
+Off by default. Phone link uses the LocalSend app (Android and iPhone) on the same local network. Every incoming transfer asks for confirmation, and received files are marked as coming from the Internet.
+
+<img src="docs/illustrations/v2-link.webp" alt="Winlestia Link asking to accept two files from Alex's phone" width="45%">
+
 ### Lock screen
 
 Press **Ctrl+Alt+L**.
 
-<img src="docs/illustrations/lockscreen-1.0.webp" alt="Lock screen" width="100%">
+<img src="docs/illustrations/v2-lock-screen.webp" alt="Lock screen with clock, weather, system readings and media controls" width="100%">
 
 ### Window overview
 
 Press **Win+Alt+Tab** (Win+Alt+V if Windows refuses it).
 
-<img src="docs/illustrations/overview-1.0.webp" alt="Window overview" width="100%">
-
 ### Push-to-talk dictation
 
 Hold **AltGr** to dictate. Off by default.
 
-<img src="docs/illustrations/dictation-1.0.webp" alt="Push-to-talk dictation" width="100%">
+### Winlestia Files
 
-### Winlestia Fichiers
+The redesigned file manager: the shell's glass, folder icons in your palette colour, a home page, several views with columns and grouping, a folder tree, search with filters and subfolders, preview and details panes, dual pane, tabs and multiple windows, batch rename, undo and its own settings window. ZIP archives open like folders, read-only. Folders sort apart from files unless you turn on "Mix folders and files".
 
-The redesigned file manager.
+By default it replaces File Explorer for folders, ZIP archives and "Show in folder" (another program you associated with `.zip` keeps it). Control Panel, MTP phones and devices, and the Open and Save dialogs stay with Windows. The emergency rescue (even without .NET) and `--restore-taskbar` hand folders back to Explorer; you then have to turn the option on again in Settings.
 
-<img src="docs/illustrations/fichiers-1.0.webp" alt="Winlestia Fichiers" width="100%">
+<table>
+<tr>
+<td width="50%" valign="top">
+
+<img src="docs/illustrations/v2-files-preview.webp" alt="Winlestia Files in the dark theme with the preview pane" width="100%">
+
+</td>
+<td width="50%" valign="top">
+
+<img src="docs/illustrations/v2-files-light.webp" alt="Winlestia Files in the light theme, details view" width="100%">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+<img src="docs/illustrations/v2-files-dual-pane.webp" alt="Winlestia Files with two folders side by side" width="100%">
+
+</td>
+<td width="50%" valign="top">
+
+<img src="docs/illustrations/v2-files-menu.webp" alt="Winlestia Files context menu with its sort submenu" width="100%">
+
+</td>
+</tr>
+</table>
 
 ### Dashboard
 
 Press **Ctrl+F1**. The dashboard has four pages: **Dashboard** (clock, calendar, weather, media), **Media**, **Performance** and **Workspaces**.
 
-<img src="docs/illustrations/dashboard.webp" alt="Dashboard" width="100%">
+<img src="docs/illustrations/v2-dashboard.webp" alt="Dashboard with weather, calendar, system gauges and media player" width="80%">
 
 - Media: the track playing in Windows, with audio bars that run only while the panel is visible. Nothing is recorded.
 - Music recognition: the button next to the media controls (or **Ctrl+Alt+M**) listens to the PC's audio output for about ten seconds and shows the title, artist, cover and links to Shazam, YouTube and Spotify, plus the last few tracks found. Settings → Media and audio → Music recognition turns it off, switches to AudD with your own API key, or clears the history.
@@ -176,7 +185,7 @@ Press **Ctrl+F1**. The dashboard has four pages: **Dashboard** (clock, calendar,
 
 **Workspaces**
 
-<img src="docs/illustrations/workspaces.webp" alt="Workspaces page of the dashboard" width="100%">
+<img src="docs/illustrations/v2-workspaces.webp" alt="Workspaces page of the dashboard" width="100%">
 
 Applications, Games, Projects and Documents boards, your favorites, recent shortcuts and quick actions (Clipboard, Quick command, Add website,
 Customize). Programs you launch, portable ones included, are added to the workspace.
@@ -184,73 +193,75 @@ Customize). Programs you launch, portable ones included, are added to the worksp
 </td>
 <td width="50%" valign="top">
 
-**Media**
+**Your space**
 
-<img src="docs/illustrations/media.webp" alt="Media panel" width="100%">
+<img src="docs/illustrations/v2-your-space.webp" alt="Your space: applications grouped by favorites, recent and category" width="100%">
 
-The track playing in Windows, in the dashboard and in the Control center.
+Applications grouped by favorites, recent and category, with search.
 
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
 
-**Performance**
+**Media**
 
-<img src="docs/illustrations/performance.webp" alt="Performance panel" width="100%">
+<img src="docs/illustrations/v2-media.webp" alt="Media panel" width="100%">
 
-CPU, GPU, memory and storage readings.
+The track playing in Windows, in the dashboard and in the Control center.
 
 </td>
 <td width="50%" valign="top">
 
+**Performance**
+
+<img src="docs/illustrations/v2-performance.webp" alt="Performance panel" width="100%">
+
+CPU, GPU, memory and storage readings.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
 **Tools**
 
-<img src="docs/illustrations/tools.webp" alt="Tools panel" width="100%">
+<img src="docs/illustrations/v2-tools.webp" alt="Tools panel" width="100%">
 
 Screen capture with annotation (**Ctrl+F3**), text recognition (OCR) on a captured area, colour picker, pixel ruler, clipboard history, focus
 timer, notes, pin a window on top (**Ctrl+F8**), a large-files view, and a recycle-bin / clipboard / zip drop zone that appears when you drag a
 file toward the top of the screen.
 
 </td>
-</tr>
-<tr>
 <td width="50%" valign="top">
 
 **Wallpaper switcher**
 
-<img src="docs/illustrations/wallpaper.webp" alt="Wallpaper switcher" width="100%">
+<img src="docs/illustrations/v2-wallpaper-switcher.webp" alt="Wallpaper switcher" width="100%">
 
 **Win+Alt+W** opens a full-screen wallpaper switcher with live preview and per-display targeting.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+**Command palette**
+
+<img src="docs/illustrations/v2-search.webp" alt="Quick command listing the applications and commands that match cal" width="100%">
+
+**Ctrl+F2** (or the Windows key) opens the palette: calculator, `>emoji`, `>wallpaper`, `>file ` for indexed files, open windows, Windows Settings pages and session
+actions (each asks for confirmation).
 
 </td>
 <td width="50%" valign="top">
 
 **Terminal**
 
-<img src="docs/illustrations/terminal.webp" alt="Terminal with the Winlestia palette" width="100%">
-
 Opt-in at setup: Command Prompt through [Clink](https://github.com/chrisant996/clink), with colours synchronized to the wallpaper palette.
 Reversible. Clink is downloaded at install time, so this option needs an Internet connection.
 
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
-**Dock and command palette**
-
-<img src="docs/illustrations/dock-palette.webp" alt="Dock and command palette" width="100%">
-
-**Ctrl+F2** opens the palette: calculator, `>emoji`, `>wallpaper`, `>file ` for indexed files, open windows, Windows Settings pages and session
-actions (each asks for confirmation).
-
-</td>
-<td width="50%" valign="top">
-
 **Panels**
-
-<img src="docs/illustrations/panels.webp" alt="Winlestia panels" width="100%">
 
 Messenger and bookmark side rails, and a `winlestia` command line to script the running shell.
 
@@ -264,11 +275,34 @@ Requires **Windows 11 (64-bit)**. No administrator rights needed.
 
 1. Download `WinlestiaSetup.exe` from the [GitHub Releases page](https://github.com/lilidoxdev/winlestia/releases/latest).
 2. Check it: run `Get-FileHash .\WinlestiaSetup.exe -Algorithm SHA256` in PowerShell and compare the result with the SHA-256 printed in the release notes.
-3. Run it. The binaries are **not code-signed**, so SmartScreen will likely warn: choose **More info**, then **Run anyway**.
+3. Run it. The installer is **not code-signed**, so SmartScreen warns about an unknown publisher: choose **More info**, then **Run anyway**.
 
-<img src="docs/media/installer/en-01-welcome.png" alt="WinlestiaSetup welcome screen" width="60%">
+<img src="docs/media/installer/en-01-welcome.webp" alt="WinlestiaSetup welcome screen: Install, Quick install or Customise" width="60%">
 
-After installing, move the pointer to the bottom edge of the screen to reveal the dock. Full guide, options and updating: [docs/INSTALL.md](docs/INSTALL.md).
+<table>
+<tr>
+<td width="50%" valign="top">
+
+<img src="docs/media/installer/en-07-appearance.webp" alt="WinlestiaSetup Appearance screen: theme and glass style" width="100%">
+
+</td>
+<td width="50%" valign="top">
+
+<img src="docs/media/installer/en-08-desktop.webp" alt="WinlestiaSetup Desktop screen: what Winlestia shows and what it replaces" width="100%">
+
+</td>
+</tr>
+</table>
+
+After installing, move the pointer to the bottom edge of the screen to reveal the dock. Full guide and options: [docs/INSTALL.md](docs/INSTALL.md).
+
+### Update from 1.0.x
+
+1.0.4 and earlier have no built-in update: download the 2.0.0 installer and run it over the existing install. It closes the running shell, moves the previous program folders to a backup and keeps your settings (`%LOCALAPPDATA%\Panneaux`). The Windows key then opens the search palette instead of the Start menu; change this in Settings if you prefer.
+
+### Go back to 1.0.x
+
+Uninstall (keep your settings), then run the installer from the [1.0.4 release](https://github.com/lilidoxdev/winlestia/releases/tag/v1.0.4). Going back with settings written by 2.0 has not been tested.
 
 ### Uninstall
 
@@ -276,18 +310,21 @@ Run `WinlestiaSetup.exe` again and choose uninstall, or use Settings > Apps > In
 
 ### Restore the Windows taskbar
 
-If the taskbar is missing: press **Ctrl+Alt+Backspace**, or run `Winlestia.exe --restore-taskbar` from the `Glass-v5` folder of the install. More options: [docs/RESTORE.md](docs/RESTORE.md).
+If the taskbar is missing: press **Ctrl+Alt+Backspace**, or run `Winlestia.exe --restore-taskbar` from the `Glass-v5` folder of the install. This also hands folders back to File Explorer. Ctrl+Alt+Backspace stops the shell and restores the desktop icons; the taskbar comes back with it. More options: [docs/RESTORE.md](docs/RESTORE.md) (in French).
 
 ## Usage
 
 | Shortcut | Action |
 |---|---|
+| Windows key | Search palette (changeable) |
 | Ctrl+F1 | Dashboard |
 | Ctrl+F2 | Command palette |
 | Ctrl+F3 | Screen capture |
 | Ctrl+F8 | Pin window on top |
 | Win+Alt+W | Wallpaper switcher (Ctrl+Alt+W if Windows refuses it) |
 | Win+Alt+Tab | Window overview (Win+Alt+V if Windows refuses it) |
+| Ctrl+Alt+L | Lock screen |
+| Ctrl+Alt+M | Recognise the music playing |
 | Ctrl+Alt+Backspace | Emergency rescue |
 
 All shortcuts (reassignable in Settings), palette prefixes and the `winlestia` command: [docs/SHORTCUTS.md](docs/SHORTCUTS.md).
@@ -295,6 +332,10 @@ All shortcuts (reassignable in Settings), palette prefixes and the `winlestia` c
 ## FAQ
 
 **The Windows taskbar is missing.** Wait a few seconds (a watchdog restores it), press Ctrl+Alt+Backspace, use the Start menu shortcut "Restaurer la barre des tâches Windows", or run `Winlestia.exe --restore-taskbar` or `RETABLIR_BARRE_WINDOWS.exe` in the `Glass-v5` folder of the install. See [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+
+**Does it replace File Explorer?** Only for folders, ZIP archives and "Show in folder". Control Panel, MTP phones and devices, and the Open and Save dialogs stay with Windows. You can turn this off in Settings.
+
+**Why does the update button only open a web page?** The releases are not signed, and Winlestia refuses to launch an unsigned installer it downloaded. Download it yourself and check the SHA-256.
 
 **Why does Windows warn me about the installer?** The installer and the programs it installs are not code-signed, so SmartScreen cannot show a publisher. Verify the SHA-256, then use "More info", "Run anyway". A matching checksum shows the file is the published one; it does not replace a signature.
 
@@ -312,9 +353,11 @@ To make your own, see [docs/winjets/MON-PREMIER-WINJET.md](docs/winjets/MON-PREM
 
 ## Known limitations
 
+- The installer and programs are unsigned: SmartScreen shows "unknown publisher".
+- Control Panel, MTP phones and devices, and the Open and Save dialogs stay with File Explorer.
+- ZIP archives are read-only in Winlestia Files: extract files to change them.
 - The shell panels are translated into English, Spanish and Russian; some rarer labels derived from the system may still appear in French. The language is chosen automatically from the Windows display language. To force it, set the `language` key (`auto`, `fr`, `en`, `es` or `ru`) in `%LOCALAPPDATA%\Panneaux\Caelestia\language.json`. Fallback text is French.
 - Not tested on a clean machine or virtual machine, and not tested after a real reboot or sign-in (the start-up scheduled task was launched manually).
-- Binaries are unsigned, so SmartScreen may warn.
 - Windows 11 x64 only.
 - Temperature is shown in Celsius only.
 - The optional terminal integration prints a welcome banner in French, with your session and computer names.
@@ -322,16 +365,22 @@ To make your own, see [docs/winjets/MON-PREMIER-WINJET.md](docs/winjets/MON-PREM
 
 ## Tests
 
-`dotnet test tests/Winlestia.Tests --filter "Category!=Desktop"` and `pytest -q`. Details in [docs/TESTS.md](docs/TESTS.md).
+`dotnet test tests/Winlestia.Tests --filter "Category!=Desktop"` and `pytest -q`, or `tools/test-all.ps1` for both. Details in [docs/TESTS.md](docs/TESTS.md).
 
 ## Privacy and data
 
+- Update check: only when you click; it asks `api.github.com` for the latest release.
+- Phone link: off by default; when on, it talks to devices on your local network.
+- Lyrics are looked up on lrclib.net, and the Markets Winjet reads Yahoo Finance.
+- The social rail opens the websites of those services inside Winlestia. Clipboard history is on by default and can be turned off.
 - Weather: when no city is set, your approximate location is found from your IP address through wttr.in (which therefore sees your IP address); the forecast comes from Open-Meteo. Set a city to avoid the IP lookup. Temperature is in °C only.
 - Music recognition: capture starts only when you press the button or the shortcut and stops after about ten seconds; the audio is never written to disk. With Shazam (default), only an audio fingerprint is sent, using the unofficial endpoint that the ShazamIO library uses, so it may stop working without notice. With AudD, a 16 kHz clip is sent to api.audd.io with your key, which is stored encrypted with Windows DPAPI. The history (`music-history.json` in the data folder) keeps titles, artists and links only.
 - Start-up: the installer writes a Run value named `Panneaux` under `HKCU`. On the first shell start it is migrated to a per-user scheduled task, `WinlestiaShell`, and the Run value is removed.
 - After uninstalling, the registry value `HKCU\Software\Winlestia\DisplayName` and the profile folder `%LOCALAPPDATA%\Panneaux` are kept so a later update can reuse them. To remove them, delete the folder and run `Remove-Item -Path HKCU:\Software\Winlestia -Recurse` in PowerShell.
 
 ## Roadmap
+
+**Shipped in 2.0:** new glass, rebuilt file manager, phone link, music recognition, date and time panel.
 
 **Shipped in 1.0:** dynamic dock, redesigned Control center, ten built-in Winjets, lock screen, window overview, push-to-talk dictation, WPF installer. See [CHANGELOG.md](CHANGELOG.md).
 

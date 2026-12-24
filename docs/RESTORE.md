@@ -28,7 +28,7 @@ Avec « Masquer la barre des tâches » décoché (Réglages > Docks et panneaux
 
 ## Ctrl+Alt+Retour arrière
 
-Ce raccourci global (`GlobalShortcut`, id 2) appelle `Coordinator.Rescue()` qui lance `SECOURS_BUREAU.exe` : il rétablit les **icônes du Bureau**, pas la barre des tâches. Il est enregistré par le processus shell : s'il est mort, le raccourci n'existe plus. Dans ce cas la barre est rétablie par le gardien (invariant 2) ; pour la forcer à la main : `RETABLIR_BARRE_WINDOWS.exe` ou `Winlestia.exe --restore-taskbar`.
+Si le verrou Winlestia est affiché, ce raccourci demande d'abord le verrouillage de Windows et lève le verrou, sans attendre. Ce raccourci global (`GlobalShortcut`, id 2) appelle `Coordinator.Rescue()` qui lance `SECOURS_BUREAU.exe` : il rétablit les **icônes du Bureau**, pas la barre des tâches. Il est enregistré par le processus shell : s'il est mort, le raccourci n'existe plus. Dans ce cas la barre est rétablie par le gardien (invariant 2) ; pour la forcer à la main : `RETABLIR_BARRE_WINDOWS.exe` ou `Winlestia.exe --restore-taskbar`.
 
 ## Limites connues
 

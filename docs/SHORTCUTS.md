@@ -19,7 +19,7 @@ Everything below was checked against the source (`src/backend/GlobalShortcut.cs`
 
 ## The dock
 
-The Win key opens the normal Windows Start menu; it does not reveal the dock. The dock auto-hides: it slides away about 0.45 s after the pointer leaves it, and appears when the pointer reaches the bottom edge of the screen.
+The Win key opens the search palette by default, and can be changed in Settings; it does not reveal the dock. The dock auto-hides: it slides away about 0.45 s after the pointer leaves it, and appears when the pointer reaches the bottom edge of the screen.
 
 Reassignable shortcuts must combine Ctrl and/or Alt (the wallpaper switcher and Settings also accept Win) with a letter, digit, Space or a function key (F12 excluded).
 

@@ -17,7 +17,8 @@
         "controls": "boolean",
         "mixer": "boolean",
         "wifi": "boolean",
-        "bars": "boolean"
+        "bars": "boolean",
+        "rev": "number"
       }
     },
     "reply": {
@@ -220,13 +221,18 @@
       },
       "required": []
     },
+    "dictationCancelDownload": {
+      "args": {},
+      "required": []
+    },
     "dockApp": {
       "args": {
         "action": "string",
         "confirmed": "boolean",
         "hwnd": "number",
         "id": "string",
-        "index": "number"
+        "index": "number",
+        "paths": "array"
       },
       "required": []
     },
@@ -353,23 +359,17 @@
     },
     "linkPairAccept": {
       "args": {
-        "deviceId": "string"
+        "requestId": "string"
       },
       "required": []
     },
     "linkPairReject": {
       "args": {
-        "deviceId": "string"
+        "requestId": "string"
       },
       "required": []
     },
     "linkPairRequest": {
-      "args": {
-        "deviceId": "string"
-      },
-      "required": []
-    },
-    "linkPing": {
       "args": {
         "deviceId": "string"
       },
@@ -398,12 +398,6 @@
     },
     "linkTransferDismiss": {
       "args": {},
-      "required": []
-    },
-    "linkTrustedRemove": {
-      "args": {
-        "deviceId": "string"
-      },
       "required": []
     },
     "linkUnpair": {
@@ -603,6 +597,42 @@
         "id": "string",
         "value": "number"
       },
+      "required": []
+    },
+    "clockAuto": {
+      "args": {
+        "on": "boolean"
+      },
+      "required": [
+        "on"
+      ]
+    },
+    "clockRefresh": {
+      "args": {},
+      "required": []
+    },
+    "clockSet": {
+      "args": {
+        "year": "number",
+        "month": "number",
+        "day": "number",
+        "hour": "number",
+        "minute": "number",
+        "second": "number",
+        "keepOffset": "boolean"
+      },
+      "required": [
+        "year",
+        "month",
+        "day",
+        "hour",
+        "minute",
+        "second",
+        "keepOffset"
+      ]
+    },
+    "clockSettings": {
+      "args": {},
       "required": []
     },
     "sensorsInstall": {
@@ -1089,6 +1119,9 @@
     "glassOpacity": {
       "value": "number"
     },
+    "glassStyle": {
+      "value": "string"
+    },
     "hoverTabs": {
       "enabled": "boolean"
     },
@@ -1156,6 +1189,9 @@
   },
   "replyKeys": {
     "state": "object",
+    "stateRev": "number|null",
+    "stateDelta": "boolean|null",
+    "stateRemoved": "array<string>|null",
     "events": "array<string>",
     "notice": "string|null",
     "wallpaperCapture": "object|null",
@@ -1172,7 +1208,6 @@
     "systemRecent",
     "wallpapers",
     "wallpaperRevision",
-    "audioReadMs",
     "audioMixer",
     "quickTabs",
     "social",
@@ -1232,6 +1267,7 @@
     "wallpaper-switcher",
     "overview",
     "close",
+    "dismiss",
     "bookmarks",
     "social",
     "link",
@@ -1240,6 +1276,7 @@
     "quick",
     "lock",
     "sensors",
+    "clock",
     "update",
     "music",
     "music-open",

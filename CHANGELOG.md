@@ -2,6 +2,188 @@
 
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Les notes de chaque version sont aussi publiées sur la page GitHub Releases. Les entrées 0.9.0 et antérieures sont conservées dans la langue où elles ont été écrites.
 
+## 2.0.0 — date fixée à la publication
+
+Version majeure après la 1.0.4. L'installateur n'est pas signé : SmartScreen affiche « éditeur inconnu ». La 1.0.4 n'a pas de mise à jour intégrée : téléchargez l'installateur et lancez-le par-dessus l'installation existante.
+
+### Nouveautés
+
+- Winlestia Link : appairage avec un téléphone et envoi de fichiers par l'application LocalSend (Android et iPhone), page de réglages et widget « Téléphone ». Désactivé par défaut.
+- Reconnaissance du morceau en cours (bouton du lecteur ou Ctrl+Alt+M) avec historique ; Shazam par défaut, ou AudD avec votre clé.
+- Réglages > Général : recherche de mise à jour, au clic seulement. Tant que les versions ne sont pas signées, le bouton « Ouvrir la page officielle » mène à la page des versions, sans rien télécharger.
+- Winlestia Fichiers : fenêtre de réglages.
+
+### Installateur
+
+- Installateur refait, `WinlestiaSetup.exe` : installation, rapide ou personnalisée, mise à jour, réparation, retour à une version antérieure et désinstallation.
+- Disponible en français, anglais, espagnol et russe.
+- Windows 11 64 bits (x64) est exigé et vérifié ; la désinstallation reste possible ailleurs.
+- Une mise à jour ratée ou annulée rétablit la version précédente.
+- Après une coupure pendant le remplacement des fichiers, l'opération est terminée ou annulée à l'ouverture de session suivante, si le fichier d'installation est toujours là ; sinon, relancez un installateur Winlestia.
+- Mode silencieux : `/S`, `/D=` ; codes de sortie dans [docs/INSTALL.md](docs/INSTALL.md).
+- Ces nouveautés de l'installateur n'ont été essayées que sur un système simulé.
+
+### Date et heure
+
+- Un clic sur l'horloge du dock ouvre un panneau pour régler la date et l'heure de Windows : heures et minutes, calendrier, « Heure automatique » et accès aux Paramètres Windows. Un second clic le referme. Le tableau de bord ne s'ouvre plus depuis l'horloge.
+- Appliquer demande l'autorisation de Windows (une invite par modification) ; aucune tâche ni service élevé n'est installé.
+- L'invite d'autorisation de Windows affiche « Windows PowerShell », le programme de Windows qui applique le changement. Si Windows tarde à répondre, le panneau indique « Résultat inconnu ».
+
+### Winlestia Fichiers
+
+- Gestionnaire de fichiers refait : verre et contours V2, menus en verre, icônes de dossiers à la couleur de la palette.
+- Page d'accueil (dossiers épinglés et fréquents, fichiers récents), vues en liste, détails, icônes moyennes et grandes, colonnes, regroupement et arborescence.
+- Recherche avec filtres, dans le dossier ou avec ses sous-dossiers.
+- Aperçu (Alt+P) et détails (Alt+Maj+P), double volet, onglets et plusieurs fenêtres.
+- Renommage en série et annulation des opérations. L'annulation vérifie qu'il s'agit bien du même fichier et refuse en cas de doute.
+- Les noms qui finissent par un point ou une espace sont refusés pour toute opération : Windows les confond avec le nom sans cette fin. Rien n'est modifié et un message l'explique.
+- Les archives .zip s'ouvrent comme des dossiers, en lecture seule ; extrayez les fichiers pour les modifier.
+- Les dossiers sont triés à part ; l'option « Mélanger dossiers et fichiers », désactivée par défaut, les mêle aux fichiers.
+
+### Remplacement de l'Explorateur
+
+- Les dossiers, les archives .zip et « Afficher dans le dossier » s'ouvrent dans Winlestia Fichiers (réglage actif par défaut). Un autre programme que vous avez associé aux .zip reste en place.
+- Restent à l'Explorateur : le Panneau de configuration, les téléphones et appareils MTP et les boîtes Ouvrir et Enregistrer.
+- Le secours (même sans .NET) et `--restore-taskbar` rendent les dossiers à l'Explorateur. L'option est alors désactivée et doit être réactivée à la main dans les Paramètres.
+
+### Ton espace
+
+- Titres de section allégés, sans bandeau ni fond ; ils défilent avec le contenu et se replient aussi au clavier.
+- Les applications sont affichées sous un nom plus lisible ; vos renommages restent prioritaires.
+
+### Verre et apparence
+
+- Nouveau verre pour les panneaux, les docks, les menus et les cartes du bureau, calculé à partir du fond d'écran. Quatre styles dans Paramètres > Personnalisation : Profond (par défaut), Givré, Clair et Classique (matière précédente).
+- Le verre s'applique au thème Automatique, et au thème Personnalisé quand « Verre transparent » est actif. Au-dessus d'une fenêtre, un panneau montre le fond d'écran flouté, pas la fenêtre.
+- Sur un fond clair, les styles Clair et Givré passent l'interface en texte sombre.
+- Dock, menus de clic droit, tableau de bord, centre de contrôle, recherche et paramètres redessinés.
+- L'explication du curseur « Transparence du verre » correspond à son effet : une valeur haute laisse voir davantage le fond.
+
+### Touche Windows et jeu en plein écran
+
+- La touche Windows seule ouvre par défaut la palette de recherche, y compris en plein écran ; la cible « Dock » garde le dock et « Aucune action » laisse la touche à Windows, plein écran compris. Les préférences restées sur « Tableau de bord » passent une fois à la palette.
+- À l'ouverture d'un panneau, le clavier est donné à sa fenêtre, avec quelques nouveaux essais si Windows refuse ; un texte déjà tapé dans la recherche n'est plus effacé.
+- Fermer un panneau (Échap, second appui sur Windows, clic en dehors, croix, ou sans rien lancer) rend la main à la fenêtre précédente.
+- Échap ferme le dock révélé en plein écran.
+- Windows avec un clic ou la molette n'ouvre plus rien au relâchement.
+- Si l'interface ne répond pas, la touche Windows reste à Windows.
+- Après un verrouillage ou un écran sécurisé, le premier appui sur Windows n'est plus ignoré.
+- En plein écran, l'ouverture de la palette ne déclenche plus l'onde de choc ; maintenir le pointeur en haut n'ouvre plus le panneau ni la zone Corbeille, sauf si le mode discret est désactivé.
+- En mode silencieux, le carillon social se tait et la demande d'envoi Winlestia Link attend la fin du jeu.
+- Un relâchement de la touche Windows dont l'appui n'est pas connu n'ouvre plus la recherche et est transmis à Windows.
+- Une demande de réception sans réponse est refusée après 10 minutes, mode silencieux compris ; un appareil disparu est détecté.
+- Les raccourcis Winlestia à plusieurs touches avec Windows se déclenchent, et un bouton de souris déjà tenu n'empêche plus la touche Windows d'ouvrir la recherche.
+- La touche Windows est relâchée au déverrouillage si elle était restée enfoncée.
+
+### Recherche et finitions
+
+- La recherche tolère les fautes de frappe dans les noms d'applications.
+- La recherche propose d'ouvrir les chemins, dossiers `shell:` et adresses Internet saisis, et d'exécuter une commande Windows comme avec Win+R.
+- Les commandes de fermeture de session ne sont plus proposées comme programmes à lancer ; « Éteindre » garde sa confirmation.
+- Lanceur : Ctrl+Maj+Entrée ouvre en administrateur et le clic droit affiche un menu.
+- Dock : un clic sur l'heure ouvre le calendrier, Maj+clic ouvre une nouvelle fenêtre, Ctrl+Maj+clic ouvre en administrateur. Il se parcourt au clavier et affiche une lettre quand une icône manque.
+- Météo : après un échec, un clic relance la lecture ; le relevé d'une ville précédente n'est plus affiché.
+- Le contenu du verrouillage tient dans sa carte sur les écrans 1366×768 et 1280×720.
+- En thème clair, le texte de la vue d'ensemble et du choix du fond reste lisible.
+- Les dates suivent la langue choisie ; le nombre de fenêtres s'accorde.
+- Dans Espaces, les noms des favoris ne sont plus coupés au milieu d'un mot.
+- Presse-papiers, tableau de bord, audio, mixeur, atelier et média : textes coupés et espaces vides corrigés.
+
+### Dock, dictée et raccourcis
+
+- Dock : des fichiers déposés sur une application s'ouvrent avec elle ; une fine zone au bout du dock affiche le bureau, à la souris ou au clavier.
+- Dock : les boutons de lumière nocturne et « Ne pas déranger » indiquent qu'ils ouvrent les Paramètres de Windows.
+- Dock : un clic rouvre une fenêtre unique déjà réduite.
+- Un échec ou un raccourci refusé par Windows est annoncé par un court avis, même panneau fermé.
+- Dictée : la taille et l'avancement du téléchargement du modèle sont affichés ; il peut être annulé et repris. Les erreurs sont expliquées.
+- Raccourcis à plusieurs touches : ceux qui utilisent une combinaison Windows réservée sont refusés avec une explication ; ceux qui existent déjà sont signalés sans être supprimés.
+
+### Lien téléphone
+
+- Chaque envoi reçu demande confirmation ; le bouton « Accepter » s'active après une demi-seconde.
+- Les fichiers reçus portent la marque Internet de Windows. Une réception interrompue ne laisse pas de fichier incomplet sous son nom définitif.
+- Les demandes répétées d'un même appareil sont espacées après un refus.
+
+### Bureau et secours
+
+- Après un plantage du moteur, la barre et les icônes Windows sont rétablies puis Winlestia est relancé (3 fois au plus en 10 minutes).
+- La barre et les icônes Windows ne sont masquées qu'après la réponse de l'interface.
+- Un fichier de préférences illisible au lancement n'est plus remplacé par les réglages par défaut.
+- Le raccourci de secours refusé par Windows n'est plus affiché comme actif.
+- Le mixeur audio reprend après un redémarrage du service audio de Windows.
+- L'icône d'une application qui a planté est retirée de la zone de notification.
+- Au repos, les jauges masquées ou qui varient peu ne sont plus animées, ce qui réduit l'usage du processeur.
+- Widget Fichiers en petit format : les dossiers s'affichent en lignes, « Téléchargements » n'est plus coupé.
+- Réglages en fenêtre étroite : les quatre cartes de thème passent sur deux lignes, « Personnalisé » n'est plus coupé.
+- Au repos, le motif animé des cartes Winjets (bloc `dots`) reste fixe ; il avance pendant une lecture ou au survol.
+- Au repos, la zone de notification et la corbeille interrogent Windows moins souvent ; l'icône de la corbeille peut mettre jusqu'à dix secondes à suivre un vidage fait hors de Winlestia.
+- Le secours du Bureau arrête Winlestia et rend la barre des tâches avant de replacer les icônes, même si Explorer ne répond pas.
+- La réservation de la zone de travail est suivie écran par écran et reprend après une suspension.
+- Les fenêtres recadrées par le cadre sont rétablies après un arrêt inattendu.
+- Le réglage d'origine de la barre des tâches est conservé si Winlestia et son gardien sont tués.
+- L'outil de rétablissement de la barre reconnaît la barre de Winlestia.
+- Le verre ne repasse plus au premier plan quand une fenêtre bouge.
+- Une mise à jour attend que la barre et les icônes du Bureau soient rendues avant de fermer le reste.
+- Les icônes du Bureau que vous aviez masquées vous-même ne sont plus réaffichées. Le secours lancé à la main rend celles que Winlestia avait masquées.
+- Si les préférences restent illisibles au démarrage, une notification prévient quand des réglages de la session ne peuvent pas être enregistrés.
+- Zone de notification : une fenêtre ou un processus réutilisé n'est plus confondu avec le propriétaire d'une icône.
+- Les icônes du Bureau et la barre reviennent même si Winlestia est quitté pendant que l'Explorateur redémarre.
+- Une interface figée est détectée, puis relancée (3 fois au plus par session).
+- Winlestia revient après une fermeture de session annulée.
+- L'import de réglages est refusé tant que les préférences n'ont pas pu être lues.
+
+### Verrouillage
+
+- Si l'interface se ferme pendant le verrouillage, Windows prend le relais ; le verrou Winlestia reste tant que Windows n'a pas confirmé.
+- Sur l'écran verrouillé, les animations en boucle s'arrêtent après 30 secondes sans souris ni clavier et reprennent à la première activité.
+- Sur l'écran verrouillé au repos, les jauges changent de niveau sans animation, au lieu d'en relancer une à chaque relevé.
+- Les jauges du verrouillage ne demandent plus une taille de texte nulle pendant leur mise en page.
+- Avec plusieurs écrans, les fenêtres de verrouillage ne se disputent plus le clavier : l'écran principal le garde.
+- Ctrl+Alt+Retour arrière sur l'écran verrouillé verrouille Windows et rétablit le bureau.
+
+### Consommation
+
+- Le mixeur audio réagit aux notifications de Windows au lieu d'interroger les applications en boucle ; la Pilule ne fait plus tourner le mixeur complet.
+- Au repos et pendant la lecture, l'interface ne recalcule que les parties dont les données ont changé.
+- Un relevé du processeur ne recalcule plus les Winjets qui n'affichent que les disques.
+- Le premier affichage n'attend plus la vérification du démarrage automatique.
+- Avec les animations réduites, les GIF du tableau de bord et la jauge de verrouillage ne bougent plus ; le vinyle s'arrête quand la session est verrouillée.
+- Le verre suit les fenêtres par événements ; ses minuteurs de 100 et 200 ms sont supprimés et celui de 250 ms devient un contrôle toutes les 2 s. Il s'arrête quand la session Windows est verrouillée.
+- Au repos, le moteur ne sonde plus le presse-papiers ni les signaux d'arrêt : il attend les notifications de Windows.
+- La zone de travail suit les événements de fenêtres, avec un contrôle toutes les 5 s.
+- Le curseur d'un champ de saisie ne clignote plus dans une fenêtre cachée, et le dock ne reconstruit ses icônes de notification que si leur liste change.
+- Le moteur n'envoie à l'interface que les sections de l'état qui ont changé.
+
+### Accessibilité
+
+- Les boutons, interrupteurs, curseurs et tuiles se pilotent au clavier, avec un contour de focus et un nom pour les lecteurs d'écran.
+- Les curseurs et les tuiles du Centre de contrôle réagissent au survol ; les curseurs inactifs sont grisés.
+- Le texte discret utilise un rôle de palette dédié, à au moins 4,5:1 sur les surfaces, en clair et en sombre.
+- Le bouton muet des curseurs s'utilise au clavier.
+- Le réglage Windows « Effets d'animation » est suivi par l'interface, sans couper le flou ni le verre.
+
+### Corrections
+
+- Fichiers : le copier-coller ne fige plus la fenêtre quand un autre programme tient le presse-papiers, et « Coller » ne reste plus sans effet.
+- Fichiers : « Nouveau dossier » ouvre toujours le renommage.
+- Winjets : l'horloge et l'agenda suivent la langue de Winlestia.
+- Fichiers : rétablir la copie d'un dossier non vide n'échoue plus.
+- Fichiers : menu Windows sur plusieurs dossiers et suppression d'un dossier de l'arborescence depuis la Corbeille corrigés.
+- Fichiers : le dépôt fonctionne sur le fond d'un dossier vide, et un grand saut dans la liste ne laisse plus de lignes vides.
+- En mode édition des widgets, le bouton de suppression a de nouveau sa couleur.
+- Paroles : une nouvelle demande faite juste après un échec ne reste plus sur « chargement ».
+- Un argument non sérialisable n'arrête plus la communication avec le moteur.
+- System.Text.Json 10.0.16 et SQLite 3.53.3 (correctifs de sécurité).
+- Presse-papiers : un contenu marqué confidentiel par un gestionnaire de mots de passe n'est plus ajouté à l'historique, même quand une dictée passe par le presse-papiers entre-temps.
+- Déploiement : le journal de l'interface garde sa ligne de lancement quand il est renouvelé ; une longue session ne fait plus échouer la vérification.
+- Widgets : barres de la météo alignées sur leur ligne, calendrier réparti sur toute la hauteur, noms de dossiers moins souvent coupés, coins de la pochette arrondis dans le lecteur.
+- Centre de contrôle : lignes du son et du Wi-Fi centrées et ajustées à leur contenu, à toutes les échelles.
+- Un interrupteur éteint se distingue mieux du fond.
+- Un réglage refusé par le moteur ne reste plus affiché.
+- Demande de synchronisation des favoris, lignes en double des réseaux et heures des fichiers récents.
+- Les animations du shell suivent les mêmes durées et courbes.
+- Traductions complétées pour les widgets intégrés, l'appairage et les commandes audio ; textes raccourcis ou mis sur deux lignes en russe et en espagnol.
+
 ## 1.0.4 — 2026-12-05
 
 ### Nouveautés
