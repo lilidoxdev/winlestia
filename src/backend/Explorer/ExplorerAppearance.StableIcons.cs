@@ -11,15 +11,18 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using D = System.Drawing;
 namespace PanneauxGlass;
 
 internal sealed partial class ExplorerAppearance
 {
     internal static readonly string[] IconKinds = { "folder", "desktop", "download", "document", "picture", "music", "video" };
-    const string Scheme = "current-v3";
+    const string Scheme = "current-v3", Kept = "kept";
     sealed class IconState
     {
-        public string Accent { get; set; } = ""; public bool Migrated
+        public string Accent { get; set; } = "";
+        // Version du dessin + fond clair/sombre des icônes écrites.
+        public string Look { get; set; } = ""; public bool Migrated
         {
             get; set;
         }
@@ -61,14 +64,23 @@ internal sealed partial class ExplorerAppearance
             Winlestia.Shared.AtomicFile.WriteAllText(StatePath, JsonSerializer.Serialize(iconState ?? new()));
         }
     }
+    bool DarkBackground
+    {
+        get
+        {
+            var c = D.ColorTranslator.FromHtml(background);
+            return (.2126 * c.R + .7152 * c.G + .0722 * c.B) / 255 < .35;
+        }
+    }
+    string Look => FolderArt.Version + (DarkBackground ? "d" : "l");
     // Dessine dans un fichier temporaire puis l'échange : les lecteurs (Explorateur) ne voient jamais un .ico à moitié écrit.
-    static void DrawAtomic(string path, string hex, string kind)
+    void DrawAtomic(string path, string hex, string kind)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         string temp = path + "." + Environment.ProcessId + ".tmp";
         try
         {
-            DrawIcon(temp, hex, kind);
+            DrawIcon(temp, hex, FolderArt.KindOf(kind), DarkBackground);
             if (File.Exists(path))
                 File.Replace(temp, path, null);
             else
@@ -94,7 +106,7 @@ internal sealed partial class ExplorerAppearance
         lock (iconGate)
         {
             var state = LoadState();
-            bool changed = !state.Accent.Equals(hex, StringComparison.OrdinalIgnoreCase);
+            bool changed = !state.Accent.Equals(hex, StringComparison.OrdinalIgnoreCase) || state.Look != Look;
             bool replaced = changed && state.Accent.Length > 0;
             foreach (string kind in IconKinds)
             {
@@ -105,6 +117,7 @@ internal sealed partial class ExplorerAppearance
             if (changed)
             {
                 state.Accent = hex;
+                state.Look = Look;
                 SaveState();
             }
             return replaced;
@@ -121,7 +134,8 @@ internal sealed partial class ExplorerAppearance
             lock (iconGate)
             {
                 var state = LoadState();
-                if (!state.Accent.Equals(accent, StringComparison.OrdinalIgnoreCase) || !IconKinds.All(k => File.Exists(StableIcon(k))))
+                if (!state.Accent.Equals(accent, StringComparison.OrdinalIgnoreCase) || state.Look != Look
+                    || !IconKinds.All(k => File.Exists(StableIcon(k))))
                 {
                     iconRetry = 0;
                     (iconTimer ??= new Timer(_ => IconTick(), null, Timeout.Infinite, Timeout.Infinite)).Change(1000, Timeout.Infinite);

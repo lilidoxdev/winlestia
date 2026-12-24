@@ -1,4 +1,5 @@
-// language: C# 12, file: AuthenticodeVerifier.cs, target: Windows 11 / .NET 8, vérification de la signature Authenticode d'un fichier (WinVerifyTrust)
+// language: C# 12, file: AuthenticodeVerifier.cs, target: Windows 11 / .NET 8, vérification de la signature Authenticode d'un fichier
+// (WinVerifyTrust)
 using System;
 using System.Runtime.InteropServices;
 

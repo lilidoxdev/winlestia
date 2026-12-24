@@ -8,11 +8,20 @@ namespace PanneauxGlass;
 internal static class MonitorWork
 {
     [StructLayout(LayoutKind.Sequential)]
-    struct Pt { public int X, Y; }
+    struct Pt
+    {
+        public int X, Y;
+    }
     [StructLayout(LayoutKind.Sequential)]
-    struct Rc { public int Left, Top, Right, Bottom; }
+    struct Rc
+    {
+        public int Left, Top, Right, Bottom;
+    }
     [StructLayout(LayoutKind.Sequential)]
-    struct Info { public int Size; public Rc Monitor, Work; public uint Flags; }
+    struct Info
+    {
+        public int Size; public Rc Monitor, Work; public uint Flags;
+    }
     [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint flags);
     [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(Pt p, uint flags);
     [DllImport("user32.dll")] static extern bool GetCursorPos(out Pt p);
@@ -71,7 +80,8 @@ internal static class MonitorWork
             uint dpi = GetDpiForMonitor(monitor, 0, out var x, out _) == 0 && x >= 48 && x <= 1000 ? x : 96;
             int px = info.Work.Left + (int)Math.Round((info.Work.Right - info.Work.Left - widthDip * dpi / 96) / 2);
             int py = info.Work.Top + (int)Math.Round((info.Work.Bottom - info.Work.Top - heightDip * dpi / 96) / 2);
-            void Place() => SetWindowPos(new WindowInteropHelper(w).Handle, IntPtr.Zero, px, py, 0, 0, 0x0015);   // NOZORDER | NOACTIVATE | NOSIZE
+            // NOZORDER | NOACTIVATE | NOSIZE
+            void Place() => SetWindowPos(new WindowInteropHelper(w).Handle, IntPtr.Zero, px, py, 0, 0, 0x0015);
             if (new WindowInteropHelper(w).Handle != IntPtr.Zero)
                 Place();
             else

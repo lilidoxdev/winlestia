@@ -99,7 +99,10 @@ internal static class JumpListReader
         return i < 0 ? -1 : from + i;
     }
 
-    [ComImport, Guid("00021401-0000-0000-C000-000000000046")] class ShellLinkObject { }
+    [ComImport, Guid("00021401-0000-0000-C000-000000000046")]
+    class ShellLinkObject
+    {
+    }
     [ComImport, Guid("000214F9-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IShellLinkW
     {
@@ -120,9 +123,15 @@ internal static class JumpListReader
         [PreserveSig] int Load(IStream stream);
     }
     [StructLayout(LayoutKind.Sequential, Size = 24)]
-    struct PropVariant { public ushort Type, R1, R2, R3; public IntPtr A, B; }
+    struct PropVariant
+    {
+        public ushort Type, R1, R2, R3; public IntPtr A, B;
+    }
     [StructLayout(LayoutKind.Sequential)]
-    struct PropKey { public Guid Format; public uint Id; }
+    struct PropKey
+    {
+        public Guid Format; public uint Id;
+    }
     [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IPropertyStore
     {
@@ -133,7 +142,9 @@ internal static class JumpListReader
         [PreserveSig] int Commit();
     }
     [DllImport("shlwapi.dll")] static extern IntPtr SHCreateMemStream(byte[] data, uint size);
-    [DllImport("propsys.dll", CharSet = CharSet.Unicode)] static extern int PropVariantToStringAlloc(ref PropVariant value, out IntPtr text);
+    [DllImport("propsys.dll", CharSet = CharSet.Unicode)]
+    static extern int PropVariantToStringAlloc(ref PropVariant value,
+        out IntPtr text);
     [DllImport("propsys.dll")] static extern int PropVariantToBoolean(ref PropVariant value, out bool result);
     [DllImport("ole32.dll")] static extern int PropVariantClear(ref PropVariant value);
 
@@ -166,7 +177,10 @@ internal static class JumpListReader
                 var key = new PropKey { Format = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), Id = 6 };
                 if (store.GetValue(ref key, out var flag) == 0)
                 {
-                    try { separator = PropVariantToBoolean(ref flag, out bool yes) == 0 && yes; }
+                    try
+                    {
+                        separator = PropVariantToBoolean(ref flag, out bool yes) == 0 && yes;
+                    }
                     finally { PropVariantClear(ref flag); }
                 }
             }
@@ -202,7 +216,10 @@ internal static class JumpListReader
         {
             if (value.Type != 31 || PropVariantToStringAlloc(ref value, out IntPtr text) != 0 || text == IntPtr.Zero)
                 return "";
-            try { return Marshal.PtrToStringUni(text) ?? ""; }
+            try
+            {
+                return Marshal.PtrToStringUni(text) ?? "";
+            }
             finally { Marshal.FreeCoTaskMem(text); }
         }
         finally { PropVariantClear(ref value); }
@@ -238,9 +255,16 @@ internal static class JumpListReader
         JumpCategory[] result = Array.Empty<JumpCategory>();
         var thread = new System.Threading.Thread(() =>
         {
-            try { result = ParseCore(data); }
+            try
+            {
+                result = ParseCore(data);
+            }
             catch (Exception) { }
-        }) { IsBackground = true, Name = "JumpListSta" };
+        })
+        {
+            IsBackground = true,
+            Name = "JumpListSta"
+        };
         thread.SetApartmentState(System.Threading.ApartmentState.STA);
         thread.Start();
         thread.Join();
@@ -284,7 +308,10 @@ internal static class JumpListReader
     static JumpCategory[] Cached(string file)
     {
         DateTime stamp;
-        try { stamp = File.GetLastWriteTimeUtc(file); }
+        try
+        {
+            stamp = File.GetLastWriteTimeUtc(file);
+        }
         catch { return Array.Empty<JumpCategory>(); }
         lock (gate)
             if (files.TryGetValue(file, out var hit) && hit.Stamp == stamp)
@@ -297,7 +324,8 @@ internal static class JumpListReader
     }
 
     static bool scanning;
-    // Le balayage de tous les fichiers tourne en arrière-plan ; vide tant qu'il n'est pas fini, puis mis en cache (au plus une fois par minute).
+    // Le balayage de tous les fichiers tourne en arrière-plan ; vide tant qu'il n'est pas fini, puis mis en cache (au plus une fois par
+    // minute).
     static string FindByExe(string exe)
     {
         bool rebuild;
@@ -343,7 +371,8 @@ internal static class JumpListReader
             bool known;
             lock (gate)
             {
-                known = lookups.TryGetValue(key, out var seen) && (seen.File.Length > 0 || DateTime.UtcNow - seen.At < TimeSpan.FromSeconds(30));
+                known = lookups.TryGetValue(key, out var seen) && (seen.File.Length > 0
+                    || DateTime.UtcNow - seen.At < TimeSpan.FromSeconds(30));
                 file = known ? lookups[key].File : "";
             }
             if (!known)

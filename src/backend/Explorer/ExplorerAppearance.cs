@@ -276,6 +276,8 @@ internal sealed partial class ExplorerAppearance : IDisposable
             {
                 eventPending = false;
                 timer.Interval = scanDue != DateTime.MaxValue ? TimeSpan.FromSeconds(1) : IdleInterval;
+                if (Unused)
+                    timer.Stop();
             }
         };
         timer.Start();
@@ -283,7 +285,7 @@ internal sealed partial class ExplorerAppearance : IDisposable
         {
             if (evt == 3 && h != IntPtr.Zero && id == 0 && !disposed && GetAncestor(h, 2) == h)
                 ForegroundChanged(h);
-            if (h == IntPtr.Zero || id != 0 || disposed || eventPending || GetAncestor(h, 2) != h)
+            if (h == IntPtr.Zero || id != 0 || disposed || eventPending || Unused || GetAncestor(h, 2) != h)
                 return;
             eventPending = true;
             timer.Stop();
@@ -297,6 +299,8 @@ internal sealed partial class ExplorerAppearance : IDisposable
     // de nom) réarment un tick anti-rebond de 150 ms ; sinon tick de sécurité toutes les 5 s (1 s tant qu'un scan est dû).
     static readonly TimeSpan IdleInterval = TimeSpan.FromSeconds(5);
     bool eventPending;
+    // Ni thème de l'Explorateur ni bordures : le tick s'arrête après avoir restauré les cadres.
+    static bool Unused => !Store.State.ExplorerTheme && !Store.State.AccentBorders;
     readonly List<IntPtr> hooks = new();
     [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);
     readonly WinEventProc? hookProc;

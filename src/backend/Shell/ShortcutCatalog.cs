@@ -144,6 +144,12 @@ internal static class ShortcutCombo
         extra = keys.Skip(1).ToArray();
         return true;
     }
+    // Accord à plusieurs touches avec Win dont une touche est déjà prise par Windows (chiffres de la barre des tâches compris) : la
+    // première touche partirait à Windows avant que l'accord soit complet.
+    internal static bool ChordTakenByWindows(uint modifiers, uint key, uint[] extra) => extra.Length > 0 && (modifiers & 8) != 0
+        && extra.Append(key).Any(k => k is >= 0x30 and <= 0x39 || IsWindowsReserved(modifiers, k));
+    internal const string ChordTakenMessage =
+        "Windows utiliserait l’une de ces touches avant la fin de l’accord. Choisis une autre combinaison.";
     // Combinaisons que Windows (ou l'application utilisée) possède d'office. Un refus ici n'atteint jamais RegisterHotKey.
     internal static bool IsWindowsReserved(uint modifiers, uint key)
     {
@@ -263,7 +269,8 @@ internal sealed class ShortcutManager
         var p = Pref(id);
         return p == null ? (0, 0) : (p.Modifiers, p.Key);
     }
-    internal uint[] ExtraOf(string id) => (id == "wallpaper" && hotkeys.WallpaperRegistered ? null : Pref(id))?.Extra ?? Array.Empty<uint>();
+    internal uint[] ExtraOf(string id) => (id == "wallpaper" && hotkeys.WallpaperRegistered ? null : Pref(id))?.Extra
+        ?? Array.Empty<uint>();
     internal string ComboOf(ShortcutDef d)
     {
         if (d.Id == "dictation")
@@ -287,8 +294,16 @@ internal sealed class ShortcutManager
         configurable = d.Configurable,
         reason = d.Reason,
         scope = d.Scope,
-        active = d.Id == "overview" ? hotkeys.IsActive(d.Id) : !d.Configurable || hotkeys.IsActive(d.Id)
+        active = hotkeys.IsActive(d.Id),
+        warning = Warning(d)
     }).ToArray();
+    // Accord enregistré avant que ces combinaisons soient refusées : signalé, jamais supprimé.
+    string Warning(ShortcutDef d) => d.Configurable && Current(d.Id) is var c && ShortcutCombo.ChordTakenByWindows(c.m, c.k, ExtraOf(d.Id))
+        ? ShortcutCombo.ChordTakenMessage : "";
+    // Raccourcis à une touche que Windows n'a pas accordés (les accords passent par le hook, pas par RegisterHotKey).
+    internal (string Id, string Label, string Combo)[] Refused() => ShortcutCatalog.All
+        .Where(d => d.Configurable && ExtraOf(d.Id).Length == 0 && Current(d.Id).k != 0 && !hotkeys.IsActive(d.Id))
+        .Select(d => (d.Id, d.Label, ComboOf(d))).ToArray();
     internal object Status() => new
     {
         nonce,
@@ -337,6 +352,8 @@ internal sealed class ShortcutManager
             return Done(id, new(false, def?.Reason is { Length: > 0 } r ? r : "Ce raccourci n’est pas modifiable.", ""));
         if (!ShortcutCombo.TryParse(combo, out uint m, out uint k, out uint[] extra))
             return Done(id, new(false, "Combinaison non reconnue.", ""));
+        if (ShortcutCombo.ChordTakenByWindows(m, k, extra))
+            return Done(id, new(false, ShortcutCombo.ChordTakenMessage, ""));
         if (ShortcutCombo.IsWindowsReserved(m, k) || extra.Any(x => ShortcutCombo.IsWindowsReserved(m, x)))
             return Done(id, new(false, "Combinaison réservée par Windows.", ""));
         if (!GlobalShortcut.ValidCombo(m, k, extra))
@@ -350,7 +367,8 @@ internal sealed class ShortcutManager
             return Done(id, new(false, "Déjà utilisé par « " + clash.Label
                 + " ». Choisissez une autre combinaison ou modifiez d’abord « "
                 + clash.Label + " ».", clash.Id));
-        // Accord à plusieurs touches : porté par le hook clavier, pas par RegisterHotKey. Touche seule ou modificateur + touche : RegisterHotKey.
+        // Accord à plusieurs touches : porté par le hook clavier, pas par RegisterHotKey. Touche seule ou modificateur + touche :
+        // RegisterHotKey.
         if (extra.Length > 0)
             hotkeys.SetChord(id, m, k, extra);
         else if (!hotkeys.TryRebind(id, m, k, out string error))
@@ -397,6 +415,7 @@ internal sealed class ShortcutManager
         }
         save();
         changed?.Invoke(id);
-        return Done(id, new(true, (reset ? "Raccourci rétabli : " : "Raccourci enregistré : ") + ShortcutCombo.Format(m, k, extra) + ".", ""));
+        return Done(id, new(true, (reset ? "Raccourci rétabli : " : "Raccourci enregistré : ") + ShortcutCombo.Format(m, k, extra) + ".",
+            ""));
     }
 }

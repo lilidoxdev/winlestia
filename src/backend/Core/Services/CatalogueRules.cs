@@ -69,13 +69,20 @@ internal static class CatalogueRules
         if (string.IsNullOrWhiteSpace(path) || !Path.IsPathRooted(path) || path.StartsWith(@"\\", StringComparison.Ordinal)
             || !path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
             return false;
-        if (windowsDir.Length > 0 && path.StartsWith(windowsDir.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+        if (windowsDir.Length > 0 && path.StartsWith(windowsDir.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar,
+            StringComparison.OrdinalIgnoreCase))
             return false;
         if (path.Contains(@"\WindowsApps\", StringComparison.OrdinalIgnoreCase)
             || string.Equals(path, selfPath, StringComparison.OrdinalIgnoreCase))
             return false;
         return !IsNoiseFile(path) && !CatalogueWatchRules.IsExcludedName(Path.GetFileNameWithoutExtension(path));
     }
+    // Processus d'aide enregistré avant que la règle d'ajout ne l'exclue : masqué à la lecture, jamais effacé. Un favori ou un
+    // renommage prouve que l'utilisateur y tient.
+    internal static bool IsSavedHelper(Entry entry, bool userChosen)
+        => !userChosen && entry.Id.StartsWith("dock:", StringComparison.Ordinal)
+            && entry.Target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+            && (IsNoiseFile(entry.Target) || CatalogueWatchRules.IsExcludedName(Path.GetFileNameWithoutExtension(entry.Target)));
     // Nouvelles entrées « dock:<chemin> » (même identité que PersistDockEntry) ; le doublon se juge sur la cible résolue, l'id ou le nom
     // d'application, aussi dans le lot, et les entrées masquées ne reviennent pas.
     internal static List<Entry> LaunchedEntries(IEnumerable<Entry> existing, IEnumerable<(string Path, string Name)> seen,
@@ -86,7 +93,8 @@ internal static class CatalogueRules
         var added = new List<Entry>();
         foreach (var item in seen)
         {
-            if (!IsLaunchedCandidate(item.Path, windowsDir, selfPath) || targets.Contains(item.Path) || hidden.Contains("dock:" + item.Path))
+            if (!IsLaunchedCandidate(item.Path, windowsDir, selfPath) || targets.Contains(item.Path)
+                || hidden.Contains("dock:" + item.Path))
                 continue;
             string name = CatalogueWatchRules.CleanName(string.IsNullOrWhiteSpace(item.Name) ? Path.GetFileNameWithoutExtension(item.Path)
                 : item.Name);

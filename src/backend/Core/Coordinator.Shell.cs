@@ -43,6 +43,10 @@ internal sealed partial class Coordinator
     // un frontend planté ne doit pas décider que le dock est indésirable pour la suite.
     internal void SuspendTaskbar()
     {
+        // Interface tombée avant sa première réponse : c'est la relance stabilisée qui reprendra la main.
+        shellPending = false;
+        // Sans interface, le prochain TaskbarCreated ne doit pas masquer la barre.
+        taskbarDeferred = false;
         taskbar?.Disable();
         QtShell?.ReleaseDockBar();
     }

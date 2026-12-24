@@ -1,4 +1,5 @@
-// language: C# 12, file: UpdateChecker.cs, target: Windows 11 / .NET 8, fonctions pures : lecture de releases/latest de GitHub, comparaison de versions, choix de l'installateur
+// language: C# 12, file: UpdateChecker.cs, target: Windows 11 / .NET 8, fonctions pures : lecture de releases/latest de GitHub, comparaison
+// de versions, choix de l'installateur
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -19,8 +20,14 @@ internal static class UpdateChecker
 {
     internal const string LatestUrl = "https://api.github.com/repos/lilidoxdev/winlestia/releases/latest";
     internal const long MaxDownload = 600L * 1024 * 1024;
+    // Délai global du téléchargement et de sa vérification : 450 Mo passent à partir d'environ 2 Mbit/s.
+    internal static readonly TimeSpan DownloadTimeout = TimeSpan.FromMinutes(30);
+    // Passer à true quand les versions publiées sont signées. Tant que c'est false, rien n'est téléchargé (un installateur
+    // non signé serait refusé après coup) : le bouton ouvre la page officielle des versions. La vérification Authenticode reste.
+    internal static readonly bool ReleasesSigned = false;
 
-    static readonly Regex Setup = new(@"^Winlestia-Setup-[0-9][0-9A-Za-z.+\-]*\.exe$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    static readonly Regex Setup = new(@"^Winlestia-Setup-[0-9][0-9A-Za-z.+\-]*\.exe$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     static readonly Regex Plain = new(@"^WinlestiaSetup[A-Za-z0-9._\-]*\.exe$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     internal const string ReleasesPage = "https://github.com/lilidoxdev/winlestia/releases/latest";
@@ -105,7 +112,12 @@ internal static class UpdateChecker
             if (c != 0)
                 return c < 0 ? -1 : 1;
         }
-        return pa.Length.CompareTo(pb.Length) switch { < 0 => -1, > 0 => 1, _ => 0 };
+        return pa.Length.CompareTo(pb.Length) switch
+        {
+            < 0 => -1,
+            > 0 => 1,
+            _ => 0
+        };
     }
 
     internal static bool IsNewer(string? tag, string? current) => Compare(tag, current) is > 0;
@@ -119,7 +131,8 @@ internal static class UpdateChecker
         {
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
-            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("tag_name", out var tag) || tag.ValueKind != JsonValueKind.String)
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("tag_name", out var tag)
+                || tag.ValueKind != JsonValueKind.String)
                 return null;
             var assets = new List<UpdateAsset>();
             if (root.TryGetProperty("assets", out var array) && array.ValueKind == JsonValueKind.Array)
@@ -129,8 +142,10 @@ internal static class UpdateChecker
                         || !item.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String
                         || !item.TryGetProperty("browser_download_url", out var url) || url.ValueKind != JsonValueKind.String)
                         continue;
-                    long size = item.TryGetProperty("size", out var s) && s.ValueKind == JsonValueKind.Number && s.TryGetInt64(out long n) ? n : 0;
-                    string digest = item.TryGetProperty("digest", out var d) && d.ValueKind == JsonValueKind.String ? ParseDigest(d.GetString()) : "";
+                    long size = item.TryGetProperty("size", out var s) && s.ValueKind == JsonValueKind.Number
+                        && s.TryGetInt64(out long n) ? n : 0;
+                    string digest = item.TryGetProperty("digest", out var d)
+                        && d.ValueKind == JsonValueKind.String ? ParseDigest(d.GetString()) : "";
                     assets.Add(new UpdateAsset(name.GetString()!, url.GetString()!, size, digest));
                 }
             return new UpdateRelease(tag.GetString()!, Flag(root, "draft"), Flag(root, "prerelease"), assets);

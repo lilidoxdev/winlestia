@@ -19,7 +19,10 @@ public sealed class Entry
     public string IconPath { get; set; } = "";
     // Arguments de lancement (profil de navigateur, PWA) ; vide pour un programme ordinaire.
     string arguments = "";
-    public string Arguments { get => arguments; set => arguments = value ?? ""; }
+    public string Arguments
+    {
+        get => arguments; set => arguments = value ?? "";
+    }
 }
 public sealed class Catalogue
 {

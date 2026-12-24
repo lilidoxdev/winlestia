@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Winlestia.Shared;
 namespace PanneauxGlass;
 
@@ -83,30 +84,43 @@ public static class Store
             }
         }
     }
+    const int ReadAttempts = 6;
+    // Fichiers présents mais jamais lus : les valeurs en mémoire sont les défauts, elles ne doivent pas les remplacer.
+    static readonly HashSet<string> unread = new(StringComparer.OrdinalIgnoreCase);
+    internal static bool MayOverwrite(string path)
+    {
+        lock (unread)
+            return !unread.Contains(Path.GetFullPath(path));
+    }
     public static T Read<T>(string path) where T : new()
     {
         if (!File.Exists(path))
             return new T();
         string text;
-        try
+        for (int attempt = 1; ; attempt++)
         {
-            text = File.ReadAllText(path, Encoding.UTF8);
-        }
-        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-        {
-            // Transitoire (verrou, antivirus...) : le fichier n'est pas connu comme corrompu, on ne touche jamais au disque ici.
-            System.Threading.Thread.Sleep(50);
             try
             {
                 text = File.ReadAllText(path, Encoding.UTF8);
+                break;
             }
-            catch (Exception ex2) when (ex2 is IOException || ex2 is UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                Log(Path.GetFileName(path) + ": lecture impossible: " + ex2.Message);
+                // Transitoire (verrou, antivirus...) : le fichier n'est pas connu comme corrompu, on ne touche jamais au disque ici.
+                if (attempt < ReadAttempts)
+                {
+                    System.Threading.Thread.Sleep(100);
+                    continue;
+                }
+                Log(Path.GetFileName(path) + ": lecture impossible: " + ex.Message);
+                lock (unread)
+                    unread.Add(Path.GetFullPath(path));
                 return new T();
             }
+            catch (Exception ex) { return Recover<T>(path, ex); }
         }
-        catch (Exception ex) { return Recover<T>(path, ex); }
+        lock (unread)
+            unread.Remove(Path.GetFullPath(path));
         try
         {
             return JsonSerializer.Deserialize<T>(text, Json) ?? new T();
@@ -165,6 +179,11 @@ public static class Store
         {
             Directory.CreateDirectory(DataDir);
             string path = Path.Combine(DataDir, "preferences-glass.json");
+            if (!MayOverwrite(path))
+            {
+                SaveUnread(path);
+                return;
+            }
             AtomicFile.WriteAllText(path, JsonSerializer.Serialize(State, Json), Encoding.UTF8, path + ".bak");
         }
         catch (Exception ex) { Log("Enregistrement: " + ex.Message); }
@@ -279,17 +298,83 @@ public static class Store
             State.GlassOpacityRevision = 1;
         }
         LoadCatalogue();
+        sessionBase = MayOverwrite(prefsFile) ? null : JsonSerializer.SerializeToNode(State, Json) as JsonObject;
+    }
+    // Préférences illisibles au lancement : état de départ de la session, pour ne reporter dans le fichier que ce qui a changé.
+    static JsonObject? sessionBase;
+    static bool notSavedWarned;
+    internal static Action? SettingsNotSaved;
+    // Reporte dans `file` les valeurs qui diffèrent entre `before` et `now`. Les listes partent des valeurs par défaut : elles
+    // restent celles du fichier. Faux si un changement n'a pas pu être reporté.
+    internal static bool MergeSession(JsonObject file, JsonObject before, JsonObject now)
+    {
+        bool complete = true;
+        // Clé retirée pendant la session : retirée du fichier aussi (les listes restent celles du fichier).
+        foreach (var (key, value) in before)
+        {
+            if (now.ContainsKey(key))
+                continue;
+            if (value is JsonArray)
+                complete = false;
+            else
+                file.Remove(key);
+        }
+        foreach (var (key, value) in now)
+        {
+            var old = before[key];
+            if (JsonNode.DeepEquals(old, value))
+                continue;
+            if (value is JsonArray || old is JsonArray)
+                complete = false;
+            else if (value is JsonObject next && old is JsonObject previous && file[key] is JsonObject target)
+                complete &= MergeSession(target, previous, next);
+            else
+                file[key] = value?.DeepClone();
+        }
+        return complete;
+    }
+    // Le fichier est-il redevenu lisible ? Si oui, on y ajoute les changements de la session sans rien écraser d'autre.
+    static void SaveUnread(string path)
+    {
+        bool complete = false;
+        try
+        {
+            if (sessionBase != null && JsonSerializer.SerializeToNode(State, Json) is JsonObject now
+                && JsonNode.Parse(File.ReadAllText(path, Encoding.UTF8)) is JsonObject file)
+            {
+                complete = MergeSession(file, sessionBase, now);
+                AtomicFile.WriteAllText(path, file.ToJsonString(Json), Encoding.UTF8, path + ".bak");
+                sessionBase = now;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            complete = false;
+            Log("Enregistrement: " + ex.Message);
+        }
+        if (complete)
+            return;
+        Log("Enregistrement incomplet : les préférences n’ont pas pu être lues, le fichier d’origine est conservé.");
+        if (!notSavedWarned && SettingsNotSaved != null)
+        {
+            notSavedWarned = true;
+            SettingsNotSaved();
+        }
     }
     // Schéma 2 (refonte des réglages) : le dock était affiché exactement quand ReplaceTaskbar était actif ; les deux sont
     // désormais indépendants, l'ancien état est donc copié une fois. Toute autre clé reste intacte.
-    public const int SettingsSchemaCurrent = 2;
+    // Schéma 3 : « dashboard », ancien défaut de la touche Windows, passe à « palette » une seule fois ; le marqueur enregistré
+    // (SettingsSchema) laisse ensuite à l'utilisateur la possibilité de rechoisir le tableau de bord.
+    public const int SettingsSchemaCurrent = 3;
     public static void MigrateSettings(Preferences p)
     {
-        if (p.SettingsSchema < SettingsSchemaCurrent)
-        {
+        if (p.SettingsSchema >= SettingsSchemaCurrent)
+            return;
+        if (p.SettingsSchema < 2)
             p.DockVisible = p.ReplaceTaskbar;
-            p.SettingsSchema = SettingsSchemaCurrent;
-        }
+        if (string.Equals(p.WinKeyTarget?.Trim(), "dashboard", StringComparison.OrdinalIgnoreCase))
+            p.WinKeyTarget = "palette";
+        p.SettingsSchema = SettingsSchemaCurrent;
     }
     public static void LoadCatalogue()
     {
@@ -444,8 +529,9 @@ public static class Store
         return Entries.Where(e =>
             !State.Hidden.Contains(e.Id)
                 && !Missing.Contains(e.Id)
+                && !CatalogueRules.IsSavedHelper(e, State.Favorites.Contains(e.Id) || State.Names.ContainsKey(e.Id))
                 && (scope == "Tous" || BoardFor(e) == scope)
-                && words.All(w => Fold(e.Name + " " + e.Category + " " + e.Target).Contains(w)));
+                && words.All(w => Fold(DisplayNames.Label(e) + " " + e.Name + " " + e.Category + " " + e.Target).Contains(w)));
     }
     internal static IEnumerable<Entry> HomeFavorites(string scope = "Tous",
                                                      string query = "") => Visible(scope, query).Where(e =>
@@ -472,5 +558,5 @@ public static class Store
     {
         int n = State.Order.IndexOf(e.Id);
         return n < 0 ? 100000 : n;
-    }).ThenByDescending(e => State.Favorites.Contains(e.Id)).ThenBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase);
+    }).ThenByDescending(e => State.Favorites.Contains(e.Id)).ThenBy(e => DisplayNames.Label(e), StringComparer.CurrentCultureIgnoreCase);
 }

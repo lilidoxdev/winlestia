@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Threading.Tasks;
 namespace PanneauxGlass;
 
 internal sealed partial class QtShellBridge
@@ -54,7 +55,7 @@ internal sealed partial class QtShellBridge
             {
                 dockEventsDirty = true;
                 nextTasks = DateTime.MinValue;
-            }, () => owner.TaskbarEnabled && (active || dockVisible), IsShellPid, TrayMenuEvent);
+            }, () => owner.TaskbarEnabled && (active || dockVisible), IsShellPid, TrayMenuEvent, ExplorerRedirect.OnShown);
             if (hook.Active)
                 return hook;
             hook.Dispose();
@@ -62,6 +63,13 @@ internal sealed partial class QtShellBridge
         catch (Exception ex) { Store.Log("Événements du dock: " + ex.GetType().Name + ": " + ex.Message); }
         return null;
     }
+    // « Fichiers par défaut » : le hook doit exister même dock masqué, et Win+E suivre l'option.
+    void SyncFilesRouting() => dispatcher.BeginInvoke((Action)(() =>
+    {
+        if (Store.State.FilesDefaultHandler)
+            dockEvents ??= dockEventsTried ? null : TryDockEvents();
+        owner.SyncWindowsKey();
+    }));
     // Menu natif d'une icône de notification : surveillé seulement après un clic droit (TrayAction) ; fin = compteur +1 (état envoyé).
     volatile bool trayMenuWatching, trayMenuActive;
     int trayMenuEnds;
@@ -124,7 +132,8 @@ internal sealed partial class QtShellBridge
     }
     void RefreshDockApps()
     {
-        // Nom historique conservé pour compatibilité (ancien préfixe de titre des fenêtres Qt ; le préfixe actuel est « Winlestia · », défini dans les fichiers QML).
+        // Nom historique conservé pour compatibilité (ancien préfixe de titre des fenêtres Qt ; le préfixe actuel est « Winlestia · »,
+        // défini dans les fichiers QML).
         var windows = TaskbarNative.Applications().Where(w => !w.Title.Contains("Caelestia") && !w.Title.StartsWith("Panneaux ·",
             StringComparison.Ordinal) && !w.Title.StartsWith("Winlestia ·", StringComparison.Ordinal)).ToArray();
         IndexLaunchedApps(windows);
@@ -161,7 +170,11 @@ internal sealed partial class QtShellBridge
                 LoadIcon(entry);
             dockWindows[entry.Id] = matches.Select(w => new PreviewWindow(w.Handle.ToInt64(), w.Title)).ToArray();
             var usage = UsageOf(path);
-            stats[entry.Id] = new { cpu = usage.Cpu, mem = usage.Memory };
+            stats[entry.Id] = new
+            {
+                cpu = usage.Cpu,
+                mem = usage.Memory
+            };
             string aumid = matches.Select(w => w.Aumid).FirstOrDefault(a => a.Length > 0) ?? "";
             var jump = JumpListReader.For(aumid, path);
             if (jump.Length > 0)
@@ -261,15 +274,15 @@ internal sealed partial class QtShellBridge
             var (groupPath, groupArgs) = DockRules.SplitKey(group.Key);
             var e = pinnedEntries.GetValueOrDefault(group.Key) ?? entries.FirstOrDefault(e => SamePath(e.Target, groupPath)
                 && e.Arguments == groupArgs) ?? new Entry
-            {
-                Id = "task:" + group.Key,
-                Name = CatalogueWatchRules.IsPseudoPath(groupPath) || groupPath.StartsWith("shell:",
+                {
+                    Id = "task:" + group.Key,
+                    Name = CatalogueWatchRules.IsPseudoPath(groupPath) || groupPath.StartsWith("shell:",
                 StringComparison.OrdinalIgnoreCase) ? group.Value[0].Title : group.Value[0].DisplayName.Length > 0
                 ? group.Value[0].DisplayName : Path.GetFileNameWithoutExtension(groupPath),
-                Target = groupPath,
-                Arguments = groupArgs,
-                IconPath = groupPath
-            };
+                    Target = groupPath,
+                    Arguments = groupArgs,
+                    IconPath = groupPath
+                };
             bool pinned = Store.State.TaskbarPins.Contains(e.Id) || Store.State.TaskbarPins.Contains(group.Key);
             var value = Value(e, group.Value, pinned);
             running.Add(value);
@@ -448,7 +461,8 @@ internal sealed partial class QtShellBridge
     {
         // Applis Store : on épingle l'AUMID (shell:AppsFolder\...), pas le dossier versionné qui disparaît à la mise à jour.
         entry = PackagedApps.Canonical(entry, Store.Entries) ?? entry;
-        var saved = Store.State.Custom.FirstOrDefault(e => e.Id.StartsWith("dock:") && DockRules.SameLaunch(e.Target, e.Arguments, entry.Target,
+        var saved = Store.State.Custom.FirstOrDefault(e => e.Id.StartsWith("dock:")
+            && DockRules.SameLaunch(e.Target, e.Arguments, entry.Target,
             entry.Arguments));
         if (saved != null)
             return saved;
@@ -479,7 +493,8 @@ internal sealed partial class QtShellBridge
         string path = TaskbarNative.LaunchPath(entry.Target);
         // Fenêtres telles que le dock les affiche (identité, arguments, épingles) ; à défaut, par chemin.
         var shown = dockWindows.TryGetValue(entry.Id, out var listed) ? listed.Select(w => w.Hwnd).ToHashSet() : null;
-        var matches = TaskbarNative.Applications().Where(w => shown != null ? shown.Contains(w.Handle.ToInt64()) : SamePath(w.Path, path)).ToArray();
+        var matches = TaskbarNative.Applications().Where(w => shown != null ? shown.Contains(w.Handle.ToInt64())
+            : SamePath(w.Path, path)).ToArray();
         var selected = matches.FirstOrDefault(w => w.Handle.ToInt64() == handle) ?? matches.FirstOrDefault();
         // Une fenêtre dont le programme est illisible (élevé) a un pseudo-chemin : on peut l'activer ou la fermer, jamais la lancer,
         // l'épingler ni la révéler.
@@ -507,8 +522,9 @@ internal sealed partial class QtShellBridge
                 break;
             case "click":
                 // Comme la barre Windows : lancer sans fenêtre, réduire l'unique fenêtre active, sinon activer / passer à la suivante.
-                var (kind, target) = DockRules.Click(matches.Select(w => w.Handle.ToInt64()).ToArray(),
-                    AppForeground());
+                long front = AppForeground();
+                var (kind, target) = DockRules.Click(matches.Select(w => w.Handle.ToInt64()).ToArray(), front,
+                    front != 0 && TaskbarNative.IsIconic(new IntPtr(front)));
                 if (kind == DockRules.ClickKind.Launch)
                     owner.Launch(entry);
                 else if (kind == DockRules.ClickKind.Minimize)
@@ -574,7 +590,8 @@ internal sealed partial class QtShellBridge
                 // L'élément est relu dans le cache du backend : QML ne fournit que des indices, jamais un chemin.
                 int category = (int)Number(args, "c"), index = (int)Number(args, "i");
                 string expected = Text(args, "title");
-                if (!System.Threading.Volatile.Read(ref dockJump).TryGetValue(entry.Id, out var jump) || category < 0 || category >= jump.Length || index < 0
+                if (!System.Threading.Volatile.Read(ref dockJump).TryGetValue(entry.Id, out var jump) || category < 0
+                    || category >= jump.Length || index < 0
                     || index >= jump[category].Items.Length || jump[category].Items[index] is not { Separator: false } item)
                     return "Cet élément n’est plus disponible.";
                 // La liste a changé depuis l'affichage du menu : on n'ouvre pas un autre élément.
@@ -618,6 +635,51 @@ internal sealed partial class QtShellBridge
                 backgroundAt = DateTime.MinValue;
                 RefreshBackgroundApps();
                 break;
+        }
+        return null;
+    }
+    // Fichiers déposés sur une icône : application classique par arguments, application empaquetée par activation de fichiers.
+    async Task<string?> DockOpenFiles(JsonElement args)
+    {
+        const string refused = "Cette application ne peut pas ouvrir de fichiers de cette façon.";
+        string id = Text(args, "id");
+        if (!dockEntries.TryGetValue(id, out var entry) && (entry = Store.Entries.FirstOrDefault(e => e.Id == id)) == null)
+            return "Cette application n’est plus disponible.";
+        var raw = DockDrop.Raw(args);
+        var paths = await Task.Run(() => DockDrop.Validate(raw));
+        if (paths == null)
+            return "Ces fichiers ne peuvent pas être ouverts.";
+        string target = (PackagedApps.Canonical(entry, Store.Entries) ?? entry).Target;
+        if (target.StartsWith(PackagedApps.ShellPrefix, StringComparison.OrdinalIgnoreCase) && target.Contains('!'))
+        {
+            string aumid = target.Substring(PackagedApps.ShellPrefix.Length);
+            return await Task.Run(() => shellPort.OpenWithPackage(aumid, paths)) ? null : refused;
+        }
+        string exe = TaskbarNative.LaunchPath(target);
+        // Entrée du menu Démarrer sans chemin (shell:AppsFolder) : le programme de sa fenêtre ouverte, s'il y en a une.
+        if (LaunchRules.IsShellTarget(exe) && dockWindows.TryGetValue(entry.Id, out var listed))
+        {
+            var handles = listed.Select(w => w.Hwnd).ToHashSet();
+            exe = TaskbarNative.Applications().FirstOrDefault(w => handles.Contains(w.Handle.ToInt64()))?.Path ?? exe;
+        }
+        if (!DockDrop.CanReceive(exe))
+            return refused;
+        const string launcher = "Ce raccourci ne sait pas recevoir de fichiers. Ouvre-les depuis l’application.";
+        // Application web vue par sa seule fenêtre : le programme trouvé est le navigateur, pas l'application.
+        if (target.Contains("_crx_", StringComparison.OrdinalIgnoreCase))
+            return launcher;
+        try
+        {
+            string own = entry.Arguments;
+            string arguments = await Task.Run(() => (DockDrop.LinkArguments(target) + " " + own).Trim());
+            if (DockDrop.DropsFiles(exe, arguments))
+                return launcher;
+            await Task.Run(() => shellPort.StartProcess(DockDrop.StartInfo(exe, arguments, paths)));
+        }
+        catch (Exception ex)
+        {
+            Store.Log("Dépôt sur le dock : " + ex.Message);
+            return "Impossible d’ouvrir ces fichiers avec cette application.";
         }
         return null;
     }
@@ -688,10 +750,17 @@ internal sealed partial class QtShellBridge
                 target = "compmgmt.msc";
                 break;
             case "explorer":
-                target = "explorer.exe";
+                if (!admin && FilesRouting.Usable())
+                {
+                    FilesDefaultHandler.Open();
+                    return;
+                }
+                if (admin)
+                    ExplorerPass.Allow();   // Explorateur demandé expressément : non intercepté
+                target = SystemExe.Explorer;
                 break;
             case "control":
-                target = "control.exe";
+                target = SystemExe.In32("control.exe");
                 break;
             case "desktop":
                 TaskbarNative.WindowsKey(0x44);

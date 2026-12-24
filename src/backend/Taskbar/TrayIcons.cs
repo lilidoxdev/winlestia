@@ -16,6 +16,8 @@ internal sealed class TrayIcon
     public bool ShowTip;
     public int IconRev;
     public Guid Guid;
+    public long Started;        // heure de création du processus propriétaire (0 : illisible)
+    public bool Listed;         // figurait dans le dernier relevé
     public bool Hidden => (State & TrayProtocol.StateHidden) != 0;
     public string Key => Window.ToInt64().ToString("x") + ":" + Id;
 }
@@ -86,7 +88,8 @@ internal static class TrayProtocol
             foreach (var pair in icons)
             {
                 var other = pair.Value;
-                if (other.Pid == parsed.Pid && other.Guid == Guid.Empty && string.Equals(other.Exe, parsed.Exe, StringComparison.OrdinalIgnoreCase)
+                if (other.Pid == parsed.Pid && other.Guid == Guid.Empty
+                    && string.Equals(other.Exe, parsed.Exe, StringComparison.OrdinalIgnoreCase)
                     && ((other.Id == parsed.Id && other.Callback == parsed.Callback)
                         || (alive != null && !alive(other.Window) && parsed.Tip.Length > 0 && other.Tip == parsed.Tip)))
                 {
@@ -134,14 +137,21 @@ internal static class TrayProtocol
                 if (!Find(icons, parsed, flags, false, out var knownKey))
                     return false;
                 var known = icons[knownKey];
-                // Même GUID, autre fenêtre ou uID (application recréée) : l'entrée suit la nouvelle fenêtre, sinon les clics visent un hWnd mort.
+                // Même GUID, autre fenêtre ou uID (application recréée) : l'entrée suit la nouvelle fenêtre, sinon les clics visent un hWnd
+                // mort.
                 if (knownKey != key && (flags & FlagGuid) != 0 && known.Guid == parsed.Guid)
                 {
                     icons.Remove(knownKey);
                     known.Window = parsed.Window;
                     known.Id = parsed.Id;
                     if (parsed.Pid != 0)
+                    {
                         known.Pid = parsed.Pid;
+                        known.Started = parsed.Started;
+                    }
+                    // La clé visée portait une autre entrée : son icône est libérée avant d'être écrasée.
+                    if (icons.TryGetValue(key, out var taken) && taken.Icon != IntPtr.Zero && taken.Icon != known.Icon)
+                        release?.Invoke(taken.Icon);
                     icons[key] = known;
                 }
                 if ((flags & FlagMessage) != 0)
@@ -179,6 +189,34 @@ internal static class TrayProtocol
         return false;
     }
     // Pose les 16 bits de poids faible de chaque coordonnée (short : un moniteur à gauche ou au-dessus donne des valeurs négatives).
+    // windowPid : PID de la fenêtre, 0 si elle n'existe plus. started : heure de création d'un processus en cours, 0 s'il est
+    // terminé ou illisible. Un hWnd réutilisé par un autre processus ne rend pas l'icône vivante.
+    internal static bool Alive(TrayIcon icon, Func<IntPtr, uint> windowPid, Func<uint, long> started)
+    {
+        uint pid = windowPid(icon.Window);
+        if (pid == 0 || icon.Pid != 0 && pid != icon.Pid)
+            return false;
+        long now = icon.Started == 0 ? 0 : started(pid);
+        return now == 0 || now == icon.Started;
+    }
+    // Icône à GUID : gardée (sans être affichée) tant que son processus vit, il peut la rattacher à une nouvelle fenêtre.
+    internal static bool Retained(TrayIcon icon, Func<IntPtr, uint> windowPid, Func<uint, long> started) =>
+        Alive(icon, windowPid, started) || icon.Guid != Guid.Empty && icon.Started != 0 && started(icon.Pid) == icon.Started;
+    // Arrêt du processus : identité complète exigée, dans le doute rien.
+    internal static bool SameOwner(TrayIcon icon, Func<IntPtr, uint> windowPid, Func<uint, long> started) =>
+        icon.Pid != 0 && icon.Started != 0 && windowPid(icon.Window) == icon.Pid && started(icon.Pid) == icon.Started;
+    // Retire (et libère) les icônes mortes ; vrai si au moins une a été retirée.
+    internal static bool RemoveDead(Dictionary<(long, uint), TrayIcon> icons, Func<TrayIcon, bool> keep, Action<IntPtr> free)
+    {
+        var dead = icons.Where(p => !keep(p.Value)).Select(p => p.Key).ToArray();
+        foreach (var key in dead)
+        {
+            if (icons[key].Icon != IntPtr.Zero)
+                free(icons[key].Icon);
+            icons.Remove(key);
+        }
+        return dead.Length > 0;
+    }
     internal static IntPtr PackPoint(int x, int y) => (IntPtr)(nint)(((uint)(ushort)(short)x) | ((uint)(ushort)(short)y << 16));
     // Le programme de l'icône est celui du dock : même PID, même exécutable, ancêtre non auxiliaire identique, ou — pour un
     // processus auxiliaire (steamwebhelper…) — même dossier d'installation.
@@ -307,14 +345,20 @@ internal sealed class TrayHost : IDisposable
     }
     void Touch()
     {
-        try { changeTimer.Change(100, Timeout.Infinite); }
+        try
+        {
+            changeTimer.Change(100, Timeout.Infinite);
+        }
         catch (ObjectDisposedException) { /* Arrêt en cours. */ }
     }
     void RaiseChanged()
     {
         if (disposed)
             return;
-        try { Changed?.Invoke(); }
+        try
+        {
+            Changed?.Invoke();
+        }
         catch (Exception ex) { Store.Log("Icônes de notification : " + ex.Message); }
     }
     // Une diffusion au démarrage de l'hôte (Run) et un rejeu à +3 s ; jamais lors d'un rafraîchissement de la liste.
@@ -339,7 +383,9 @@ internal sealed class TrayHost : IDisposable
     [DllImport("user32.dll")] static extern bool TranslateMessage(ref Msg message);
     [DllImport("user32.dll")] static extern IntPtr DispatchMessage(ref Msg message);
     [DllImport("user32.dll")] static extern void PostQuitMessage(int code);
-    [DllImport("user32.dll", SetLastError = true)] static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll", SetLastError = true)]
+    static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam,
+        IntPtr lParam);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string? name, string? title);
     [DllImport("user32.dll")] static extern bool IsWindow(IntPtr window);
     [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(uint pid);
@@ -350,7 +396,11 @@ internal sealed class TrayHost : IDisposable
     [DllImport("user32.dll")]
     static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr wParam, IntPtr lParam, uint flags, uint timeout,
         out IntPtr result);
-    [StructLayout(LayoutKind.Sequential)] struct Rect { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct Rect
+    {
+        public int Left, Top, Right, Bottom;
+    }
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Rect rect);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr GetModuleHandle(string? name);
     [DllImport("user32.dll")] static extern IntPtr CopyIcon(IntPtr icon);
@@ -575,6 +625,7 @@ internal sealed class TrayHost : IDisposable
                 return false;
             GetWindowThreadProcessId(icon.Window, out uint pid);
             icon.Pid = pid;
+            icon.Started = StartedAt(pid);
             if (message == TrayProtocol.Add)
             {
                 icon.Exe = TaskbarNative.ProcessImagePath(pid);
@@ -604,11 +655,11 @@ internal sealed class TrayHost : IDisposable
             bool changed;
             lock (gate)
             {
-                changed = Prune();
+                // Purge après Apply : un NIM_MODIFY à GUID peut rattacher l'icône dont la fenêtre vient d'être détruite.
                 bool applied = TrayProtocol.Apply(icons, nim, icon, flags, Free, IsWindow);
-                changed |= applied;
                 if (!applied && icon.Icon != IntPtr.Zero)
                     Free(icon.Icon);
+                changed = Prune() | applied;
             }
             if (changed)
                 Touch();
@@ -621,7 +672,10 @@ internal sealed class TrayHost : IDisposable
             return IntPtr.Zero;
         }
         // Sans explorateur : barre autonome, les messages d'icônes réussissent (comme ManagedShell).
-        try { return Marshal.ReadIntPtr(lParam) == (IntPtr)1 ? (IntPtr)1 : IntPtr.Zero; }
+        try
+        {
+            return Marshal.ReadIntPtr(lParam) == (IntPtr)1 ? (IntPtr)1 : IntPtr.Zero;
+        }
         catch (Exception) { return IntPtr.Zero; }
     }
     static IntPtr WindowProc(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam)
@@ -663,32 +717,68 @@ internal sealed class TrayHost : IDisposable
     }
     static void Free(IntPtr icon)
     {
-        try { DestroyIcon(icon); }
+        try
+        {
+            DestroyIcon(icon);
+        }
         catch (Exception) { /* Poignée déjà invalide. */ }
     }
     // Retire les icônes dont la fenêtre n'existe plus ; appelé sous le verrou, à l'arrivée d'un message seulement.
-    bool Prune()
+    bool Prune() => TrayProtocol.RemoveDead(icons, i => TrayProtocol.Retained(i, WindowPid, StartedAt), Free);
+    static bool Alive(TrayIcon icon) => TrayProtocol.Alive(icon, WindowPid, StartedAt);
+    static uint WindowPid(IntPtr window) => IsWindow(window) && GetWindowThreadProcessId(window, out uint pid) != 0 ? pid : 0;
+    [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+    [DllImport("kernel32.dll")] static extern bool GetExitCodeProcess(IntPtr process, out uint code);
+    [DllImport("kernel32.dll")]
+    static extern bool GetProcessTimes(IntPtr process, out long creation, out long exit, out long kernel,
+        out long user);
+    static long Running(IntPtr process) =>
+        GetExitCodeProcess(process, out uint code) && code == 259 && GetProcessTimes(process, out long created, out _, out _, out _)
+            ? created : 0;
+    internal static long StartedAt(uint pid)
     {
-        var dead = icons.Where(p => !IsWindow(p.Value.Window)).Select(p => p.Key).ToArray();
-        foreach (var key in dead)
+        IntPtr handle = pid == 0 ? IntPtr.Zero : OpenProcess(0x1000, false, pid);
+        if (handle == IntPtr.Zero)
+            return 0;
+        try
         {
-            if (icons[key].Icon != IntPtr.Zero)
-                Free(icons[key].Icon);
-            icons.Remove(key);
+            return Running(handle);
         }
-        return dead.Length > 0;
+        finally { CloseHandle(handle); }
+    }
+    // Poignée qui réserve le PID jusqu'à Unpin, si c'est toujours le même processus ; zéro sinon.
+    internal static IntPtr Pin(uint pid, long started)
+    {
+        IntPtr handle = started == 0 ? IntPtr.Zero : OpenProcess(0x1001, false, pid);
+        if (handle == IntPtr.Zero || Running(handle) == started)
+            return handle;
+        CloseHandle(handle);
+        return IntPtr.Zero;
+    }
+    internal static void Unpin(IntPtr handle) => CloseHandle(handle);
+    // Une application plantée n'envoie aucun message : la liste est revérifiée quand l'interface la relit.
+    internal bool PruneDead()
+    {
+        lock (gate)
+            return Prune() | icons.Values.Any(i => i.Listed && !Alive(i));
     }
     internal TrayInfo[] Snapshot()
     {
         lock (gate)
-            return icons.Values.Where(i => IsWindow(i.Window))
+            return icons.Values.Where(i => i.Listed = Alive(i))
                 .Select(i => new TrayInfo(i.Key, i.Tip, i.Exe, i.Pid, i.Hidden, i.IconRev, i.Icon != IntPtr.Zero)).ToArray();
     }
-    // Fenêtre propriétaire d'une icône (zéro si inconnue) ; purge immédiate des icônes mortes puis notification, après un arrêt.
-    internal IntPtr WindowOf(string key)
+    // Processus propriétaire d'une icône, pour l'arrêter ; faux s'il n'est pas identifié avec certitude.
+    internal bool Owner(string key, out uint pid, out long started)
     {
+        TrayIcon? icon;
         lock (gate)
-            return icons.Values.FirstOrDefault(i => i.Key == key)?.Window ?? IntPtr.Zero;
+            icon = icons.Values.FirstOrDefault(i => i.Key == key);
+        bool sure = icon != null && TrayProtocol.SameOwner(icon, WindowPid, StartedAt);
+        pid = sure ? icon!.Pid : 0;
+        started = sure ? icon!.Started : 0;
+        return sure;
     }
     internal void Refresh()
     {
@@ -700,7 +790,7 @@ internal sealed class TrayHost : IDisposable
     internal string KeyFor(string path, uint pid = 0)
     {
         lock (gate)
-            return icons.Values.FirstOrDefault(i => IsWindow(i.Window) && TrayProtocol.Owns(i, path, pid))?.Key ?? "";
+            return icons.Values.FirstOrDefault(i => Alive(i) && TrayProtocol.Owns(i, path, pid))?.Key ?? "";
     }
     // Dessine l'icône dans un PNG nommé d'après le hachage de ses pixels : une icône inchangée n'est ni ré-encodée ni réécrite.
     // Renvoie le fichier, ou null si l'icône a changé ou disparu entre-temps.
@@ -750,7 +840,12 @@ internal sealed class TrayHost : IDisposable
     }
     bool Send(TrayIcon icon, string kind, int x, int y)
     {
-        if (icon.Callback == 0 || !IsWindow(icon.Window))
+        if (!Alive(icon))
+        {
+            Refresh();
+            return false;
+        }
+        if (icon.Callback == 0)
             return false;
         var messages = TrayProtocol.ClickMessages(icon, kind, x, y);
         if (messages.Length == 0)

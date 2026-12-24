@@ -10,6 +10,7 @@
     <NoWarn>$(NoWarn);WFAC010</NoWarn>
   </PropertyGroup>
   <ItemGroup><None Include="native/ProcessAudio.dll" Link="ProcessAudio.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" /></ItemGroup>
+  <ItemGroup><Compile Include="../files/Links.cs" Link="Files/Links.cs" /></ItemGroup>
   <ItemGroup><Compile Remove="checkpoint-*/**/*.cs" /><None Remove="checkpoint-*/**/*" /><None Update="GlassBackdrop.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" /><None Update="assets/web/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" /></ItemGroup>
   <ItemGroup>
     <None Update="RETABLIR_BARRE_WINDOWS.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
@@ -17,6 +18,10 @@
     <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.11" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4314.35" />
     <PackageReference Include="NAudio" Version="2.2.1" />
+    <!-- e_sqlite3 de Microsoft.Data.Sqlite relevé (GHSA-2m69-gcr7-jv3q). -->
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.12" />
+    <!-- Transitif de Microsoft.Extensions.AI.Abstractions, relevé (GHSA-jhxf-6qff-p2jg, GHSA-mr7c-36pq-2g89) ; même version que Winlestia.Files. -->
+    <PackageReference Include="System.Text.Json" Version="10.0.16" />
     <PackageReference Include="Whisper.net" Version="1.9.1" />
     <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />
     <PackageReference Include="Whisper.net.Runtime.Vulkan" Version="1.9.1" />

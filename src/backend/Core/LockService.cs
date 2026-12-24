@@ -7,7 +7,8 @@ using System.Windows.Threading;
 namespace PanneauxGlass;
 
 // Tout l'état est lu et écrit sur le thread du dispatcher ; seul le calcul de l'empreinte part en tâche de fond.
-// Le verrouillage n'est jamais persisté (démarrage déverrouillé) et se lève de lui-même dès que son interface disparaît.
+// Le verrouillage n'est jamais persisté (démarrage déverrouillé). Si son interface disparaît ou si le moteur s'arrête, la main
+// passe au verrouillage de Windows : un incident ne rend jamais la session, et la connexion Windows reste toujours une issue.
 internal sealed class LockService : IDisposable
 {
     [StructLayout(LayoutKind.Sequential)]
@@ -21,15 +22,24 @@ internal sealed class LockService : IDisposable
     readonly Action notify;
     readonly Func<bool> frontendReady, fullscreen;
     readonly LockAttempts attempts = new();
-    readonly LockKeyBlocker blocker = new();
+    readonly ILockKeys blocker;
+    readonly Func<Task<bool>> windowsLock;
+    readonly Func<long> idleMilliseconds;
+    Task<bool>? handover; // demande à Windows en attente de confirmation
+    long? handedOverAt; // Windows a pris la main : pas de verrouillage d'inactivité avant une saisie réelle
     readonly DispatcherTimer idleTimer, watchdog, retry;
     bool locked, busy, disposed, shown;
     int generation;
     string passwordResult = "";
     int passwordSeq;
 
-    internal LockService(Dispatcher dispatcher, Action notify, Func<bool> frontendReady, Func<bool> fullscreen)
+    // `windowsLock` : vrai une fois Windows réellement verrouillé (voir WindowsLock). Injecté : les tests n'appellent jamais le vrai.
+    internal LockService(Dispatcher dispatcher, Action notify, Func<bool> frontendReady, Func<bool> fullscreen,
+        Func<Task<bool>> windowsLock, ILockKeys? keys = null, Func<long>? idle = null)
     {
+        this.windowsLock = windowsLock;
+        idleMilliseconds = idle ?? IdleMilliseconds;
+        blocker = keys ?? new LockKeyBlocker();
         this.dispatcher = dispatcher;
         this.notify = notify;
         this.frontendReady = frontendReady;
@@ -45,6 +55,7 @@ internal sealed class LockService : IDisposable
             Notify();
         };
         AppDomain.CurrentDomain.ProcessExit += OnProcessExit;
+        AppDomain.CurrentDomain.UnhandledException += OnCrash;
     }
 
     internal bool IsLocked => locked;
@@ -98,6 +109,7 @@ internal sealed class LockService : IDisposable
             return;
         shown = true;
         watchdog.Stop();
+        blocker.Start(); // retiré par ClientLost, remis quand l'interface relancée réaffiche le verrou
     }
 
     void WatchdogFired()
@@ -105,8 +117,8 @@ internal sealed class LockService : IDisposable
         watchdog.Stop();
         if (!disposed && LockRules.WatchdogShouldRelease(locked, shown))
         {
-            Store.Log("Verrouillage : fenêtre non confirmée, déverrouillage.");
-            Release(true);
+            Store.Log("Verrouillage : fenêtre non confirmée, verrouillage de Windows.");
+            ClientLost();
         }
     }
 
@@ -128,7 +140,7 @@ internal sealed class LockService : IDisposable
         retry.Stop();
     }
 
-    // Levée du verrou sans condition (fermeture, perte du client, données illisibles). Retire toujours le hook.
+    // Levée du verrou sans condition (secours, données illisibles, relais pris par Windows). Retire toujours le hook.
     internal void Release(bool announce)
     {
         bool was = locked;
@@ -249,7 +261,16 @@ internal sealed class LockService : IDisposable
         idleTimer.Stop();
         if (disposed)
             return;
-        var step = LockRules.NextIdle(Prefs.LockEnabled, LockRules.HasPassword(Prefs), Prefs.LockIdleSeconds, locked, IdleMilliseconds(),
+        long idle = idleMilliseconds();
+        // Sans saisie depuis le relais, le délai repart de zéro au lieu de reverrouiller Windows aussitôt.
+        if (handedOverAt is long at)
+        {
+            if (idle < Environment.TickCount64 - at)
+                handedOverAt = null;
+            else
+                idle = 0;
+        }
+        var step = LockRules.NextIdle(Prefs.LockEnabled, LockRules.HasPassword(Prefs), Prefs.LockIdleSeconds, locked, idle,
             fullscreen());
         int? next = step.DelayMs;
         if (step.Lock && !LockNow())
@@ -273,7 +294,92 @@ internal sealed class LockService : IDisposable
         return GetLastInputInfo(ref info) ? (uint)(Environment.TickCount - (int)info.Time) : 0;
     }
 
-    void OnProcessExit(object? sender, EventArgs e) => blocker.Stop();
+    // Interface disparue ou fenêtre jamais affichée. On reste verrouillé, sans hook pour ne pas priver de ses touches un bureau
+    // sans fenêtre, jusqu'à la confirmation de Windows ; s'il refuse, l'interface relancée réaffichera le verrou.
+    internal void ClientLost()
+    {
+        if (!locked)
+            return;
+        shown = false;
+        watchdog.Stop();
+        blocker.Stop();
+        if (handover != null)
+            return;
+        var request = handover = HandOver();
+        int captured = generation;
+        void Done()
+        {
+            handover = null;
+            if (disposed || !locked || !LockRules.IsCurrent(captured, generation))
+                return;
+            if (request.Result)
+            {
+                handedOverAt = Environment.TickCount64;
+                Release(true);
+            }
+            else
+                Store.Log("Verrouillage : Windows n'a pas confirmé, le verrou reste.");
+        }
+        if (request.IsCompleted)
+            Done();
+        else
+            _ = request.ContinueWith(_ => dispatcher.BeginInvoke((Action)Done), TaskScheduler.Default);
+    }
+
+    // Raccourci de secours : demande le verrouillage de Windows sans l'attendre, puis lève toujours ce verrou.
+    internal void Rescue()
+    {
+        if (!locked)
+            return;
+        _ = HandOver();
+        Release(true);
+    }
+
+    Task<bool> HandOver()
+    {
+        try
+        {
+            return windowsLock();
+        }
+        catch (Exception ex)
+        {
+            Store.Log("Verrouillage : verrouillage de Windows impossible : " + ex.Message);
+            return Task.FromResult(false);
+        }
+    }
+
+    // Arrêt du moteur alors que la session est verrouillée : l'interface meurt avec lui, Windows doit verrouiller avant.
+    void HandOverOnExit()
+    {
+        if (locked && Confirmed(handover ??= HandOver()))
+            locked = false; // une seule demande, même si plusieurs chemins d'arrêt se suivent
+        blocker.Stop();
+    }
+
+    // Attente bornée. La confirmation peut passer par la file de ce thread : elle continue d'être pompée pendant l'attente.
+    bool Confirmed(Task<bool> request)
+    {
+        try
+        {
+            if (!request.IsCompleted && dispatcher.CheckAccess() && !dispatcher.HasShutdownStarted)
+            {
+                var frame = new DispatcherFrame();
+                _ = Task.WhenAny(request, Task.Delay(ExitWait)).ContinueWith(_ => frame.Continue = false, TaskScheduler.Default);
+                Dispatcher.PushFrame(frame);
+            }
+            return request.Wait(ExitWait) && request.Result;
+        }
+        catch (Exception ex)
+        {
+            Store.Log("Verrouillage : attente du verrouillage de Windows impossible : " + ex.Message);
+            return false;
+        }
+    }
+
+    static readonly TimeSpan ExitWait = TimeSpan.FromSeconds(4);
+
+    void OnProcessExit(object? sender, EventArgs e) => HandOverOnExit();
+    void OnCrash(object sender, UnhandledExceptionEventArgs e) => HandOverOnExit();
 
     public void Dispose()
     {
@@ -281,9 +387,11 @@ internal sealed class LockService : IDisposable
             return;
         disposed = true;
         AppDomain.CurrentDomain.ProcessExit -= OnProcessExit;
+        AppDomain.CurrentDomain.UnhandledException -= OnCrash;
         idleTimer.Stop();
         StopTimers();
         generation++;
+        HandOverOnExit();
         locked = false;
         blocker.Dispose();
     }

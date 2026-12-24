@@ -52,9 +52,12 @@ internal sealed partial class QtShellBridge
     static bool LightRendering => Store.State.ReducedEffects ?? GC.GetGCMemoryInfo().TotalAvailableMemoryBytes <= 8L * 1024 * 1024 * 1024;
     void UpdateSampling()
     {
+        // Start sur un minuteur en marche repousserait l'échéance.
+        if (!disposed && !timer.IsEnabled && (active || pillSpectrum || mediaVisible || usageVisible))
+            timer.Start();
         UpdatePeripherals();
         bars.SetActive(barsVisible && Store.State.ReducedEffects != true && !Quiet);
-        mixer.SetActive(active && (page == 1 || page == 7 || mixerVisible) || pillSpectrum);
+        mixer.SetDemand(AudioDemandPolicy.For(active, page, mixerVisible, pillSpectrum));
         if (!SpectrumPolicy.Surface(active, page, pillSpectrum))
             spectrum.Stop();
         bool need = active && page is 0 or 2 || usageVisible;
@@ -127,7 +130,12 @@ internal sealed partial class QtShellBridge
         }
         // Le bureau peut demander la sonde média sans panneau ouvert : ne pas sortir avant elle.
         if (!active && !mediaVisible && !usageVisible)
+        {
+            // Plus aucun consommateur : le tour s'arrête, UpdateSampling le relance à la prochaine demande.
+            if (!pillSpectrum)
+                timer.Stop();
             return;
+        }
         busy = true;
         try
         {

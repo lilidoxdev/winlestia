@@ -91,8 +91,11 @@ internal sealed partial class QtShellBridge
     static ProcessStartInfo? PrepareUninstaller(bool keepData, out string? error)
     {
         error = null;
-        string installDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs",
-            "Winlestia");
+        // Le moteur tourne depuis <installation>\Glass-v5 : le dossier peut avoir été choisi ailleurs que l'emplacement par défaut.
+        string engine = Path.TrimEndingDirectorySeparator(Store.Root);
+        string installDir = Path.GetFileName(engine).Equals("Glass-v5", StringComparison.OrdinalIgnoreCase)
+            ? Path.GetDirectoryName(engine)!
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Winlestia");
         string work = Path.Combine(Path.GetTempPath(), "WinlestiaUninstall-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"));
         string setup = Path.Combine(installDir, "Setup", "WinlestiaSetup.exe");
         string? inno = Directory.Exists(installDir)
@@ -130,6 +133,9 @@ internal sealed partial class QtShellBridge
                 string closer = Path.Combine(dir, "Close-Winlestia.ps1");
                 if (File.Exists(closer))
                     File.Copy(closer, Path.Combine(work, "Close-Winlestia.ps1"), true);
+                string cleaner = Path.Combine(dir, "Restore-FolderHandler.ps1");
+                if (File.Exists(cleaner))
+                    File.Copy(cleaner, Path.Combine(work, "Restore-FolderHandler.ps1"), true);
                 Store.Log("uninstall : outil = script de repli " + script + " copié dans " + work);
                 string powershell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
                 return new ProcessStartInfo(powershell, "-NoLogo -NoProfile -ExecutionPolicy Bypass -File \"" + Path.Combine(work,

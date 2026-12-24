@@ -8,7 +8,8 @@ internal sealed partial class QtShellBridge
 {
     // La clé AudD reste chiffrée (DPAPI) dans les préférences ; elle n'est déchiffrée qu'au moment d'une reconnaissance.
     MusicService NewMusic(string dataDir, IAudioCapture? capture, HttpMessageHandler? handler) => new(dataDir,
-        () => new MusicSettings(Store.State.MusicEnabled, Store.State.MusicService ?? "shazam", !string.IsNullOrEmpty(Store.State.MusicAuddKey)),
+        () => new MusicSettings(Store.State.MusicEnabled, Store.State.MusicService ?? "shazam",
+            !string.IsNullOrEmpty(Store.State.MusicAuddKey)),
         a => dispatcher.BeginInvoke(DispatcherPriority.Background, a), () => Send("music"), capture, handler,
         auddKey: () => MusicSecret.Unprotect(Store.State.MusicAuddKey ?? ""));
 

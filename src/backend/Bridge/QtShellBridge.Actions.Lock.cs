@@ -1,26 +1,28 @@
 // language: C# 12, file: QtShellBridge.Actions.Lock.cs, target: Windows 11 / .NET 8, actions du pont : écran de verrouillage
+using System;
 using System.Text.Json;
 namespace PanneauxGlass;
 
 internal sealed partial class QtShellBridge
 {
     LockService? lockService;
+    readonly Func<System.Threading.Tasks.Task<bool>> windowsLock;
 
     // Créé à la demande sur le thread du dispatcher ; l'évènement « lock » invite le client à relire l'état.
     LockService Lock => lockService ??= new LockService(dispatcher, () => { if (!disposed) Send("lock"); },
-        () => pipe is { IsConnected: true }, () => FullscreenWatcher.Current.Length > 0);
+        () => pipe is { IsConnected: true }, () => FullscreenWatcher.Current.Length > 0, windowsLock);
 
     internal bool IsLocked => lockService?.IsLocked == true;
     internal void LockNow() => Lock.LockNow();
     internal void StartLock() => Lock.Rearm();
 
-    // Échec ouvert : fermeture, perte du client ou du processus frontal lèvent le verrou et retirent le hook.
+    // Arrêt du moteur : si la session est verrouillée, Windows la verrouille avant que ce verrou ne disparaisse.
     internal void ReleaseLock() => lockService?.Dispose();
 
     [BridgeAction("lockNow")]
     void OnLockNow(BridgeCall c) => Lock.LockNow();
 
-    internal void RescueLock() => lockService?.Release(true);
+    internal void RescueLock() => lockService?.Rescue();
 
     [BridgeAction("lockShown")]
     void OnLockShown(BridgeCall c) => lockService?.Shown();

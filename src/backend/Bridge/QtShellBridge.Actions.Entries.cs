@@ -120,7 +120,8 @@ internal sealed partial class QtShellBridge
         if (edited != null)
         {
             string name = Text(c.Args, "name").Trim(), category = Text(c.Args, "category").Trim();
-            if (name.Length is > 0 and <= 120)
+            // Le nom affiché renvoyé tel quel (seule la catégorie change) n'est pas un renommage.
+            if (name.Length is > 0 and <= 120 && name != DisplayNames.Label(edited))
             {
                 edited.Name = name;
                 Store.State.Names[c.Id] = name;

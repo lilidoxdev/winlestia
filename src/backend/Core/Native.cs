@@ -292,8 +292,8 @@ internal static partial class Native
         key.DeleteValue("Panneaux", false);
     }
     static readonly object autostartGate = new(); static int autostartDesired = -1; // -1 : aucune demande en cours
-    // Pendant une demande, l'état visible est celui demandé ; sinon Run ou tâche (l'état de la tâche est attendu au plus 3 s
-    // au premier appel).
+    // Pendant une demande, l'état visible est celui demandé ; sinon Run ou tâche (dernière réponse connue de schtasks, sans
+    // attente : l'instantané suivant publie la réponse arrivée entre-temps).
     internal static bool Autostart
     {
         get

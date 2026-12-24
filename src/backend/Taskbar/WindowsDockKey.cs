@@ -8,14 +8,148 @@ using System.Windows.Threading;
 
 namespace PanneauxGlass;
 
-internal readonly record struct DockKeyDecision(bool Consume, bool Reveal, byte Down = 0, byte Up = 0);
+internal readonly record struct DockKeyDecision(bool Consume, bool Reveal, byte Down = 0, byte Up = 0, bool Lock = false,
+    bool Files = false);
 internal sealed class DockKeyPolicy
 {
-    int held; bool chord; byte forwarded, first;
+    int held, buttonsAtPress, typed; bool chord, repeated, quiet; byte forwarded, first, lastDown, injected;
     volatile bool lastChord;
     // Vrai si le dernier appui sur Win a servi à un accord (Win+A, Win+N, Win+W...) : le filet de secours ne doit alors rien fermer.
     internal bool LastWasChord => lastChord;
-    internal DockKeyDecision Feed(byte key, bool up)
+    // Voie mémorisée d'un appui (hook) : au-delà, un nouvel appui n'est plus une répétition du clavier.
+    internal const long StaleMs = 1500;
+    // Répétition arrêtée : au-delà du plus lent intervalle des touches filtres (2 s).
+    internal const long RepeatStopMs = 2500;
+    internal const long ChordStaleMs = 10_000;
+    // Touches filtres désactivées : une Win tenue se répète forcément après le délai du clavier, plus cette marge.
+    internal const long RepeatMarginMs = 1000;
+    // Au-delà d'un tel âge du dernier événement Win, le verrouillage est laissé au chemin ordinaire de Windows.
+    internal const long LockFreshMs = 1500;
+    // Lettres différentes tapées sans nouvel événement physique de Win : la Win rejouée est abandonnée à la dernière.
+    internal const int MaxTyped = 3;
+    // Réglages du clavier, lus hors du rappel du hook.
+    internal volatile bool FilterKeys;
+    internal volatile int RepeatDelayMs = 500;
+    long lastSeen;               // dernier événement reçu pendant que Win était tenue (répétitions comprises)
+    long lastWinSeen;            // dernier événement d'une touche Windows
+    bool eating; long eatenAt;   // Win+E pris pour Fichiers : répétitions et relâchement de E avalés aussi
+    static int Bit(byte key) => key == 0x5B ? 1 : key == 0x5C ? 2 : 0;
+    internal bool Held => held != 0;
+    // Win + clic ou Win + molette : c'est un accord, le relâchement n'ouvre rien.
+    internal void Mouse()
+    {
+        if (held != 0)
+        {
+            chord = true;
+            lastChord = true;
+        }
+    }
+    // `now` en millisecondes ; `down` lit l'état réel d'une touche (fiable seulement pour une touche que Windows a reçue) ;
+    // `buttons` : boutons de souris enfoncés, lus aux appuis et relâchements de Win.
+    // `files` : Win+E doit ouvrir Fichiers ; `systemWin` : Win tenue mais laissée à Windows (cible none).
+    internal DockKeyDecision Feed(byte key, bool up, long now = 0, Func<byte, bool>? down = null, int buttons = 0,
+        Func<bool>? files = null, bool systemWin = false)
+    {
+        if (eating && key == 0x45 && (up || now - eatenAt <= RepeatStopMs))
+        {
+            eating = !up;
+            eatenAt = lastSeen = now;
+            if (up && held != 0)
+                quiet = true;
+            return new(true, false);
+        }
+        byte stale = 0;
+        if (held != 0 && !up)
+        {
+            if ((held & Bit(key)) != 0)
+            {
+                // Le clavier ne répète que la dernière touche enfoncée : après une autre, c'est un nouvel appui, donc le
+                // relâchement précédent a été perdu.
+                if (lastDown == key && now - lastSeen <= RepeatStopMs)
+                {
+                    repeated = true;
+                    quiet = false;
+                }
+                else
+                    stale = Drop(key);
+            }
+            else if (IsStale(key, now, down))
+                stale = Reset();
+        }
+        // Flèches, chiffres, Tab et une même lettre redoublée ne comptent pas : Win tenue les enchaîne sans se répéter.
+        if (!up && held != 0 && key != lastDown && key is (>= 0x41 and <= 0x5A) or 0x20 or 0x0D or 0x08
+            && ++typed >= MaxTyped && forwarded != 0)
+            stale = Reset();
+        if (Bit(key) != 0)
+        {
+            typed = 0;
+            lastWinSeen = now;
+        }
+        // Win+L seul (sans Maj, Ctrl ni Alt) : Windows peut ignorer une touche Win rejouée pour verrouiller.
+        bool lockNow = !up && key == 0x4C && held != 0 && lastDown != key && now - lastWinSeen <= LockFreshMs && down != null && !down(0x10)
+            && !down(0x11) && !down(0x12);
+        DockKeyDecision result;
+        if (!up && key == 0x45 && (held != 0 || systemWin) && files != null && (down == null || !down(0x10) && !down(0x11) && !down(0x12))
+            && files())
+        {
+            eating = true;
+            eatenAt = now;
+            if (held != 0)
+                chord = lastChord = true;
+            result = new(true, false, Files: true);
+        }
+        else
+            result = FeedCore(key, up, buttons);
+        // Un relâchement pendant que Win est tenue peut arrêter sa répétition : son silence ne prouve alors plus rien.
+        if (up && held != 0)
+            quiet = true;
+        lastSeen = now;
+        if (!up)
+            lastDown = key;
+        if (lockNow)
+            result = result with
+            {
+                Lock = true
+            };
+        return stale != 0 ? result with
+        {
+            Up = stale
+        } : result;
+    }
+    // Relâchement de cette touche perdu : elle repart de zéro ; l'autre touche Windows encore tenue est gardée.
+    byte Drop(byte key)
+    {
+        held &= ~Bit(key);
+        return held == 0 ? Reset() : (byte)0;
+    }
+    bool IsStale(byte key, long now, Func<byte, bool>? down)
+    {
+        long silence = now - lastSeen;
+        // L'autre touche Windows après un long silence : la première n'est plus répétée, son relâchement a pu se perdre.
+        if (Bit(key) != 0)
+            return silence > RepeatStopMs;
+        // Win rejouée : l'état réel la contredit. Le silence exigé protège les accords devant une fenêtre élevée, où l'état des
+        // touches se lit à zéro.
+        if (forwarded != 0)
+            return down != null && !down(forwarded) && silence > ChordStaleMs;
+        // Win avalée, état illisible. Après le relâchement d'une autre touche, elle peut être tenue sans se répéter.
+        if (quiet)
+            return silence > ChordStaleMs;
+        // Elle se répétait et s'est tue : relâchement perdu.
+        if (repeated)
+            return silence > ((held & Bit(lastDown)) != 0 ? RepeatStopMs : ChordStaleMs);
+        // Jamais répétée : relâchement perdu, sauf si les touches filtres empêchent la répétition.
+        return silence > (FilterKeys ? ChordStaleMs : RepeatDelayMs + RepeatMarginMs);
+    }
+    // Déverrouillage : une Win rejouée dont le relâchement a été refusé par le bureau sécurisé. Rend la touche à relâcher,
+    // seulement si le système la voit encore enfoncée et qu'aucun appui physique n'est en cours.
+    internal byte Unlock(Func<byte, bool> down)
+    {
+        byte key = injected;
+        injected = 0;
+        return key != 0 && (held & Bit(key)) == 0 && down(key) ? key : (byte)0;
+    }
+    DockKeyDecision FeedCore(byte key, bool up, int buttons)
     {
         bool windows = key is 0x5B or 0x5C;
         if (windows)
@@ -28,10 +162,19 @@ internal sealed class DockKeyPolicy
                     chord = false;
                     lastChord = false;
                     first = key;
+                    buttonsAtPress = buttons;
                 }
+                if ((held & bit) == 0)
+                    repeated = quiet = false;
                 held |= bit;
                 return new(true, false);
             }
+            // Appui inconnu (état remis à zéro entre-temps) : le relâchement revient à Windows et n'ouvre rien.
+            if ((held & bit) == 0)
+                return new(false, false);
+            // Seul un bouton enfoncé pendant l'appui compte (le hook souris n'était peut-être pas encore posé).
+            if ((buttons & ~buttonsAtPress) != 0)
+                Mouse();
             held &= ~bit;
             if (held != 0)
                 return new(true, false);
@@ -47,8 +190,10 @@ internal sealed class DockKeyPolicy
             lastChord = true;
             if (forwarded == 0)
             {
-                forwarded = first;
-                return new(false, false, Down: first);
+                // La première touche Windows a pu être relâchée avant l'accord : rejouer celle qui est encore tenue.
+                forwarded = (held & (first == 0x5B ? 1 : 2)) != 0 ? first : held == 1 ? (byte)0x5B : (byte)0x5C;
+                injected = forwarded;
+                return new(false, false, Down: forwarded);
             }
         }
         return new(false, false);
@@ -58,7 +203,9 @@ internal sealed class DockKeyPolicy
         byte key = forwarded;
         held = 0;
         forwarded = 0;
-        chord = false;
+        lastDown = 0;
+        chord = repeated = quiet = eating = false;
+        typed = 0;
         return key;
     }
 }
@@ -75,8 +222,9 @@ internal static class StartBackstop
         // ShellExperienceHost héberge aussi Réglages rapides, Notifications et Widgets : jamais traité comme Démarrer.
         return name.Equals("StartMenuExperienceHost", StringComparison.OrdinalIgnoreCase);
     }
-    internal static bool ShouldDismiss(bool fullscreen, long sinceWinMs, string? process, bool chord = false) =>
-        fullscreen && !chord && sinceWinMs >= 0 && sinceWinMs <= WindowMs && IsStartProcess(process);
+    // `passed` : l'appui a été laissé à Windows (cible none ou interface muette), Démarrer est voulu.
+    internal static bool ShouldDismiss(bool fullscreen, long sinceWinMs, string? process, bool chord = false, bool passed = false) =>
+        fullscreen && !chord && !passed && sinceWinMs >= 0 && sinceWinMs <= WindowMs && IsStartProcess(process);
 }
 // Le hook WH_KEYBOARD_LL vit sur un thread dédié avec sa propre boucle de messages : un thread d'interface occupé ne peut plus
 // dépasser LowLevelHooksTimeout (Windows retire alors le hook en silence, et le menu Démarrer natif s'ouvre). Le rappel ne fait
@@ -111,23 +259,45 @@ internal sealed class WindowsDockKey : IDisposable
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     static extern bool QueryFullProcessImageNameW(IntPtr process, uint flags, StringBuilder text, ref int size);
-    const uint WmReveal = 0x8000 + 0x51, WmRearm = 0x8000 + 0x52, WmStop = 0x8000 + 0x53;
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+    [DllImport("user32.dll")] static extern bool LockWorkStation();
+    [StructLayout(LayoutKind.Sequential)]
+    struct FilterKeysInfo
+    {
+        public uint Size, Flags; public int Wait, Delay, Repeat, Bounce;
+    }
+    [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
+    static extern bool FilterKeysParameter(uint action, uint size, ref FilterKeysInfo info, uint flags);
+    [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
+    static extern bool IntParameter(uint action, uint size, ref int value, uint flags);
+    const uint WmReveal = 0x8000 + 0x51, WmRearm = 0x8000 + 0x52, WmStop = 0x8000 + 0x53, WmWatchMouse = 0x8000 + 0x54,
+        WmUnwatchMouse = 0x8000 + 0x55, WmReset = 0x8000 + 0x56, WmLock = 0x8000 + 0x57,
+        WmFiles = 0x8000 + 0x58;
     const int RearmMs = 5000;
     readonly Callback callback; readonly DockKeyPolicy policy = new(); readonly Action reveal;
     readonly Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
     readonly Thread thread; readonly object gate = new();
     IntPtr hook;                 // thread de hook uniquement (lu par le constructeur après `ready`)
+    // Hook souris éphémère, posé seulement pendant qu'une touche Windows prise en charge est enfoncée (thread du hook).
+    IntPtr mouseHook; Callback? mouseCallback;
+    volatile bool lastPassed;    // le dernier appui Win a été laissé à Windows
     uint threadId;               // écrit avant `ready`
     int pendingReveals, disposed;
     long lastWin;                // Environment.TickCount64 du dernier événement Win
     Timer? recheck;              // armé seulement tant qu'un moniteur est en plein écran
     readonly byte[] winPress = new byte[2];   // thread du hook uniquement : voie prise par l'appui en cours de chaque touche Windows
-    readonly Func<bool>? passThrough;   // vrai : la touche Windows seule reste au système (cible "none")
-    internal WindowsDockKey(Action action, Func<bool>? passThrough = null)
+    readonly long[] pressedAt = new long[2];
+    readonly Func<bool>? passThrough;   // vrai : la touche Windows seule reste au système (cible "none" ou interface muette)
+    readonly Func<bool>? opensFiles; readonly Action? openFiles;   // Win+E ; les deux doivent rester légers
+    internal WindowsDockKey(Action action, Func<bool>? passThrough = null, Func<bool>? opensFiles = null, Action? openFiles = null)
     {
         reveal = action;
+        this.opensFiles = opensFiles;
+        this.openFiles = openFiles;
         this.passThrough = passThrough;
         callback = Handle;
+        ReadKeyboardSettings();
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
         var ready = new ManualResetEventSlim(false);
         thread = new Thread(() => Loop(ready)) { IsBackground = true, Name = "WindowsDockKey" };
         thread.Start();
@@ -135,11 +305,15 @@ internal sealed class WindowsDockKey : IDisposable
         if (Volatile.Read(ref hook) == IntPtr.Zero)
         {
             Interlocked.Exchange(ref disposed, 1);
+            Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnPreferenceChanged;
             throw new InvalidOperationException("La touche Windows ne peut pas être reliée au dock.");
         }
         FullscreenWatcher.Changed += OnFullscreenChanged;
         FullscreenWatcher.ForegroundChanged += OnForeground;
+        ChordMatcher.Shared.RetainsWin = () => policy.Held;
         ChordMatcher.Shared.HookActive = true;
+        // Win+L, changement d'utilisateur : le relâchement part vers un autre bureau, l'état est remis à zéro.
+        Microsoft.Win32.SystemEvents.SessionSwitch += OnSessionSwitch;
         Sync(false);
     }
     void Loop(ManualResetEventSlim ready)
@@ -164,13 +338,87 @@ internal sealed class WindowsDockKey : IDisposable
             }
             else if (m.Message == WmRearm)
                 Reinstall(m.W != UIntPtr.Zero);
+            else if (m.Message == WmWatchMouse)
+                WatchMouse(true);
+            else if (m.Message == WmUnwatchMouse)
+                WatchMouse(false);
+            else if (m.Message == WmReset)
+                ResetKeys(m.W != UIntPtr.Zero);
+            else if (m.Message == WmLock)
+                LockWorkStation();
+            else if (m.Message == WmFiles && openFiles != null)
+                dispatcher.BeginInvoke(DispatcherPriority.Input, openFiles);
         }
+        WatchMouse(false);
         byte release = policy.Reset();
         if (release != 0)
             keybd_event(release, 0, 2, UIntPtr.Zero);
         if (hook != IntPtr.Zero)
             UnhookWindowsHookEx(hook);
         hook = IntPtr.Zero;
+    }
+    void OnSessionSwitch(object? sender, Microsoft.Win32.SessionSwitchEventArgs e)
+    {
+        if (Volatile.Read(ref disposed) == 0 && threadId != 0)
+        {
+            bool back = e.Reason is Microsoft.Win32.SessionSwitchReason.SessionUnlock
+                or Microsoft.Win32.SessionSwitchReason.ConsoleConnect or Microsoft.Win32.SessionSwitchReason.RemoteConnect;
+            PostThreadMessageW(threadId, WmReset, back ? new UIntPtr(1) : UIntPtr.Zero, IntPtr.Zero);
+        }
+    }
+    void OnPreferenceChanged(object? sender, Microsoft.Win32.UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category is Microsoft.Win32.UserPreferenceCategory.Accessibility or Microsoft.Win32.UserPreferenceCategory.Keyboard)
+            ReadKeyboardSettings();
+    }
+    // SPI_GETFILTERKEYS (FKF_FILTERKEYSON) et SPI_GETKEYBOARDDELAY (0 à 3, soit 250 à 1000 ms). Lecture impossible : prudence.
+    void ReadKeyboardSettings()
+    {
+        var info = new FilterKeysInfo { Size = (uint)Marshal.SizeOf<FilterKeysInfo>() };
+        policy.FilterKeys = !FilterKeysParameter(0x32, info.Size, ref info, 0) || (info.Flags & 1) != 0;
+        int delay = 0;
+        policy.RepeatDelayMs = IntParameter(0x16, 0, ref delay, 0) ? (delay + 1) * 250 : 1000;
+    }
+    static bool KeyDown(byte key) => (GetAsyncKeyState(key) & 0x8000) != 0;
+    void ResetKeys(bool unlocked)
+    {
+        byte late = unlocked ? policy.Unlock(KeyDown) : (byte)0;
+        if (late != 0)
+            keybd_event(late, 0, 2, UIntPtr.Zero);
+        byte release = policy.Reset();
+        if (release != 0)
+            keybd_event(release, 0, 2, UIntPtr.Zero);
+        winPress[0] = winPress[1] = 0;
+        WatchMouse(false);
+    }
+    void WatchMouse(bool on)
+    {
+        if (on && mouseHook == IntPtr.Zero)
+            mouseHook = SetWindowsHookExW(14, mouseCallback ??= HandleMouse, Native.GetModuleHandleW(null), 0);
+        else if (!on && mouseHook != IntPtr.Zero)
+        {
+            UnhookWindowsHookEx(mouseHook);
+            mouseHook = IntPtr.Zero;
+        }
+    }
+    // Ne consomme rien : boutons et molettes (verticale et horizontale) marquent seulement l'accord.
+    IntPtr HandleMouse(int code, IntPtr message, IntPtr data)
+    {
+        try
+        {
+            if (code >= 0 && message.ToInt64() is 0x201 or 0x204 or 0x207 or 0x20A or 0x20B or 0x20E)
+                policy.Mouse();
+        }
+        catch { }
+        return CallNextHookEx(mouseHook, code, message, data);
+    }
+    static int ButtonMask()
+    {
+        int mask = 0;
+        foreach (int button in new[] { 1, 2, 4, 5, 6 })
+            if ((GetAsyncKeyState(button) & 0x8000) != 0)
+                mask |= 1 << button;
+        return mask;
     }
     // Nouveau hook posé avant de retirer l'ancien : aucune fenêtre sans hook. L'état de la politique est conservé.
     void Reinstall(bool periodic)
@@ -218,7 +466,10 @@ internal sealed class WindowsDockKey : IDisposable
             Volatile.Write(ref lastWin, Environment.TickCount64);
         // Accords à plusieurs touches (Ctrl+1+2) : le même hook alimente ChordMatcher, qui ne fait rien sans accord enregistré.
         (string? Id, bool Swallow) chord = (null, false);
-        try { chord = ChordMatcher.Shared.Feed(key.Key, kind is 0x101 or 0x105); }
+        try
+        {
+            chord = ChordMatcher.Shared.Feed(key.Key, kind is 0x101 or 0x105);
+        }
         catch { }
         if (chord.Id != null)
         {
@@ -232,17 +483,38 @@ internal sealed class WindowsDockKey : IDisposable
             int slot = key.Key == 0x5B ? 0 : 1;
             bool up = kind is 0x101 or 0x105;
             byte state = winPress[slot];
+            long now = Environment.TickCount64;
+            // Voie mémorisée d'un appui dont le relâchement a été perdu : elle ne vaut plus.
+            if (!up && now - pressedAt[slot] > DockKeyPolicy.StaleMs)
+                state = 0;
+            if (!up)
+                pressedAt[slot] = now;
             if (state == 0)
                 state = passThrough?.Invoke() == true ? (byte)1 : (byte)2;
             winPress[slot] = up ? (byte)0 : state;
+            lastPassed = state == 1;
             if (state == 1)
                 return CallNextHookEx(hook, code, message, data);
         }
-        var result = policy.Feed((byte)key.Key, kind is 0x101 or 0x105);
+        bool wasHeld = policy.Held;
+        var result = policy.Feed((byte)key.Key, kind is 0x101 or 0x105, Environment.TickCount64, KeyDown,
+            key.Key is 0x5B or 0x5C ? ButtonMask() : 0, chord.Id == null ? opensFiles : null,
+            winPress[0] == 1 && KeyDown(0x5B) || winPress[1] == 1 && KeyDown(0x5C));
+        if (policy.Held != wasHeld)
+            PostThreadMessageW(threadId, policy.Held ? WmWatchMouse : WmUnwatchMouse, UIntPtr.Zero, IntPtr.Zero);
         if (result.Down != 0)
             keybd_event(result.Down, 0, 0, UIntPtr.Zero);
         if (result.Up != 0)
             keybd_event(result.Up, 0, 2, UIntPtr.Zero);
+        if (result.Files)
+        {
+            // Touche neutre : sans elle, une Win vue par Windows puis relâchée seule ouvrirait Démarrer.
+            keybd_event(0xE8, 0, 0, UIntPtr.Zero);
+            keybd_event(0xE8, 0, 2, UIntPtr.Zero);
+            PostThreadMessageW(threadId, WmFiles, UIntPtr.Zero, IntPtr.Zero);
+        }
+        if (result.Lock)
+            PostThreadMessageW(threadId, WmLock, UIntPtr.Zero, IntPtr.Zero);
         if (result.Reveal)
         {
             Interlocked.Increment(ref pendingReveals);
@@ -282,9 +554,10 @@ internal sealed class WindowsDockKey : IDisposable
         long since = Environment.TickCount64 - Volatile.Read(ref lastWin);
         if (since < 0 || since > StartBackstop.WindowMs || Volatile.Read(ref disposed) != 0)
             return;
-        if (!StartBackstop.ShouldDismiss(true, since, ProcessOf(window), policy.LastWasChord))
+        if (!StartBackstop.ShouldDismiss(FullscreenWatcher.Current.Length > 0, since, ProcessOf(window), policy.LastWasChord,
+                lastPassed || passThrough?.Invoke() == true))
             return;
-        Store.Log("Touche Windows : menu Démarrer natif fermé en plein écran, révélation du dock");
+        Store.Log("Touche Windows : menu Démarrer natif fermé en plein écran, ouverture de la cible");
         keybd_event(0x1B, 0, 0, UIntPtr.Zero);
         keybd_event(0x1B, 0, 2, UIntPtr.Zero);
         dispatcher.BeginInvoke(DispatcherPriority.Input, reveal);
@@ -309,6 +582,9 @@ internal sealed class WindowsDockKey : IDisposable
         if (Interlocked.Exchange(ref disposed, 1) != 0)
             return;
         ChordMatcher.Shared.HookActive = false;
+        ChordMatcher.Shared.RetainsWin = null;
+        Microsoft.Win32.SystemEvents.SessionSwitch -= OnSessionSwitch;
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnPreferenceChanged;
         FullscreenWatcher.Changed -= OnFullscreenChanged;
         FullscreenWatcher.ForegroundChanged -= OnForeground;
         lock (gate)

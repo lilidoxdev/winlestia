@@ -10,6 +10,8 @@ namespace PanneauxGlass;
 
 public sealed class Preferences
 {
+    // Refus de raccourcis déjà signalés (« id:combinaison ») : un même refus n'est annoncé qu'une fois.
+    public List<string> WarnedShortcuts { get; set; } = new();
     public Dictionary<string, string> CustomPalette
     {
         get; set;
@@ -18,6 +20,7 @@ public sealed class Preferences
             "#68613c" } };
     public bool CustomGlass { get; set; } = false;
     public double CustomGlassOpacity { get; set; } = .12;
+    public string GlassStyle { get; set; } = "";
     public bool AccentBorders { get; set; } = true;
     public bool ExplorerTheme { get; set; } = false;
     public List<string> ExplorerFolders { get; set; } = new();
@@ -49,8 +52,9 @@ public sealed class Preferences
     public string MusicAuddKey { get; set; } = "";
     public ShortcutPreferences MusicShortcut { get; set; } = new() { Modifiers = 3, Key = 0x4D };
     public bool QuietFullscreen { get; set; } = true;
-    // Touche Windows seule : dashboard (défaut), dock, palette, clipboard, settings, tools, audio, mixer, capture ou none (menu Démarrer natif).
-    public string WinKeyTarget { get; set; } = "dashboard";
+    // Touche Windows seule : palette (défaut), dashboard, dock, clipboard, settings, tools, audio, mixer, capture ou none (menu Démarrer
+    // natif).
+    public string WinKeyTarget { get; set; } = "palette";
     public bool DesktopIndicator { get; set; } = true;
     // Survol d'un onglet du panneau du haut : bascule la page sans clic.
     public bool HoverTabs { get; set; } = true;
@@ -90,8 +94,12 @@ public sealed class Preferences
     // true = dock flottant centré qui se masque seul (comportement historique) ; false = barre fixe pleine largeur qui réserve
     // sa place. Absent d'un ancien fichier -> true. La barre Windows reste masquée dans les deux cas (ReplaceTaskbar).
     public bool DockAutoHide { get; set; } = true;
-    // true (et DockAutoHide false) = dock fixe arrondi et flottant à largeur de contenu, toujours visible, au lieu de la barre pleine largeur.
-    public bool DockFloating { get; set; }
+    // true (et DockAutoHide false) = dock fixe arrondi et flottant à largeur de contenu, toujours visible, au lieu de la barre pleine
+    // largeur.
+    public bool DockFloating
+    {
+        get; set;
+    }
     public bool SocialRailVisible { get; set; } = true;
     // Win+Alt+S : ouvre la page de réglages
     public ShortcutPreferences SettingsShortcut { get; set; } = new() { Modifiers = 9, Key = 0x53 };
@@ -200,6 +208,7 @@ public sealed class Preferences
             new() { Id = "projects", Title = "Projets", Accent = "#8BE6C5" },
             new() { Id = "documents", Title = "Documents & médias", Accent = "#F0D195" }
         };
+    internal static bool IsGlassStyle(string? style) => style is "clair" or "givre" or "profond" or "actuel";
     public void Normalize()
     {
         FrameThickness = Math.Clamp(FrameThickness, 4, 40);
@@ -237,6 +246,8 @@ public sealed class Preferences
         if (Theme != "custom" && PanneauxGlass.Theme.Find(Theme) == null)
             Theme = "nuit";
         CustomGlassOpacity = double.IsFinite(CustomGlassOpacity) ? Math.Clamp(CustomGlassOpacity, .02, .95) : .12;
+        if (!IsGlassStyle(GlassStyle))
+            GlassStyle = "";
         CustomPalette ??= new();
         Websites ??= new();
         LauncherTools ??= new();

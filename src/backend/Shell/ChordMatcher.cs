@@ -1,4 +1,5 @@
-// C# 12, fichier ChordMatcher.cs, cible Windows 11 / .NET 8, raccourcis à plusieurs touches (Ctrl+1+2) que RegisterHotKey ne sait pas porter.
+// C# 12, fichier ChordMatcher.cs, cible Windows 11 / .NET 8, raccourcis à plusieurs touches (Ctrl+1+2) que RegisterHotKey ne sait pas
+// porter.
 // Pas de hook propre : WindowsDockKey (le hook WH_KEYBOARD_LL déjà installé pour la touche Windows) lui transmet chaque touche.
 // Sans accord enregistré, Feed rend la main immédiatement.
 using System;
@@ -20,8 +21,36 @@ internal sealed class ChordMatcher
     volatile bool suspended, hookActive;
     // Vérifie qu'une touche retenue est réellement enfoncée (un relâchement perdu, par exemple pendant Win+L, ne doit pas la figer).
     internal Func<uint, bool>? IsPhysicallyDown = Physical;
-    // Levé sur le thread du hook : l'abonné doit rebasculer sur son propre thread.
-    internal Action<string>? Fired;
+    // Vrai tant que la politique de la touche Windows avale Win : le système la lit alors relâchée.
+    internal Func<bool>? RetainsWin;
+    // Appelé par le hook sur le thread de l'interface, donc après que la politique de la touche Windows a traité la touche de l'accord.
+    internal Action<string>? Fired
+    {
+        get => fired == null ? null : Deliver;
+        set => fired = value;
+    }
+    Action<string>? fired;
+    int winReleases;
+    (string Id, int Releases)? pendingWin;
+    // Win ne compte que si elle est toujours tenue : une Win périmée, que la politique vient d'abandonner, n'est plus ni retenue ni
+    // enfoncée alors qu'aucun relâchement n'est passé ici. L'accord est alors écarté.
+    void Deliver(string id)
+    {
+        lock (gate)
+        {
+            if (pendingWin is { } pending && pending.Id == id)
+            {
+                pendingWin = null;
+                if (pending.Releases == winReleases && RetainsWin != null && !RetainsWin() && IsPhysicallyDown != null
+                    && !IsPhysicallyDown(0x5B))
+                {
+                    held.Remove(0x5B);
+                    return;
+                }
+            }
+        }
+        fired?.Invoke(id);
+    }
     // Pendant l'enregistrement d'un raccourci : rien ne se déclenche et aucune touche n'est avalée.
     internal bool Suspended
     {
@@ -110,14 +139,20 @@ internal sealed class ChordMatcher
             {
                 held.Remove(vk);
                 latched = false;
+                if (vk == 0x5B)
+                    winReleases++;
                 return (null, swallowed.Remove(vk));
             }
             // Un relâchement perdu (Win+L, changement de focus) ne doit ni figer une touche ni manger son prochain appui.
             if (IsPhysicallyDown != null)
             {
-                foreach (uint k in held.Where(k => k != vk && !IsPhysicallyDown(k)).ToList())
+                bool retained = RetainsWin?.Invoke() == true;
+                // Une touche avalée ici se lit « relâchée » : elle reste tenue tant qu'une autre touche de l'accord l'est réellement.
+                bool anchored = held.Any(k => k != vk && !swallowed.Contains(k) && (k == 0x5B && retained || IsPhysicallyDown(k)));
+                bool Gone(uint k) => k != vk && !(anchored && swallowed.Contains(k)) && !IsPhysicallyDown(k);
+                foreach (uint k in held.Where(k => !(k == 0x5B && retained) && Gone(k)).ToList())
                     held.Remove(k);
-                swallowed.RemoveWhere(k => k != vk && !IsPhysicallyDown(k));
+                swallowed.RemoveWhere(Gone);
             }
             if (swallowed.Contains(vk))
                 return (null, true);
@@ -140,6 +175,8 @@ internal sealed class ChordMatcher
                 if (c.Modifiers != mods || !c.Keys.SequenceEqual(others))
                     continue;
                 latched = true;
+                if ((c.Modifiers & 8) != 0)
+                    pendingWin = (c.Id, winReleases);
                 bool key = ModifierBit(vk) == 0;
                 if (key)
                     swallowed.Add(vk);

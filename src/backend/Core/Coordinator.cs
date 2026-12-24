@@ -40,6 +40,15 @@ internal sealed partial class Coordinator : IDisposable
         get; private set;
     }
     static readonly TimeSpan TimerInterval = TimeSpan.FromMilliseconds(120);
+    readonly SignalWaits signals = new();
+    void ListenSignals()
+    {
+        // ticks est créé plus loin ou plus tôt selon le constructeur : il n'est lu qu'au moment du signal.
+        void Post(Action action) => controller.Dispatcher.BeginInvoke(action);
+        signals.Add(Program.TaskbarRestoreSignal, () => Post(() => ticks.RestoreSignalled()));
+        signals.Add(Program.QuitSignal, () => Post(() => ticks.QuitSignalled()));
+        signals.Add(Program.ShowSignal, () => Post(() => ticks.ShowSignalled()));
+    }
     Window DialogParent => QtShell != null ? controller : state.Detailed ? toolbar : home;
     readonly DispatcherTimer timer = new() { Interval = TimerInterval }, debounce = new() { Interval = TimerInterval };
     readonly ITrayService tray = new TrayService();
@@ -135,8 +144,15 @@ internal sealed partial class Coordinator : IDisposable
             window.Activated += (_, _) => PinWindow.EnsureAbove();
         dismissal = new OutsideDismiss(CollapseImmediately,
             () => state.Open && !state.SettingsOpen && !state.Interacting && !state.PaletteOpen && !(preview && interactionFixture));
-        timer.Tick += (_, _) => ticks.Tick();
+        timer.Tick += (_, _) =>
+        {
+            ticks.Tick();
+            // Interface Qt et aucun panneau de secours : plus rien à suivre, OpenView relance le tour.
+            if (QtShell != null && !state.Open)
+                timer.Stop();
+        };
         timer.Start();
+        ListenSignals();
         clock.Shortcut = HandleShortcut;
         home.Shortcut = HandleShortcut;
         toolbar.Shortcut = HandleShortcut;
@@ -155,7 +171,8 @@ internal sealed partial class Coordinator : IDisposable
                 catch (Exception ex) { Store.Log("Winjets indisponibles : " + ex.GetType().Name + ": " + ex.Message); }
             }
             QtShell = new QtShellBridge(this, options ?? RunOptions.Default);
-            // Pendant l'enregistrement d'un raccourci, les liaisons globales et les accords se taisent : l'interface reçoit toutes les touches.
+            // Pendant l'enregistrement d'un raccourci, les liaisons globales et les accords se taisent : l'interface reçoit toutes les
+            // touches.
             QtShell.CaptureModeChanged += on => controller.Dispatcher.BeginInvoke(() =>
             {
                 ChordMatcher.Shared.Suspended = on;
@@ -167,9 +184,16 @@ internal sealed partial class Coordinator : IDisposable
             SyncTray();
         }
         taskbar = new ShellTaskbar(this);
-        StartTaskbar();
+        shellPending = WaitsForInterface(preview, QtShell != null);
+        if (!shellPending)
+            StartTaskbar();
         if (!preview)
+        {
             taskbar.SyncWindowsKey();
+            // Le gardien vit aussi sans barre remplacée ni cadre : c'est lui qui relance après un plantage.
+            if (QtShell != null && !RecoveryGuard.Shared.Acquire("shell"))
+                Store.Log("Gardien de secours non démarré : pas de relance après un plantage.");
+        }
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += DisplayChanged;
         Microsoft.Win32.SystemEvents.PowerModeChanged += PowerModeChanged;
         if (preview)
@@ -186,7 +210,8 @@ internal sealed partial class Coordinator : IDisposable
             RefreshCatalogue();
         if (!preview)
             catalogue.StartWatching();
-        desktopIcons.Hide();
+        if (!shellPending)
+            desktopIcons.Hide();
         if (!preview)
             Native.MigrateAutostart();
         Store.Save();
@@ -210,11 +235,14 @@ internal sealed partial class Coordinator : IDisposable
         }
         var action = Keys.Resolve(wp.ToInt32());
         handled = action != HotkeyAction.None;
-        // Écran verrouillé : seul le raccourci de secours agit (il lève le verrou), tout le reste est ignoré.
+        // Écran verrouillé : seul le raccourci de secours agit (Windows prend le relais, puis le bureau est rétabli).
         if (QtShell?.IsLocked == true)
         {
             if (action == HotkeyAction.Rescue)
+            {
                 QtShell.RescueLock();
+                Run(action);
+            }
             return IntPtr.Zero;
         }
         Run(action);
@@ -277,6 +305,7 @@ internal sealed partial class Coordinator : IDisposable
             return;
         coordinatorTray ??= TrayHost.Acquire();
     }
+    internal static bool KeepsRescue(bool sessionEnding, bool iconsStillHidden) => sessionEnding || iconsStillHidden;
     public void Dispose()
     {
         if (disposed)
@@ -290,8 +319,12 @@ internal sealed partial class Coordinator : IDisposable
         winjets?.Dispose();
         RestoreDesktopIcons();
         desktopIcons.Dispose();
+        // Icônes encore cachées (Explorer absent) ou fermeture de session : le gardien reste et rend la main après le moteur.
+        if (!KeepsRescue(Program.SessionEnding, File.Exists(RecoveryMarkers.Icons)))
+            RecoveryGuard.Shared.Release("shell");
         dismissal.Dispose();
         Store.Save();
+        signals.Dispose();
         timer.Stop();
         debounce.Stop();
         displayDebounce?.Stop();

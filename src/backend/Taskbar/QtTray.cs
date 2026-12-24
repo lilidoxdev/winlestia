@@ -45,7 +45,10 @@ internal sealed partial class QtShellBridge
             return tip;
         if (!trayNames.TryGetValue(exe, out string? name))
         {
-            try { name = FileVersionInfo.GetVersionInfo(exe).FileDescription; }
+            try
+            {
+                name = FileVersionInfo.GetVersionInfo(exe).FileDescription;
+            }
             catch (Exception) { name = null; }
             if (string.IsNullOrWhiteSpace(name))
                 name = Path.GetFileNameWithoutExtension(exe);
@@ -53,7 +56,8 @@ internal sealed partial class QtShellBridge
         }
         return name;
     }
-    // Lecture du cache uniquement : les PNG sont dessinés en tâche de fond. Aucun sondage ; un changement d'icône ne déclenche jamais RefreshDockApps.
+    // Lecture du cache uniquement : les PNG sont dessinés en tâche de fond. Aucun sondage ; un changement d'icône ne déclenche jamais
+    // RefreshDockApps.
     object[] TrayState()
     {
         var host = TrayHost.Current;
@@ -71,7 +75,7 @@ internal sealed partial class QtShellBridge
             return trayCache ??= Array.Empty<object>();
         if (!TrayWanted)
             return trayCache ?? Array.Empty<object>();
-        if (trayCache != null && !trayStale)
+        if (trayCache != null && !trayStale && !host.PruneDead())
             return trayCache;
         if (!trayWiredHosts.Contains(host))
         {
@@ -90,7 +94,9 @@ internal sealed partial class QtShellBridge
             DropTrayFile(gone);
         var result = new List<object>();
         HashSet<int>? shellPids = null;
-        var killable = new Dictionary<uint, bool>();
+        var owners = new HashSet<(uint, string)>(list.Select(i => (i.Pid, i.Exe)));
+        foreach (var gone in trayKillable.Keys.Where(k => !owners.Contains(k)).ToArray())
+            trayKillable.Remove(gone);
         foreach (var info in list)
         {
             bool fresh = trayFiles.TryGetValue(info.Key, out var done) && done.Rev == info.IconRev;
@@ -132,8 +138,8 @@ internal sealed partial class QtShellBridge
                 tip = info.Tip,
                 name = TrayName(info.Exe, info.Tip),
                 path = info.Exe,
-                canKill = killable.TryGetValue(info.Pid, out bool ck) ? ck
-                    : killable[info.Pid] = TrayCanKill(info.Pid, info.Exe, ref shellPids),
+                canKill = trayKillable.TryGetValue((info.Pid, info.Exe), out bool ck) ? ck
+                    : trayKillable[(info.Pid, info.Exe)] = TrayCanKill(info.Pid, info.Exe, ref shellPids),
                 hidden = info.Hidden,
                 icon = trayFiles.TryGetValue(info.Key, out var shown) ? shown.File : ""
             });
@@ -143,12 +149,16 @@ internal sealed partial class QtShellBridge
     [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
     [DllImport("kernel32.dll")] static extern bool ProcessIdToSessionId(uint pid, out uint session);
+    // Session lue une seule fois : Process.SessionId relève tous les processus du système à chaque appel.
+    static readonly uint OwnSession = (uint)Process.GetCurrentProcess().SessionId;
+    // Réponse gardée tant que le processus a une icône (affichage seul : TrayKill revérifie toujours avant d'arrêter).
+    readonly Dictionary<(uint Pid, string Exe), bool> trayKillable = new();
     // Droit d'arrêt : règle pure DockRules.TrayKillAllowed ; session identique et ouverture avec PROCESS_TERMINATE vérifiées ici.
     bool TrayCanKill(uint pid, string exe, ref HashSet<int>? shellPids)
     {
         if (pid == 0 || exe.Length == 0)
             return false;
-        bool sameSession = ProcessIdToSessionId(pid, out uint session) && session == (uint)Process.GetCurrentProcess().SessionId;
+        bool sameSession = ProcessIdToSessionId(pid, out uint session) && session == OwnSession;
         IntPtr handle = sameSession ? OpenProcess(0x1001, false, pid) : IntPtr.Zero;
         bool openable = handle != IntPtr.Zero;
         if (openable)
@@ -161,13 +171,16 @@ internal sealed partial class QtShellBridge
     string? TrayKill(JsonElement args)
     {
         var host = TrayHost.Current;
-        var window = host?.WindowOf(Text(args, "key")) ?? IntPtr.Zero;
-        if (host == null || window == IntPtr.Zero || GetWindowThreadProcessId(window, out uint pid) == 0 || pid == 0)
+        if (host == null || !host.Owner(Text(args, "key"), out uint pid, out long started))
             return "Cette icône de notification n’est plus disponible.";
         HashSet<int>? shellPids = null;
         string exe = TaskbarNative.ProcessImagePath(pid);
         if (!TrayCanKill(pid, exe, ref shellPids))
             return "Arrêt refusé pour ce processus.";
+        // La poignée garde le PID réservé jusqu'à l'arrêt ; l'heure de création écarte un PID déjà réutilisé.
+        IntPtr pin = TrayHost.Pin(pid, started);
+        if (pin == IntPtr.Zero)
+            return "Cette icône de notification n’est plus disponible.";
         try
         {
             var process = Process.GetProcessById((int)pid);
@@ -175,7 +188,11 @@ internal sealed partial class QtShellBridge
             Store.Log("Icône de notification : arrêt de " + Path.GetFileName(exe) + " (PID " + pid + ").");
             _ = System.Threading.Tasks.Task.Run(() =>
             {
-                try { process.WaitForExit(2000); } catch (Exception) { /* Déjà terminé. */ }
+                try
+                {
+                    process.WaitForExit(2000);
+                }
+                catch (Exception) { /* Déjà terminé. */ }
                 finally { process.Dispose(); }
             }).ContinueWith(_ => host.Refresh());
         }
@@ -184,6 +201,7 @@ internal sealed partial class QtShellBridge
             Store.Log("Icône de notification : arrêt impossible (PID " + pid + ") : " + ex.Message);
             return "Impossible d’arrêter ce processus.";
         }
+        finally { TrayHost.Unpin(pin); }
         return null;
     }
     void DropTrayFile(string key)

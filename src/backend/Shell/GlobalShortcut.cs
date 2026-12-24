@@ -81,6 +81,8 @@ internal sealed class GlobalShortcut : IDisposable
         window = hwnd;
         legacy = Reg(window, 1, 0x4003, 0x20);
         rescue = Reg(window, 2, 0x4003, 0x08);
+        if (!rescue)
+            Store.Log("Raccourci de secours Ctrl + Alt + Retour arrière refusé par Windows (" + LastCode + ")");
         if (!Chord("dashboard", preferences))
             TrySet(preferences.Modifiers, preferences.Key, out _);
         if (palette != null && !Chord("palette", palette))
@@ -235,19 +237,21 @@ internal sealed class GlobalShortcut : IDisposable
     internal bool MatchesSettings(int id) => id == settingsId && settingsId != 0;
     internal bool SettingsActive => settingsId != 0; internal bool IsActive(string id) => ChordMatcher.Shared.Has(id)
         ? ChordMatcher.Shared.HookActive : id switch
-    {
-        "dashboard" => customId != 0,
-        "palette" => paletteId != 0,
-        "wallpaper" => wallpaperId != 0,
-        "capture" => captureId != 0,
-        "pin" => pinId != 0,
-        "settings"
-        => settingsId != 0,
-        "overview" => overviewId != 0,
-        "lock" => lockId != 0,
-        "music" => musicId != 0,
-        _ => true
-    }; internal bool WallpaperRegistered => wallpaperId != 0;
+        {
+            "dashboard" => customId != 0,
+            "palette" => paletteId != 0,
+            "wallpaper" => wallpaperId != 0,
+            "capture" => captureId != 0,
+            "pin" => pinId != 0,
+            "settings"
+            => settingsId != 0,
+            "overview" => overviewId != 0,
+            "lock" => lockId != 0,
+            "music" => musicId != 0,
+            "rescue" => rescue,
+            "dashboardFixed" => legacy,
+            _ => true
+        }; internal bool WallpaperRegistered => wallpaperId != 0;
     internal uint WallpaperModifiers => wallpaperModifiers; internal uint WallpaperKey => wallpaperKey; internal bool WallpaperActive
         => wallpaperId != 0;
     internal bool TrySetWallpaper(uint nextModifiers, uint nextKey, out string error)
@@ -575,7 +579,8 @@ internal sealed class GlobalShortcut : IDisposable
     {
         extra ??= Array.Empty<uint>();
         // Un accord sans modificateur (A+B) se déclencherait en tapant « ab » : au moins un modificateur dès qu'il y a une touche en plus.
-        return Valid(modifiers, key) && (extra.Length == 0 || modifiers != 0) && extra.Length <= 3 && extra.All(ValidKey) && !extra.Contains(key)
+        return Valid(modifiers, key) && (extra.Length == 0 || modifiers != 0) && extra.Length <= 3 && extra.All(ValidKey)
+            && !extra.Contains(key)
             && extra.Distinct().Count() == extra.Length;
     }
     internal static IEnumerable<uint> Keys => Enumerable.Range(0x70, 24).Where(k => k != 0x7B).Concat(Enumerable.Range(0x41,

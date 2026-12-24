@@ -187,6 +187,8 @@ internal sealed partial class QtShellBridge
                 Store.State.ExplorerTheme = Flag(c.Args, "enabled");
                 if (!Store.State.ExplorerTheme)
                     c.Notice = await Task.Run(() => explorer.Restore());
+                else
+                    explorer.RefreshFrames();
                 break;
             case "desktopLogo":
                 Store.State.DesktopLogo = Flag(c.Args, "enabled");
@@ -271,6 +273,7 @@ internal sealed partial class QtShellBridge
                     bool wantHandler = Flag(c.Args, "enabled");
                     var handlerResult = await Task.Run(() => FilesDefaultHandler.Set(wantHandler));
                     Store.State.FilesDefaultHandler = handlerResult.pref;
+                    FilesRouting.NotifyChanged();
                     c.Notice = handlerResult.notice;
                     break;
                 }
@@ -353,6 +356,13 @@ internal sealed partial class QtShellBridge
             case "customGlassOpacity":
                 Store.State.CustomGlassOpacity = Math.Clamp(Number(c.Args, "value"), .02, .95);
                 break;
+            case "glassStyle":
+                {
+                    string style = Text(c.Args, "value");
+                    if (Preferences.IsGlassStyle(style))
+                        Store.State.GlassStyle = style;
+                    break;
+                }
             case "autostart":
                 Native.SetAutostart(Flag(c.Args, "enabled"));
                 break;
@@ -414,7 +424,12 @@ internal sealed partial class QtShellBridge
             c.Notice = success ? "Raccourci enregistré" : error;
             if (success)
             {
-                ChordMatcher.Shared.Remove(Text(c.Args, "kind") switch { "palette" => "palette", "wallpaper" => "wallpaper", _ => "dashboard" });
+                ChordMatcher.Shared.Remove(Text(c.Args, "kind") switch
+                {
+                    "palette" => "palette",
+                    "wallpaper" => "wallpaper",
+                    _ => "dashboard"
+                });
                 Send("shortcut-saved:" + Text(c.Args, "kind"));
             }
         }

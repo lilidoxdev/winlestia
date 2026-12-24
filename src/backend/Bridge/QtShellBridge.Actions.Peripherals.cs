@@ -141,7 +141,8 @@ internal sealed partial class QtShellBridge
     void OnPeripheralsRefresh(BridgeCall c)
     {
         // `hold` (facultatif) : un Winjet prend (true) ou rend (false) le sondage ; la prise rafraîchit aussitôt.
-        if (c.Args.TryGetProperty("hold", out var hold) && hold.ValueKind is System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False)
+        if (c.Args.TryGetProperty("hold", out var hold) && hold.ValueKind is System.Text.Json.JsonValueKind.True or System.Text.Json
+            .JsonValueKind.False)
         {
             peripheralsHeld = hold.GetBoolean();
             UpdatePeripherals();

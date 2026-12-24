@@ -18,9 +18,15 @@ internal static class LockKeyRules
     };
 }
 
+internal interface ILockKeys : IDisposable
+{
+    void Start();
+    void Stop();
+}
+
 // Le hook vit sur son propre thread avec une boucle de messages ; Stop() le retire. Échec ouvert : si le hook ne s'installe pas,
 // le verrouillage continue sans filtrage des touches. Le thread est de fond, donc la fin du processus retire le hook.
-internal sealed class LockKeyBlocker : IDisposable
+internal sealed class LockKeyBlocker : ILockKeys
 {
     [StructLayout(LayoutKind.Sequential)]
     struct KeyData
@@ -60,7 +66,7 @@ internal sealed class LockKeyBlocker : IDisposable
         }
     }
 
-    internal void Start()
+    public void Start()
     {
         lock (gate)
         {
@@ -105,7 +111,7 @@ internal sealed class LockKeyBlocker : IDisposable
         }
     }
 
-    internal void Stop()
+    public void Stop()
     {
         Thread? t;
         lock (gate)

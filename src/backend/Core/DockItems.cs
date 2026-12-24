@@ -12,7 +12,8 @@ internal static class DockItems
     internal static readonly string[] Toggles = { "wifi", "bluetooth", "airplane", "micMute", "keepAwake" };
     internal static readonly string[] Shortcuts = { "nightLight", "focus" };
     internal static readonly string[] All = Launchers.Concat(Tools).Concat(Toggles).Concat(Shortcuts).ToArray();
-    internal static readonly string[] DefaultBar = { "start", "recycle", "files", "search", "volume", "network", "settings", "power", "tray" };
+    internal static readonly string[] DefaultBar = { "start", "recycle", "files", "search", "volume", "network", "settings", "power",
+        "tray" };
     internal static readonly string[] DefaultDrawer = { "autoTile", "wifi", "bluetooth", "micMute", "keepAwake" };
     internal const string Required = "settings";
     // Zone de notification : toujours dans la barre (jamais dans le tiroir ni masquée), ajoutée en fin si l'ordre enregistré l'ignore.

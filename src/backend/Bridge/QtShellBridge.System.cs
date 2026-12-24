@@ -53,6 +53,7 @@ internal sealed partial class QtShellBridge
         public Task<bool> SetDisplay(int id, double level) => MonitorBrightness.SetDisplayAsync(id, level);
         public IReadOnlyList<DisplayBrightness> Displays() => MonitorBrightness.Displays();
         public void StartProcess(System.Diagnostics.ProcessStartInfo info) => System.Diagnostics.Process.Start(info);
+        public bool OpenWithPackage(string aumid, string[] paths) => DockDrop.ActivateForFile(aumid, paths);
 
         public async Task SetBrightnessAtCursor(double level)
         {
@@ -72,6 +73,7 @@ internal sealed partial class QtShellBridge
         public DictationSnapshot DictationState() => b.dictation.Snapshot();
         public void BeginDictationCapture() => b.dictation.BeginCapture();
         public void EndDictationCapture() => b.dictation.EndCapture();
+        public void CancelDictationDownload() => b.dictation.CancelDownload();
 
         public void NotifyWallpaper() => b.wallpaper.Notify(100, true);
         public (int code, string text, string[] animated) ApplyWallpaper(string path, int display, bool light)

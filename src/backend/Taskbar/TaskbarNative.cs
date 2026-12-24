@@ -115,7 +115,8 @@ internal static class TaskbarNative
         catch { return ""; }
         finally { if (store != null) Marshal.ReleaseComObject(store); }
     }
-    // Propriétés de relance de la fenêtre : AppUserModel_ID (5), RelaunchCommand (2), RelaunchIconResource (3), RelaunchDisplayNameResource (4).
+    // Propriétés de relance de la fenêtre : AppUserModel_ID (5), RelaunchCommand (2), RelaunchIconResource (3), RelaunchDisplayNameResource
+    // (4).
     internal static (string Aumid, string Command, string Icon, string Name) WindowRelaunchProps(IntPtr window)
     {
         IPropertyStore? store = null;
@@ -133,7 +134,10 @@ internal static class TaskbarNative
                 {
                     if (value.Type != 31 || PropVariantToStringAlloc(ref value, out IntPtr text) != 0 || text == IntPtr.Zero)
                         return "";
-                    try { return Marshal.PtrToStringUni(text) ?? ""; }
+                    try
+                    {
+                        return Marshal.PtrToStringUni(text) ?? "";
+                    }
                     finally { Marshal.FreeCoTaskMem(text); }
                 }
                 finally { PropVariantClear(ref value); }
@@ -150,7 +154,8 @@ internal static class TaskbarNative
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     static extern int GetApplicationUserModelId(IntPtr process, ref uint length, StringBuilder id);
     [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumProc proc, IntPtr data);
-    // AUMID par processus, mémorisé (un OpenProcess par rafraîchissement et par fenêtre coûterait cher) ; purgé quand le processus n'a plus de
+    // AUMID par processus, mémorisé (un OpenProcess par rafraîchissement et par fenêtre coûterait cher) ; purgé quand le processus n'a plus
+    // de
     // fenêtre listée.
     static readonly Dictionary<uint, string> aumidByPid = new();
     static string ProcessAumid(uint pid, HashSet<uint> live)
@@ -294,7 +299,12 @@ internal static class TaskbarNative
     internal static List<IntPtr> ExplorerBars()
     {
         var result = new List<IntPtr>();
-        EnumWindows((h, _) => { if (ClassName(h) is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" && !Native.Owns(h)) result.Add(h); return true; },
+        EnumWindows((h, _) =>
+        {
+            if (ClassName(h) is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" && !Native.Owns(h))
+                result.Add(h);
+            return true;
+        },
             IntPtr.Zero);
         return result;
     }
@@ -353,17 +363,27 @@ internal static class TaskbarNative
     }
     internal static void Restore(Lease? lease)
     {
+        var steps = new List<Action>();
         if (lease != null)
         {
-            var data = Data(ExplorerTray());
-            data.Param = new IntPtr(lease.State);
-            SHAppBarMessage(10, ref data);
-            foreach (var bar in ExplorerBars())
-                ShowWindow(bar, 5);
+            steps.Add(() =>
+            {
+                var data = Data(ExplorerTray());
+                data.Param = new IntPtr(lease.State);
+                SHAppBarMessage(10, ref data);
+                if (ExplorerReady())
+                    TaskbarLeasePolicy.ClearPending(LeasePath);
+            });
+            steps.Add(() =>
+            {
+                foreach (var bar in ExplorerBars())
+                    ShowWindow(bar, 5);
+            });
         }
         // Barre affichée d'abord (le moteur de zone de travail la voit visible et s'abstient), puis aucune zone réduite ne survit ;
         // aussi sans bail lisible (chemin du garde).
-        WorkAreaNative.ResetAll();
+        steps.Add(WorkAreaNative.ResetAll);
+        TaskbarLeasePolicy.RunSteps(steps.ToArray());
     }
     internal static Lease? ReadLease(string path)
     {
@@ -386,12 +406,20 @@ internal static class TaskbarNative
         var lease = ReadLease(path);
         if (lease == null)
             return 2;
+        // Barre rendue seulement si elle est encore modifiée par nous : sinon (cadre seul) le réglage Windows n'est pas touché.
+        void Recover() => TaskbarLeasePolicy.RunSteps(() =>
+        {
+            if (TaskbarLeasePolicy.IsPending(path))
+                Restore(lease);
+            else if (!ExplorerTrayShown())
+                WorkAreaNative.ResetAll();
+        }, () => ModifiedWindows.RestoreOrphaned());
         try
         {
             using var parent = Process.GetProcessById(parentId);
             if (TaskbarLeasePolicy.Decide(lease, parent.StartTime.ToUniversalTime().Ticks) == TaskbarLeasePolicy.GuardAction.RestoreNow)
             {
-                Restore(lease);
+                Recover();
                 return 0;
             }
             using var ready = EventWaitHandle.OpenExisting(lease.Ready);
@@ -399,10 +427,10 @@ internal static class TaskbarNative
             using var ended = new ProcessWait(parent);
             ready.Set();
             WaitHandle.WaitAny(new WaitHandle[] { ended, release });
-            Restore(lease);
+            Recover();
             return 0;
         }
-        catch { Restore(lease); return 1; }
+        catch { Recover(); return 1; }
     }
     internal static List<AppWindow> Applications()
     {

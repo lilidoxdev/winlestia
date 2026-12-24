@@ -4,24 +4,15 @@ using System.Diagnostics;
 using System.IO;
 using System.Security.Principal;
 using System.Text;
-using System.Threading;
 
 namespace PanneauxGlass;
 
 // La clé Run est retardée par Windows (mesuré : 80 s après Explorer) ; une tâche LogonTrigger part sans délai.
 internal static class AutostartTask
 {
-    static int state = -1; // -1 inconnu, 0 absente, 1 présente : évite de lancer schtasks à chaque instantané d'état.
-    static readonly ManualResetEventSlim resolved = new(false);
-    internal static bool Present
-    {
-        get
-        {
-            if (Volatile.Read(ref state) < 0)
-                resolved.Wait(3000);
-            return Volatile.Read(ref state) == 1;
-        }
-    }
+    // Évite de lancer schtasks à chaque instantané d'état, et ne le fait jamais attendre : absente tant qu'inconnue.
+    static readonly BackgroundProbe probe = new(() => Run("/query /tn " + AutostartPolicy.TaskName, out _) == 0);
+    internal static bool Present => probe.Value == true;
 
     static int Run(string arguments, out string text)
     {
@@ -49,11 +40,7 @@ internal static class AutostartTask
         catch (Exception ex) { text = ex.Message; return -1; }
     }
 
-    internal static void Refresh()
-    {
-        Volatile.Write(ref state, Run("/query /tn " + AutostartPolicy.TaskName, out _) == 0 ? 1 : 0);
-        resolved.Set();
-    }
+    internal static void Refresh() => probe.Refresh();
 
     internal static bool Create()
     {
@@ -77,7 +64,7 @@ internal static class AutostartTask
                 Store.Log("Tâche de démarrage non créée (code " + code + "): " + text);
                 return false;
             }
-            Volatile.Write(ref state, 1);
+            probe.Set(true);
             Store.Log("Tâche de démarrage WinlestiaShell créée.");
             return true;
         }

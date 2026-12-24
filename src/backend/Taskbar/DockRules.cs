@@ -1,4 +1,5 @@
-// language: C# 12, file: DockRules.cs, target: Windows 11 / .NET 8. Règles pures du dock (comportements de la barre Windows) : clé d'épingle
+// language: C# 12, file: DockRules.cs, target: Windows 11 / .NET 8. Règles pures du dock (comportements de la barre Windows) : clé
+// d'épingle
 // exécutable + arguments, choix du clic gauche, filtre d'événements de fenêtre, repli par nom de fichier, AUMID empaqueté.
 using System;
 using System.Collections.Generic;
@@ -9,8 +10,12 @@ namespace PanneauxGlass;
 
 internal static class DockRules
 {
-    internal enum ClickKind { Launch, Activate, Minimize }
-    internal const uint EventForeground = 3, EventMenuStart = 4, EventMenuEnd = 5, EventMinimizeStart = 0x16, EventMinimizeEnd = 0x17, EventCreate = 0x8000, EventDestroy = 0x8001,
+    internal enum ClickKind
+    {
+        Launch, Activate, Minimize
+    }
+    internal const uint EventForeground = 3, EventMenuStart = 4, EventMenuEnd = 5, EventMinimizeStart = 0x16, EventMinimizeEnd = 0x17,
+        EventCreate = 0x8000, EventDestroy = 0x8001,
         EventShow = 0x8002, EventHide = 0x8003, EventNameChange = 0x800C, EventCloaked = 0x8017, EventUncloaked = 0x8018;
 
     // Clé de regroupement / d'épingle : « chemin » seul, ou « chemin|arguments » (« | » est interdit dans un chemin Windows).
@@ -50,14 +55,16 @@ internal static class DockRules
 
     // Clic gauche : lancer sans fenêtre ; réduire l'unique fenêtre si elle est au premier plan ; sinon activer (la plus haute dans le
     // z-order) ; avec plusieurs fenêtres dont l'une est au premier plan, passer à la suivante dans un ordre stable (poignées croissantes).
-    internal static (ClickKind Kind, long Hwnd) Click(IReadOnlyList<long> zOrder, long foreground)
+    internal static (ClickKind Kind, long Hwnd) Click(IReadOnlyList<long> zOrder, long foreground,
+        bool foregroundMinimized = false)
     {
         if (zOrder.Count == 0)
             return (ClickKind.Launch, 0);
         if (!zOrder.Contains(foreground))
             return (ClickKind.Activate, zOrder[0]);
+        // Une fenêtre déjà réduite peut rester « au premier plan » (rien d'autre n'a pris la place) : le clic la rouvre.
         if (zOrder.Count == 1)
-            return (ClickKind.Minimize, foreground);
+            return (foregroundMinimized ? ClickKind.Activate : ClickKind.Minimize, foreground);
         var stable = zOrder.OrderBy(h => h).ToArray();
         return (ClickKind.Activate, stable[(Array.IndexOf(stable, foreground) + 1) % stable.Length]);
     }
@@ -66,24 +73,30 @@ internal static class DockRules
     // seul épinglage de ce nom, et un exécutable qui n'appartient à aucune autre épingle.
     internal static bool FallbackAllowed(string windowAumid, bool pseudoPath, string windowStem, string pinName, int pinsSharingName,
         bool ownedByOtherPin)
-        => windowAumid.Length == 0 && !pseudoPath && pinName.Length >= 3 && windowStem == pinName && pinsSharingName <= 1 && !ownedByOtherPin;
+        => windowAumid.Length == 0 && !pseudoPath && pinName.Length >= 3 && windowStem == pinName && pinsSharingName <= 1
+            && !ownedByOtherPin;
 
     // Premier AUMID de paquet (« Famille!App ») parmi les candidats : fenêtre cadre, fenêtre enfant, processus réel.
-    internal static string PackagedAumid(IEnumerable<string?> candidates) => candidates.FirstOrDefault(a => a != null && a.Contains('!')) ?? "";
+    internal static string PackagedAumid(IEnumerable<string?> candidates) => candidates.FirstOrDefault(a => a != null && a.Contains('!'))
+        ?? "";
 
     // Un programme lancé par un chemin de fichier peut être élevé ; une cible shell (AppsFolder) ou un pseudo-chemin ne le peut pas.
-    internal static bool CanElevate(string path, bool fileExists) => fileExists && !path.StartsWith("shell:", StringComparison.OrdinalIgnoreCase)
+    internal static bool CanElevate(string path, bool fileExists) => fileExists
+        && !path.StartsWith("shell:", StringComparison.OrdinalIgnoreCase)
         && !CatalogueWatchRules.IsPseudoPath(path);
 
     // Dernière fenêtre d'application au premier plan : une fenêtre du shell (dock, panneaux) ne remplace jamais la mémorisée.
     internal static long TrackForeground(long previous, long window, bool ownProcess) => ownProcess || window == 0 ? previous : window;
-    // Premier plan vu par le dock : si le premier plan réel est une fenêtre du shell (le dock a pris le focus au clic), l'application mémorisée.
-    internal static long EffectiveForeground(long current, bool currentIsOwn, long lastApp) => currentIsOwn && lastApp != 0 ? lastApp : current;
+    // Premier plan vu par le dock : si le premier plan réel est une fenêtre du shell (le dock a pris le focus au clic), l'application
+    // mémorisée.
+    internal static long EffectiveForeground(long current, bool currentIsOwn, long lastApp) => currentIsOwn
+        && lastApp != 0 ? lastApp : current;
     // Événement de fenêtre utile au dock : fenêtre (idObject 0, idChild 0) pour les événements d'objet, tout événement système suivi.
     internal static bool EventRelevant(uint kind, int idObject, int idChild) => kind switch
     {
         EventForeground or EventMinimizeStart or EventMinimizeEnd => true,
-        EventCreate or EventDestroy or EventShow or EventHide or EventNameChange or EventCloaked or EventUncloaked => idObject == 0 && idChild == 0,
+        EventCreate or EventDestroy or EventShow or EventHide or EventNameChange or EventCloaked or EventUncloaked => idObject == 0
+            && idChild == 0,
         _ => false
     };
     // Suivi d'un menu natif lancé par un clic droit sur une icône de notification (voir QtTray.TrayAction) : seulement tant qu'on
@@ -122,6 +135,7 @@ internal static class DockRules
             return false;
         string stem = System.IO.Path.GetFileNameWithoutExtension(exePath);
         return stem.Length > 0 && !TrayKillDenied.Contains(stem) && !stem.Contains("watchdog", StringComparison.OrdinalIgnoreCase)
-            && !stem.StartsWith("Winlestia", StringComparison.OrdinalIgnoreCase) && !stem.StartsWith("Panneaux", StringComparison.OrdinalIgnoreCase);
+            && !stem.StartsWith("Winlestia", StringComparison.OrdinalIgnoreCase)
+                && !stem.StartsWith("Panneaux", StringComparison.OrdinalIgnoreCase);
     }
 }

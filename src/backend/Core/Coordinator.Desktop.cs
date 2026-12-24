@@ -10,6 +10,19 @@ internal sealed partial class Coordinator
 {
     readonly uint explorerCreated = TaskbarNative.RegisterWindowMessage("TaskbarCreated");
     bool taskbarDeferred;
+    // Interface Qt : barre et icônes Windows restent en place tant qu'elle n'a rien répondu.
+    bool shellPending;
+    internal static bool WaitsForInterface(bool preview, bool qtShell) => qtShell && !preview;
+    // Première réponse de l'interface au lancement ; sans effet ensuite (les relances passent par ResumeShell).
+    internal void ShellReady()
+    {
+        if (!shellPending || disposed)
+            return;
+        shellPending = false;
+        StartTaskbar();
+        desktopIcons.Hide();
+        Store.Save();   // StartTaskbar peut avoir renoncé à la barre Winlestia.
+    }
     // TaskbarCreated : Explorer vient de (re)démarrer. La barre différée au lancement est activée, puis le service du Bureau
     // réinstalle son hook.
     void ExplorerCreated()
@@ -17,7 +30,7 @@ internal sealed partial class Coordinator
         if (preview || disposed)
             return;
         Store.Log("Explorateur prêt (TaskbarCreated).");
-        if (taskbarDeferred)
+        if (taskbarDeferred && !shellPending)
         {
             taskbarDeferred = false;
             if (Store.State.ReplaceTaskbar && taskbar != null && !taskbar.Enable())
@@ -30,7 +43,8 @@ internal sealed partial class Coordinator
     }
     void ReassertDesktop()
     {
-        desktopIcons.OnExplorerCreated();
+        if (!shellPending)
+            desktopIcons.OnExplorerCreated();
         // Les fenêtres des Winjets sont réaffirmées par le frontend (compteur d'état + évènement).
         winjets?.NotifyExplorerRestarted();
         QtShell?.Send("desktop.explorerRestarted");
@@ -73,8 +87,12 @@ internal sealed partial class Coordinator
     // Après une relance du frontend : même chemin que le démarrage, mais seulement si la barre n'est pas déjà remplacée.
     internal void ResumeTaskbar()
     {
-        if (!preview && !disposed && Store.State.ReplaceTaskbar && taskbar?.Enabled == false && TaskbarNative.ExplorerReady())
+        if (preview || disposed || !Store.State.ReplaceTaskbar || taskbar?.Enabled != false)
+            return;
+        if (TaskbarNative.ExplorerReady())
             taskbar.Enable();
+        else
+            taskbarDeferred = true;
     }
     // Après une relance réussie du frontend : barre et icônes du Bureau reprennent le chemin du démarrage (Restore() a suspendu le
     // masquage).
@@ -106,6 +124,7 @@ internal sealed partial class Coordinator
     void BuildTray()
     {
         tray.Show("Winlestia · " + UserName.First);
+        Store.SettingsNotSaved = () => Notify("Winlestia", TrayStrings.Get("preferencesUnreadable"));
         // Shell Qt : l'icône de la zone de notification permet d'atteindre les réglages même sans dock
         // (le menu est affiché par le NotifyIcon lui-même au clic droit).
         if (Program.QtMode)
@@ -113,9 +132,9 @@ internal sealed partial class Coordinator
             var qtMenu = new Forms.ContextMenuStrip();
             var labelled = new (Forms.ToolStripItem Item, string Key)[]
             {
-                (qtMenu.Items.Add("", null, (_, _) => QtShell?.Send("toggle")), "dashboard"),
-                (qtMenu.Items.Add("", null, (_, _) => QtShell?.Send("settings")), "settings"),
-                (qtMenu.Items.Add("", null, (_, _) => QtShell?.Send("controls")), "controls"),
+                (qtMenu.Items.Add("", null, (_, _) => FromTray("toggle")), "dashboard"),
+                (qtMenu.Items.Add("", null, (_, _) => FromTray("settings")), "settings"),
+                (qtMenu.Items.Add("", null, (_, _) => FromTray("controls")), "controls"),
             };
             qtMenu.Items.Add(new Forms.ToolStripSeparator());
             // Action inverse selon l'état : barre Windows masquée -> la rétablir ; rétablie -> la masquer de nouveau.
@@ -152,6 +171,11 @@ internal sealed partial class Coordinator
                 }, true);
         };
         tray.DoubleClicked += () => Open();
+    }
+    void FromTray(string command)
+    {
+        QtShell?.ReviveFrontend();
+        QtShell?.Send(command);
     }
     internal void RestoreDesktopIcons() => desktopIcons.Restore();
     internal void Rescue() => launcher.Rescue();

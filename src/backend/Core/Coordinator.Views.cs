@@ -28,6 +28,7 @@ internal sealed partial class Coordinator
         currentScreen = Forms.Screen.FromPoint(new System.Drawing.Point(mouse.X, mouse.Y));
         dismissal.SetActive(false);
         state.Open = true;
+        timer.Start();
         state.Detailed = full;
         state.ControlsExpanded = showControls;
         state.PcExpanded = showPc;

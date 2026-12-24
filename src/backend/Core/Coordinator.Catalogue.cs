@@ -24,7 +24,10 @@ internal sealed partial class Coordinator
                 return;
             if (displayDebounce == null)
             {
-                displayDebounce = new() { Interval = TimeSpan.FromMilliseconds(250) };
+                displayDebounce = new()
+                {
+                    Interval = TimeSpan.FromMilliseconds(250)
+                };
                 displayDebounce.Tick += (_, _) =>
                 {
                     displayDebounce!.Stop();

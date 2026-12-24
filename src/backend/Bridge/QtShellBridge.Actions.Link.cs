@@ -12,11 +12,12 @@ internal sealed partial class QtShellBridge
     // `dispatch` : les rappels réseau reviennent sur le fil de l'interface avant de toucher la file d'événements ou le ballon.
     LinkService NewLink(string dataDir) => new(new LinkOptions
     {
+        LocalSend = { HoldApproval = () => Quiet },
         DataDir = dataDir,
         DeviceName = () => Store.State.LinkDeviceName is { Length: > 0 } n ? n : Environment.MachineName,
         Inbox = () => Store.State.LinkInbox is { Length: > 0 } i ? Environment.ExpandEnvironmentVariables(i) : LinkOptions.DefaultInbox()
     }, a => dispatcher.BeginInvoke(DispatcherPriority.Background, a), () => Send("link"),
-        (title, body) => (owner as Coordinator)?.Notify(title, body));
+        (title, body) => { if (!Quiet) (owner as Coordinator)?.Notify(title, body); });
 
     [BridgeAction("linkStatus")]
     void OnLinkStatus(BridgeCall c)
@@ -34,10 +35,10 @@ internal sealed partial class QtShellBridge
     }
 
     [BridgeAction("linkPairAccept")]
-    void OnLinkPairAccept(BridgeCall c) => link.PairDecision(Text(c.Args, "deviceId"), true, Flag(c.Args, "always"));
+    void OnLinkPairAccept(BridgeCall c) => link.PairDecision(Text(c.Args, "requestId"), true);
 
     [BridgeAction("linkPairReject")]
-    void OnLinkPairReject(BridgeCall c) => link.PairDecision(Text(c.Args, "deviceId"), false);
+    void OnLinkPairReject(BridgeCall c) => link.PairDecision(Text(c.Args, "requestId"), false);
 
     [BridgeAction("linkPairRequest")]
     void OnLinkPairRequest(BridgeCall c) => link.PairRequest(Text(c.Args, "deviceId"));
@@ -59,13 +60,6 @@ internal sealed partial class QtShellBridge
 
     [BridgeAction("linkTransferDismiss")]
     void OnLinkTransferDismiss(BridgeCall c) => link.DismissIncoming();
-
-    // Appareils « toujours acceptés » : la liste est dans `link.trusted` ; seule la suppression est une action.
-    [BridgeAction("linkTrustedRemove")]
-    void OnLinkTrustedRemove(BridgeCall c) => link.RemoveTrusted(Text(c.Args, "deviceId"));
-
-    [BridgeAction("linkPing")]
-    void OnLinkPing(BridgeCall c) => link.Ping(Text(c.Args, "deviceId"));
 
     [BridgeAction("linkOpenInbox")]
     void OnLinkOpenInbox(BridgeCall c) => link.OpenInbox();

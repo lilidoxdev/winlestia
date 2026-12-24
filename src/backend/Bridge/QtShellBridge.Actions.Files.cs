@@ -19,7 +19,13 @@ internal sealed partial class QtShellBridge
     {
         if (c.Args.TryGetProperty("paths", out var clipPaths))
         {
-            RecycleActions.ClipboardFiles(clipPaths.EnumerateArray().Select(p => p.GetString() ?? "").ToArray());
+            var files = clipPaths.EnumerateArray().Select(p => p.GetString() ?? "").ToArray();
+            if (RecycleActions.Ambiguous(files) is { } told)
+            {
+                c.Notice = told;
+                return;
+            }
+            RecycleActions.ClipboardFiles(files);
             c.Notice = "Fichiers copiés dans le presse-papiers.";
         }
     }
@@ -30,11 +36,16 @@ internal sealed partial class QtShellBridge
         if (c.Args.TryGetProperty("paths", out var zipPaths))
         {
             var files = zipPaths.EnumerateArray().Select(p => p.GetString() ?? "").ToArray();
+            if (RecycleActions.Ambiguous(files) is { } told)
+            {
+                c.Notice = told;
+                return;
+            }
             string? destination = RecycleActions.ChooseZip(files);
             if (destination != null)
             {
-                await Task.Run(() => RecycleActions.Zip(files, destination));
-                c.Notice = "Archive ZIP créée.";
+                bool whole = await Task.Run(() => RecycleActions.Zip(files, destination));
+                c.Notice = whole ? "Archive ZIP créée." : TrayStrings.Get("zipWithoutLinks");   // déjà traduit, affiché tel quel
             }
         }
     }
@@ -83,7 +94,8 @@ internal sealed partial class QtShellBridge
     [BridgeAction("emptyRecycleBin")]
     void OnEmptyRecycleBin(BridgeCall c)
     {
-        // Confirmation native de Windows (aucun flag de suppression silencieuse) : l'appel peut attendre l'utilisateur, hors du fil du pipe.
+        // Confirmation native de Windows (aucun flag de suppression silencieuse) : l'appel peut attendre l'utilisateur, hors du fil du
+        // pipe.
         _ = Task.Run(() =>
         {
             shellPort.EmptyRecycleBin();
@@ -123,15 +135,17 @@ internal sealed partial class QtShellBridge
     {
         if (c.Args.TryGetProperty("paths", out var paths) && paths.ValueKind == JsonValueKind.Array)
         {
-            if (RecycleActions.Recycle(paths.EnumerateArray().Select(p => p.GetString() ?? "").ToArray()) > 0)
+            var files = paths.EnumerateArray().Select(p => p.GetString() ?? "").ToArray();
+            c.Notice = RecycleActions.Ambiguous(files);   // déjà traduit
+            if (RecycleActions.Recycle(files) > 0)
                 Send("recycled");   // retour visuel de l'icône Corbeille du dock
         }
     }
 
     [BridgeAction("dockApp")]
-    void OnDockApp(BridgeCall c)
+    async Task OnDockApp(BridgeCall c)
     {
-        c.Notice = DockAction(c.Args);
+        c.Notice = Text(c.Args, "action") == "openFiles" ? await DockOpenFiles(c.Args) : DockAction(c.Args);
         nextTasks = DateTime.MinValue;
     }
 
@@ -253,12 +267,15 @@ internal sealed partial class QtShellBridge
             {
                 if (FileQuery.IsExecutable(filePath))
                 {
-                    var selectInfo = new ProcessStartInfo("explorer.exe") { UseShellExecute = false };
+                    var selectInfo = new ProcessStartInfo(SystemExe.Explorer) { UseShellExecute = false };
                     selectInfo.ArgumentList.Add("/select," + filePath.Replace("\"", ""));
-                    shellPort.StartProcess(selectInfo);
+                    FilesRouting.OpenOrElse(filePath, true, () => shellPort.StartProcess(selectInfo));
                 }
                 else
-                    shellPort.StartProcess(new ProcessStartInfo(filePath) { UseShellExecute = true });
+                    shellPort.StartProcess(new ProcessStartInfo(UserAppLauncher.ShellTarget(filePath, Directory.Exists))
+                    {
+                        UseShellExecute = true
+                    });
             }
             catch { c.Notice = "Impossible d’ouvrir ce fichier."; }
         }

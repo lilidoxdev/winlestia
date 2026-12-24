@@ -18,8 +18,33 @@ namespace PanneauxGlass;
 
 internal sealed partial class QtShellBridge
 {
+    bool shortcutsAnnounced;
+    // Au premier état envoyé : un avis pour les raccourcis que Windows vient de refuser, jamais répété pour le même refus.
+    // Les champs sont séparés par U+001F : modèle à traduire, puis ses valeurs.
+    internal void AnnounceRefusedShortcuts()
+    {
+        if (shortcutsAnnounced)
+            return;
+        shortcutsAnnounced = true;
+        var refused = owner.Shortcuts.Refused();
+        var keys = refused.Select(r => r.Id + ":" + r.Combo).ToList();
+        var known = Store.State.WarnedShortcuts ?? new();
+        var fresh = refused.Where(r => !known.Contains(r.Id + ":" + r.Combo)).ToArray();
+        if (!known.SequenceEqual(keys))
+        {
+            Store.State.WarnedShortcuts = keys;
+            Store.Save();
+        }
+        if (fresh.Length == 1)
+            lateNotice = "Windows a refusé le raccourci « %1 » (%2). Change-le dans les Réglages.\u001f" + fresh[0].Label + "\u001f"
+                + fresh[0].Combo;
+        else if (fresh.Length > 1)
+            lateNotice = "Windows a refusé des raccourcis : %1. Change-les dans les Réglages.\u001f"
+                + string.Join(", ", fresh.Select(r => r.Combo));
+    }
     object State()
     {
+        AnnounceRefusedShortcuts();
         M3.Wallpaper(wallpaper.Monitors, () => owner.SetTheme(Store.State.Theme));
         RefreshTasks();
         var gpu = reading?.Gpus.FirstOrDefault();
@@ -34,7 +59,6 @@ internal sealed partial class QtShellBridge
             systemRecent = DesktopRecents.Values,
             wallpapers = wallpaper.Monitors,
             wallpaperRevision = wallpaper.Revision,
-            audioReadMs = mixer.LastReadMilliseconds,
             audioMixer = new
             {
                 running = mixer.Running,
@@ -54,13 +78,24 @@ internal sealed partial class QtShellBridge
             {
                 @lock = Lock.SettingsSnapshot(),
                 sensors = SensorsSnapshot(),
+                clock = ClockSnapshot(),
                 update = UpdateSnapshot(),
                 dockBar = Store.State.DockBar.ToArray(),
                 dockDrawer = Store.State.DockDrawer.ToArray(),
                 recycleFull = RecycleActions.IsFull(),
                 dataFolder = Store.DataDir,
-                link = new { enabled = Store.State.LinkEnabled, deviceName = Store.State.LinkDeviceName, inbox = Store.State.LinkInbox },
-                music = new { enabled = Store.State.MusicEnabled, service = Store.State.MusicService, hasAuddKey = (Store.State.MusicAuddKey ?? "").Length > 0 },
+                link = new
+                {
+                    enabled = Store.State.LinkEnabled,
+                    deviceName = Store.State.LinkDeviceName,
+                    inbox = Store.State.LinkInbox
+                },
+                music = new
+                {
+                    enabled = Store.State.MusicEnabled,
+                    service = Store.State.MusicService,
+                    hasAuddKey = (Store.State.MusicAuddKey ?? "").Length > 0
+                },
                 version = (System.Reflection
                     .Assembly
                     .GetExecutingAssembly()
@@ -90,6 +125,7 @@ internal sealed partial class QtShellBridge
                 customPalette = Store.State.CustomPalette,
                 customGlass = Store.State.CustomGlass,
                 customGlassOpacity = Store.State.CustomGlassOpacity,
+                glassStyle = Store.State.GlassStyle,
                 themeMode = Store.State.AutoTheme ? "auto" : Store.State.Theme == "custom" ? "custom" : Store.State.Theme == "shell"
                     ? "light" : "dark",
                 screenFrame = Store.State.ScreenFrame,
@@ -99,7 +135,7 @@ internal sealed partial class QtShellBridge
                 pillEdge = Store.State.PillEdge,
                 pillPos = Store.State.PillPos,
                 glassOpacity = Store.State.GlassOpacity,
-                motionScale = Store.State.Motion,
+                motionScale = EffectiveMotionScale(Store.State.Motion, System.Windows.SystemParameters.ClientAreaAnimation),
                 iconSize = Store.State.IconSize,
                 autostart = Native.Autostart,
                 filesDefaultHandler = Store.State.FilesDefaultHandler,
@@ -141,7 +177,8 @@ internal sealed partial class QtShellBridge
                 frontendWindowPid,
                 launcherPid = frontend?.Id ?? 0,
                 cpuSeconds = Process.GetCurrentProcess().TotalProcessorTime.TotalSeconds,
-                workingSet = Process.GetCurrentProcess().WorkingSet64
+                // Environment : Process.WorkingSet64 relève tous les processus de la machine à chaque instantané.
+                workingSet = Environment.WorkingSet
             },
             dark = Store.State.Theme != "shell",
             taskbarEnabled = owner.TaskbarEnabled,
@@ -229,7 +266,11 @@ internal sealed partial class QtShellBridge
             runningApps = runningApps,
             taskbarStats = taskbarStats,
             trayIcons = TrayState(),
-            trayMenu = new { active = trayMenuActive, ends = trayMenuEnds },
+            trayMenu = new
+            {
+                active = trayMenuActive,
+                ends = trayMenuEnds
+            },
             icons,
             iconRevision
         };

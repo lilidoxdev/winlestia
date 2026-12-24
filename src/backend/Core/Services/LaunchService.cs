@@ -49,7 +49,8 @@ internal sealed class LaunchService : ILaunchService
             else
             {
                 string? directory = File.Exists(entry.Target) ? Path.GetDirectoryName(entry.Target) : null;
-                UserAppLauncher.Start(entry.Target, entry.Arguments.Length > 0 ? entry.Arguments : null, directory != null && Directory.Exists(directory) ? directory : null);
+                UserAppLauncher.Start(entry.Target, entry.Arguments.Length > 0 ? entry.Arguments : null,
+                    directory != null && Directory.Exists(directory) ? directory : null);
             }
             Done(entry);
         }
@@ -66,9 +67,10 @@ internal sealed class LaunchService : ILaunchService
         try
         {
             if (Directory.Exists(entry.Target))
-                Process.Start("explorer.exe", "\"" + entry.Target + "\"");
+                FilesRouting.OpenOrElse(entry.Target, false, () => Process.Start(SystemExe.Explorer, "\"" + entry.Target + "\""));
             else if (File.Exists(entry.Target))
-                Process.Start("explorer.exe", LaunchRules.SelectArguments(entry.Target));
+                FilesRouting.OpenOrElse(entry.Target, true, () => Process.Start(SystemExe.Explorer,
+                    LaunchRules.SelectArguments(entry.Target)));
             else
                 message("Cet accès utilise un protocole de lancement Windows.");
         }

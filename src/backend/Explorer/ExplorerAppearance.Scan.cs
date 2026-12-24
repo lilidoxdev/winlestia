@@ -48,7 +48,9 @@ internal sealed partial class ExplorerAppearance
                         || (info.Attributes & (FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint)) != 0
                         || Protected(folder))
                         return false;
-                    if (scanned.TryGetValue(folder, out string? previous) && previous == Scheme)
+                    // Déjà vu : rien à faire, sauf si le desktop.ini que nous avions écrit a disparu.
+                    if (scanned.TryGetValue(folder, out string? previous)
+                        && (previous == Kept || previous == Scheme && File.Exists(Path.Combine(folder, "desktop.ini"))))
                         return true;
                     if (applied >= 256 || budget[0] <= 0)
                     {
@@ -61,8 +63,9 @@ internal sealed partial class ExplorerAppearance
                         scanned[folder] = Scheme;
                         return true;
                     }
-                    scanned[folder] = Scheme;
+                    scanned[folder] = Kept; // si Prepare refuse, on ne réessaie pas
                     var prep = Prepare(folder, data);
+                    scanned[folder] = Scheme;
                     pending.Add((prep.folder, prep.saved, icon));
                     applied++;
                     if (pending.Count >= 32)

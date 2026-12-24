@@ -11,6 +11,9 @@ namespace PanneauxGlass;
 internal interface ITickController
 {
     void Tick();
+    void RestoreSignalled();
+    void QuitSignalled();
+    void ShowSignalled();
 }
 
 // Rappels vers le Coordinator : la boucle décide, le Coordinator ouvre et replie.
@@ -64,24 +67,34 @@ internal sealed class TickController : ITickController
     {
         if (Program.TaskbarRestoreSignal.WaitOne(0))
         {
-            host.SetTaskbar(false);
+            RestoreSignalled();
             return true;
         }
         if (Program.QuitSignal.WaitOne(0))
         {
-            Store.Log("QuitSignal reçu : arrêt demandé par un second processus --quit (voir la ligne 'Args' correspondante)");
-            Application.Current.Shutdown();
+            QuitSignalled();
             return true;
         }
         if (Program.ShowSignal.WaitOne(0))
         {
-            if (state.Open)
-                host.Collapse();
-            else
-                host.Open();
+            ShowSignalled();
             return true;
         }
         return false;
+    }
+    // Les trois gestes, partagés entre le tour et l'attente des signaux quand le tour est arrêté.
+    public void RestoreSignalled() => host.SetTaskbar(false);
+    public void QuitSignalled()
+    {
+        Store.Log("QuitSignal reçu : arrêt demandé par un second processus --quit (voir la ligne 'Args' correspondante)");
+        Application.Current.Shutdown();
+    }
+    public void ShowSignalled()
+    {
+        if (state.Open)
+            host.Collapse();
+        else
+            host.Open();
     }
     void TickRail(Forms.Screen screen, Native.Point mouse)
     {
@@ -138,5 +151,23 @@ internal sealed class TickController : ITickController
             return false;
         var dpi = VisualTreeHelper.GetDpi(window).DpiScaleX;
         return TickRules.Inside(window.Left, window.Top, window.Width, window.Height, dpi, point.X, point.Y);
+    }
+}
+
+// Attente des événements nommés par le pool de threads : aucun sondage au repos.
+internal sealed class SignalWaits : System.IDisposable
+{
+    readonly System.Collections.Generic.List<System.Threading.RegisteredWaitHandle> waits = new();
+    internal void Add(System.Threading.WaitHandle? signal, System.Action raised)
+    {
+        if (signal != null)
+            waits.Add(System.Threading.ThreadPool.RegisterWaitForSingleObject(signal, (_, _) => raised(), null,
+                System.Threading.Timeout.Infinite, false));
+    }
+    public void Dispose()
+    {
+        foreach (var wait in waits)
+            wait.Unregister(null);
+        waits.Clear();
     }
 }

@@ -87,7 +87,7 @@ internal static class WinjetLayoutValidator
     static readonly string[] ColorProperties = { "color", "background", "fill", "stroke", "border", "tint" };
     static readonly Regex LiteralColor = new(@"^\s*(#[0-9a-fA-F]{3,8}|(rgb|hsl)a?\s*\()", RegexOptions.Compiled);
     static readonly string[] ActionTypes = { "setState", "refresh", "openUrl", "open", "openDrive", "openSettings", "media.playPause",
-        "media.next", "media.prev", "link.enable", "link.send", "link.ping", "link.openInbox", "link.openLast", "link.pair" };
+        "media.next", "media.prev", "link.enable", "link.send", "link.openInbox", "link.openLast", "link.pair" };
 
     sealed class Walk
     {
@@ -345,7 +345,6 @@ internal static class WinjetLayoutValidator
                 break;
             case "link.enable":
             case "link.send":
-            case "link.ping":
             case "link.openInbox":
             case "link.openLast":
                 if (!IsBuiltin(ctx.Manifest))

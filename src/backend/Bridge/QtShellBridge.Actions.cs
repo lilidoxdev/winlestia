@@ -101,7 +101,9 @@ internal sealed partial class QtShellBridge
                 levels = d.Levels,
                 lang = d.Lang,
                 text = d.Text,
-                error = d.Error
+                error = d.Error,
+                download = d.Download,
+                downloadMb = d.DownloadMb
             }
         }, Json);
     }

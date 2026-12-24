@@ -23,6 +23,9 @@ internal sealed partial class QtShellBridge
             audioPort.EndDictationCapture();
     }
 
+    [BridgeAction("dictationCancelDownload")]
+    void OnDictationCancelDownload(BridgeCall c) => audioPort.CancelDictationDownload();
+
     [BridgeAction("media")]
     async Task OnMedia(BridgeCall c)
     {

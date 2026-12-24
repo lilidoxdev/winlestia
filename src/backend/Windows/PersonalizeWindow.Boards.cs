@@ -113,8 +113,15 @@ internal sealed partial class PersonalizeWindow
         if (dialog.ShowDialog(this) == true)
             File.WriteAllText(dialog.FileName, JsonSerializer.Serialize(Store.State, Store.Json));
     }
+    // Préférences non lues au lancement : un import serait perdu ou fusionné à moitié.
+    internal static bool CanImport(string dataDir) => Store.MayOverwrite(Path.Combine(dataDir, "preferences-glass.json"));
     void Import()
     {
+        if (!CanImport(Store.DataDir))
+        {
+            coordinator.Message(TrayStrings.Get("importBlocked"));
+            return;
+        }
         var dialog = new OpenFileDialog { Title = "Importer une personnalisation Winlestia", Filter = "Personnalisation Winlestia|*.json" };
         if (dialog.ShowDialog(this) != true)
             return;
@@ -124,7 +131,8 @@ internal sealed partial class PersonalizeWindow
             if (state == null)
                 throw new InvalidDataException("Le fichier ne contient pas de personnalisation.");
             state.Normalize();
-            File.Copy(Path.Combine(Store.Root, "preferences-glass.json"), Path.Combine(Store.Root, "preferences-avant-import.json"), true);
+            File.Copy(Path.Combine(Store.DataDir, "preferences-glass.json"), Path.Combine(Store.DataDir, "preferences-avant-import.json"),
+                true);
             var previousShortcut = Store.State.Shortcut;
             Store.State = state;
             if (!coordinator.Keys.SetShortcut(state.Shortcut.Modifiers, state.Shortcut.Key, state.Shortcut.View, out var shortcutError))

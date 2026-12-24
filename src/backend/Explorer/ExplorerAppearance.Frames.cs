@@ -52,7 +52,14 @@ internal sealed partial class ExplorerAppearance
     internal void RefreshFrames()
     {
         if (!disposed)
-            timer.Dispatcher.BeginInvoke(new Action(() => { if (!disposed) FrameTick(); }));
+            timer.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (disposed)
+                    return;
+                FrameTick();
+                if (!Unused && !timer.IsEnabled)
+                    timer.Start();
+            }));
     }
     void FrameTick()
     {

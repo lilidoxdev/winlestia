@@ -22,7 +22,7 @@ internal sealed partial class QtShellBridge
         => new
         {
             id = e.Id,
-            name = e.Name,
+            name = DisplayNames.Label(e),
             target = e.Target,
             category = e.Category,
             board = Store.BoardFor(e),

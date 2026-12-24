@@ -27,6 +27,7 @@ internal interface IAudioPort
     DictationSnapshot DictationState();
     void BeginDictationCapture();
     void EndDictationCapture();
+    void CancelDictationDownload();
 }
 
 internal interface IWifiPort
@@ -77,4 +78,6 @@ internal interface IShellPort
     void SyncExplorerPalette(string accent, string background, string text);
     string RestoreExplorer();
     void StartProcess(ProcessStartInfo info);
+    // Application empaquetée : false si elle n’accepte pas d’ouvrir des fichiers.
+    bool OpenWithPackage(string aumid, string[] paths);
 }

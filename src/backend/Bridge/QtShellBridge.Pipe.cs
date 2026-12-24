@@ -18,6 +18,86 @@ namespace PanneauxGlass;
 
 internal sealed partial class QtShellBridge
 {
+    // Signe de vie de l'interface, lu sans verrou par le hook clavier : le client compte dans `args.ui` les réponses traitées par
+    // son thread d'interface. Il interroge au plus toutes les secondes ; un compteur figé cinq secondes = interface figée.
+    internal const long UiSilenceMs = 5000;
+    long uiSeenAt, uiCount = -1;
+    internal static bool Responsive(long seenAt, long now) => seenAt != 0 && now - seenAt < UiSilenceMs;
+    internal bool InterfaceResponsive => Responsive(Interlocked.Read(ref uiSeenAt), Environment.TickCount64);
+    internal void NoteInterface(long? count, long now)
+    {
+        // Client sans compteur : la requête elle-même vaut signe de vie.
+        if (count == null || count != uiCount)
+            Interlocked.Exchange(ref uiSeenAt, now == 0 ? 1 : now);
+        uiCount = count ?? -1;
+    }
+    internal void InterfaceLost()
+    {
+        Interlocked.Exchange(ref uiSeenAt, 0);
+        uiCount = -1;
+    }
+
+    readonly UiSilenceMonitor silence = new();
+    volatile bool sessionLocked;
+    void SessionSwitched(object? sender, Microsoft.Win32.SessionSwitchEventArgs e)
+    {
+        if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionLock)
+            sessionLocked = true;
+        else if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionUnlock)
+            sessionLocked = false;
+    }
+
+    // Interface figée sans mourir : barre et icônes sont rendues, puis elle est relancée comme après un arrêt inattendu.
+    void WatchInterface(long? processed)
+    {
+        if (options.IsAutomated || Volatile.Read(ref firstReply) == 0)
+            return;
+        var verdict = silence.Observe(processed, Environment.TickCount64, sessionLocked || IsLocked);
+        switch (verdict)
+        {
+            case UiVerdict.Restore:
+                Store.Log("Interface Qt muette depuis " + UiSilenceMonitor.SilenceMs / 1000 + " s : barre et icônes rétablies.");
+                owner.SuspendTaskbar();
+                owner.RestoreDesktopIcons();
+                break;
+            case UiVerdict.Recovered:
+                Store.Log("Interface Qt de retour : pas de relance.");
+                (owner as Coordinator)?.ResumeShell();
+                break;
+            case UiVerdict.Relaunch:
+            case UiVerdict.Stop:
+                frontendAbandoned = verdict == UiVerdict.Stop;
+                Store.Log(frontendAbandoned ? "Interface Qt figée trop souvent : arrêt sans relance (menu de l'icône pour la relancer)."
+                    : "Interface Qt toujours muette : arrêt puis relance.");
+                try
+                {
+                    frontend?.Kill();   // Exited mène à FrontendExited, qui relance.
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+                {
+                    Store.Log("Arrêt de l'interface muette impossible : " + ex.Message);
+                }
+                break;
+        }
+    }
+
+    // Attend la ligne suivante sans jamais relancer une lecture en cours ; `idle` à chaque période sans rien recevoir. Le délai
+    // est annulé dès que la lecture aboutit : rien ne tourne hors d'une connexion.
+    internal static async Task<string?> ReadWatched(Task<string?> read, Action idle, int periodMs, CancellationToken cancel)
+    {
+        while (!read.IsCompleted)
+        {
+            using var delay = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            await Task.WhenAny(read, Task.Delay(periodMs, delay.Token));
+            delay.Cancel();
+            if (!read.IsCompleted && !cancel.IsCancellationRequested)
+                idle();
+            else if (cancel.IsCancellationRequested)
+                break;
+        }
+        return await read;
+    }
+
     int firstReply; internal void Send(string value)
     {
         if (value == "palette")
@@ -25,7 +105,8 @@ internal sealed partial class QtShellBridge
         if (frontendWindowPid > 0
             && (value is "toggle" or "access" or "media" or "performance" or "controls" or "palette" or "settings"
                     or "settings:social" or "settings:bookmarks" or "clipboard" or "audio" or "microphone" or "tools"
-                    or "capture" or "capture-select" or "capture-ocr" or "wallpaper-switcher" or "overview" or "lock" or "dock" or "music-open"
+                    or "capture" or "capture-select" or "capture-ocr" or "wallpaper-switcher"
+                        or "overview" or "lock" or "dock" or "music-open"
                 || value.StartsWith("workspace:")))
             AllowSetForegroundWindow(frontendWindowPid);
         if (events.Count < 32)
@@ -59,10 +140,17 @@ internal sealed partial class QtShellBridge
                 await server.WaitForConnectionAsync(cancellation.Token);
                 using var reader = new StreamReader(server, new UTF8Encoding(false), false, 65536, true);
                 using var writer = new StreamWriter(server, new UTF8Encoding(false), 65536, true) { AutoFlush = true };
-                bool versionChecked = false;
+                bool versionChecked = false, heard = false;
+                long? lastProcessed = null;
                 while (server.IsConnected && !cancellation.IsCancellationRequested)
                 {
-                    string? line = await reader.ReadLineAsync(cancellation.Token);
+                    // Interface entièrement bloquée : plus aucune requête, le silence s'observe pendant l'attente.
+                    string? line = await ReadWatched(reader.ReadLineAsync(cancellation.Token).AsTask(), () =>
+                    {
+                        long? seen = lastProcessed;
+                        if (heard)
+                            _ = dispatcher.BeginInvoke((Action)(() => { if (!disposed) WatchInterface(seen); }));
+                    }, 1000, cancellation.Token);
                     if (line == null || line.Length > 131072)
                         break;
                     using var request = JsonDocument.Parse(line);
@@ -72,6 +160,9 @@ internal sealed partial class QtShellBridge
                         versionChecked = true;
                         CheckProtocol(element);
                     }
+                    heard = true;
+                    lastProcessed = element.TryGetProperty("args", out var sent) && sent.ValueKind == JsonValueKind.Object
+                        && sent.TryGetProperty("ui", out var count) && count.TryGetInt64(out long value) ? value : null;
                     var operation = await dispatcher.InvokeAsync(() => Handle(element));
                     string reply = await operation;
                     await writer.WriteLineAsync(reply.AsMemory(), cancellation.Token);
@@ -82,10 +173,12 @@ internal sealed partial class QtShellBridge
             finally
             {
                 pipe = null;
+                InterfaceLost();
                 if (!disposed)
                     _ = dispatcher.BeginInvoke((Action)(() =>
                     {
-                        lockService?.Release(true);
+                        silence.Disconnected();
+                        lockService?.ClientLost();
                         dockPreview.Close();
                         active = false;
                         CapturingShortcut = false;
@@ -106,6 +199,7 @@ internal sealed partial class QtShellBridge
 
     static bool Flag(JsonElement args, string name) => args.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
 
+    readonly StateDelta deltas = new();
     string? lateNotice;
     object? lateWallpaperPicker;
     async Task<string> Handle(JsonElement request)
@@ -121,6 +215,10 @@ internal sealed partial class QtShellBridge
         {
             string command = Text(request, "command");
             var args = request.TryGetProperty("args", out var a) ? a : default;
+            long? uiProcessed = args.ValueKind == JsonValueKind.Object && args.TryGetProperty("ui", out var ui)
+                && ui.TryGetInt64(out long processed) ? processed : null;
+            NoteInterface(uiProcessed, Environment.TickCount64);
+            WatchInterface(uiProcessed);
             string id = args.ValueKind == JsonValueKind.Object ? Text(args, "id") : "";
 
             if (args.ValueKind == JsonValueKind.Object && args.TryGetProperty("epoch", out _))
@@ -133,8 +231,12 @@ internal sealed partial class QtShellBridge
                     dockPreview.Close();
                 }
                 if (Interlocked.Exchange(ref firstReply, 1) == 0)
+                {
                     Store.Log("Premier affichage Qt · t+" + (int)(DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds
                         + " ms");
+                    // Avant SetDockBar, qui lit TaskbarEnabled.
+                    (owner as Coordinator)?.ShellReady();
+                }
                 frontendEpoch = epoch;
                 frontendWindowPid = (uint)Number(args, "pid");
                 bool shown = Flag(args, "visible");
@@ -193,9 +295,23 @@ internal sealed partial class QtShellBridge
         lateWallpaperPicker = null;
         var queued = events.Where(e => KeepEvent(e.name, e.epoch, frontendEpoch)).Select(e => e.name).ToArray();
         events.Clear();
+        // Client qui annonce args.rev : seules les sections changées partent. Sans lui : état complet, comme avant.
+        object state = State();
+        long? stateRev = null;
+        bool? stateDelta = null;
+        string[]? stateRemoved = null;
+        if (request.TryGetProperty("args", out var sentArgs) && sentArgs.ValueKind == JsonValueKind.Object
+            && sentArgs.TryGetProperty("rev", out var rev) && rev.TryGetInt64(out long known))
+        {
+            var next = deltas.Next(JsonSerializer.SerializeToElement(state, Json), known);
+            (state, stateRev, stateDelta, stateRemoved) = (next.State, next.Revision, next.Delta, next.Removed);
+        }
         return JsonSerializer.Serialize(new
         {
-            state = State(),
+            state,
+            stateRev,
+            stateDelta,
+            stateRemoved,
             events = queued,
             notice,
             wallpaperCapture,

@@ -66,7 +66,10 @@ internal sealed class KeyCapture
             callback = stopped;
             Clear();
         }
-        try { callback?.Invoke(); }
+        try
+        {
+            callback?.Invoke();
+        }
         catch { }
     }
     // Vrai si la touche doit être avalée. Appelé par le hook pour chaque touche.
@@ -107,6 +110,18 @@ internal sealed class KeyCapture
         sink?.Invoke(vk, up);
         return swallow;
     }
-    bool HeldCtrl() { foreach (uint k in down) if (IsCtrl(k)) return true; return false; }
-    bool HeldAlt() { foreach (uint k in down) if (IsAlt(k)) return true; return false; }
+    bool HeldCtrl()
+    {
+        foreach (uint k in down)
+            if (IsCtrl(k))
+                return true;
+        return false;
+    }
+    bool HeldAlt()
+    {
+        foreach (uint k in down)
+            if (IsAlt(k))
+                return true;
+        return false;
+    }
 }

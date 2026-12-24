@@ -10,8 +10,8 @@ namespace PanneauxGlass;
 
 internal sealed class ScreenFrameReservations : IDisposable
 {
-    // Sonde périodique du plein écran : assez fréquente pour libérer l'espace réservé vite, sans charger le thread UI.
-    const int FullscreenCheckMs = 400;
+    // Filet lent : les événements de fenêtre font le travail, ce contrôle rattrape un changement non signalé.
+    const int FullscreenCheckMs = 5000;
     // Regroupe les rafales d'événements de fenêtres en un seul recalcul des réservations d'écran.
     const int ChangeDebounceMs = 160;
 
@@ -26,7 +26,8 @@ internal sealed class ScreenFrameReservations : IDisposable
     sealed class Edge : IDisposable
     {
         readonly HwndSource source; readonly Forms.Screen screen; readonly uint edge, message;
-        readonly uint explorerRestart = TaskbarNative.RegisterWindowMessage("TaskbarCreated"); readonly Func<int> insetOf; readonly Action settled; bool placing, closed;
+        readonly uint explorerRestart = TaskbarNative.RegisterWindowMessage("TaskbarCreated"); readonly Func<int> insetOf;
+        readonly Action settled; bool placing, closed;
         Native.Rect last;
         internal Forms.Screen Screen => screen;
         internal Edge(Forms.Screen screen, uint edge, Func<int> insetOf, Action settled)
@@ -98,10 +99,18 @@ internal sealed class ScreenFrameReservations : IDisposable
         {
             switch (edge)
             {
-                case 0: r.Right = r.Left + inset; break;
-                case 1: r.Bottom = r.Top + inset; break;
-                case 2: r.Left = r.Right - inset; break;
-                case 3: r = DockBarGeometry.BottomRect(r, inset); break;
+                case 0:
+                    r.Right = r.Left + inset;
+                    break;
+                case 1:
+                    r.Bottom = r.Top + inset;
+                    break;
+                case 2:
+                    r.Left = r.Right - inset;
+                    break;
+                case 3:
+                    r = DockBarGeometry.BottomRect(r, inset);
+                    break;
             }
             return r;
         }
@@ -165,7 +174,7 @@ internal sealed class ScreenFrameReservations : IDisposable
     {
         if (disposed)
             return;
-        backoff.Reset();
+        backoffs.Reset();
         foreach (var edge in edges)
             edge.Refresh();
         var target = BarTarget();
@@ -199,6 +208,7 @@ internal sealed class ScreenFrameReservations : IDisposable
         barScreen = screenName;
         barLogical = logicalHeight;
         SyncBar();
+        UpdateGuard();
         if (enabled)
             foreach (var window in TaskbarNative.Applications())
                 Constrain(window.Handle);
@@ -207,7 +217,8 @@ internal sealed class ScreenFrameReservations : IDisposable
     // Un coup, sans minuterie : Windows ne réajuste pas toujours les fenêtres maximisées quand la zone de travail change ;
     // celles dont le haut/bas s'écarte de la zone de travail de leur écran (au-delà des bordures invisibles) y sont recalées.
     // Plein écran (fenêtre = écran entier), réduites et nos fenêtres : ignorées.
-    // Zone de travail réelle (GetMonitorInfo) : Screen.WorkingArea est un cache WinForms que nos écritures sans diffusion ne rafraîchissent pas.
+    // Zone de travail réelle (GetMonitorInfo) : Screen.WorkingArea est un cache WinForms que nos écritures sans diffusion ne rafraîchissent
+    // pas.
     static System.Drawing.Rectangle RealWorkArea(Forms.Screen screen)
     {
         var b = screen.Bounds;
@@ -219,7 +230,8 @@ internal sealed class ScreenFrameReservations : IDisposable
         foreach (var window in TaskbarNative.Applications())
         {
             var h = window.Handle;
-            if (!Native.IsWindow(h) || Native.Owns(h) || !IsZoomed(h) || TaskbarNative.IsIconic(h) || !TaskbarNative.GetWindowRect(h, out var rect))
+            if (!Native.IsWindow(h) || Native.Owns(h) || !IsZoomed(h) || TaskbarNative.IsIconic(h)
+                || !TaskbarNative.GetWindowRect(h, out var rect))
                 continue;
             var screen = Forms.Screen.FromHandle(h);
             var bounds = screen.Bounds;
@@ -229,11 +241,18 @@ internal sealed class ScreenFrameReservations : IDisposable
                 continue;
             // Zone réelle du moniteur : Screen.WorkingArea est un cache WinForms rafraîchi seulement par diffusion, or nos écritures
             // ne diffusent pas ; le cache donnerait l'écran entier, la fenêtre y serait poussée et Explorer la croirait en plein écran.
-            if (!WorkAreaNative.TryGet(new Native.Rect { Left = bounds.Left, Top = bounds.Top, Right = bounds.Right, Bottom = bounds.Bottom }, out var area))
+            if (!WorkAreaNative.TryGet(new Native.Rect
+            {
+                Left = bounds.Left,
+                Top = bounds.Top,
+                Right = bounds.Right,
+                Bottom = bounds.Bottom
+            }, out var area))
                 continue;
             if (Math.Abs(rect.Bottom - area.Bottom) <= 16 && Math.Abs(rect.Top - area.Top) <= 16)
                 continue;
-            TaskbarNative.SetWindowPos(h, IntPtr.Zero, area.Left, area.Top, area.Right - area.Left, area.Bottom - area.Top, 0x4014); // SWP_ASYNCWINDOWPOS : jamais bloqué par une application figée
+            // SWP_ASYNCWINDOWPOS : jamais bloqué par une application figée
+            TaskbarNative.SetWindowPos(h, IntPtr.Zero, area.Left, area.Top, area.Right - area.Left, area.Bottom - area.Top, 0x4014);
         }
     }
     // Libère tout de suite l'espace de la barre fixe (retour de la barre Windows, arrêt du moteur).
@@ -247,18 +266,28 @@ internal sealed class ScreenFrameReservations : IDisposable
         SyncBar();
         RefitMaximized();
     }
-    readonly List<Edge> edges = new(); readonly Dictionary<IntPtr, (Native.Rect original, Native.Rect placed)> adjusted = new();
+    readonly List<Edge> edges = new(); readonly Dictionary<IntPtr, (ModifiedWindows.Box original,
+        ModifiedWindows.Box placed)> adjusted = new();
     readonly Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
     readonly DispatcherTimer fullscreenCheck = new() { Interval = TimeSpan.FromMilliseconds(FullscreenCheckMs) };
     readonly DispatcherTimer changes = new() { Interval = TimeSpan.FromMilliseconds(ChangeDebounceMs) };
     readonly TaskbarNative.WinEvent callback;
+    const uint LocationChange = 0x800B, MinimizeEnd = 0x0017;
+    IntPtr locationHook; uint locationPid;
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
     readonly List<IntPtr> hooks = new(); readonly HashSet<IntPtr> pending = new(); bool enabled, disposed;
     internal ScreenFrameReservations()
     {
+        unrestored = ModifiedWindows.RestoreOrphaned();   // session précédente interrompue
+        journaled = string.Join(";", unrestored);
         fullscreenCheck.Tick += (_, _) => Constrain(Native.GetForegroundWindow());
         callback = (_, kind, h, obj, child, _, _) =>
         {
-            if (h == IntPtr.Zero || obj != 0 || child != 0 || Native.Owns(h))
+            if (h == IntPtr.Zero || obj != 0 || child != 0)
+                return;
+            if (kind == 3)
+                FollowForeground(h);
+            if (Native.Owns(h) || kind == LocationChange && h != Native.GetForegroundWindow())
                 return;
             dispatcher.BeginInvoke(DispatcherPriority.Background, (Action)(() =>
             {
@@ -273,7 +302,7 @@ internal sealed class ScreenFrameReservations : IDisposable
     }
     // Zone de travail système imposée à chaque écran : limites moins les réservations (cadre, barre fixe). Évènementiel : appelé après
     // chaque Place (WM_SETTINGCHANGE/SPI_SETWORKAREA, ABN_POSCHANGED, TaskbarCreated, changement d'affichage), sans minuterie.
-    readonly WorkAreaGeometry.WriteGuard writeGuard = new(); readonly WorkAreaGeometry.Backoff backoff = new(); bool wroteWorkArea;
+    readonly WorkAreaGeometry.WriteGuard writeGuard = new(); readonly WorkAreaGeometry.Backoffs backoffs = new(); bool wroteWorkArea;
     DispatcherTimer? retryTimer;
     DispatcherTimer retry => retryTimer ??= NewRetry();
     DispatcherTimer NewRetry()
@@ -281,6 +310,16 @@ internal sealed class ScreenFrameReservations : IDisposable
         var timer = new DispatcherTimer(DispatcherPriority.Background, dispatcher);
         timer.Tick += (_, _) => { timer.Stop(); RequestEnforce(); };
         return timer;
+    }
+    // Réessai à un coup (le plus proche l'emporte), puis la minuterie s'arrête : aucune au repos.
+    void RetryLater(long waitMs)
+    {
+        var interval = TimeSpan.FromMilliseconds(waitMs + 20);
+        if (retry.IsEnabled && retry.Interval <= interval)
+            return;
+        retry.Stop();
+        retry.Interval = interval;
+        retry.Start();
     }
     // Une seule écriture après 500 ms de calme (minuterie à un coup, relancée à chaque évènement). Explorer réagit ~270 ms après
     // qu'une fenêtre agrandie sans cadre a couvert l'écran en remettant la zone à plein écran : écrire avant ce retour relançait
@@ -313,29 +352,28 @@ internal sealed class ScreenFrameReservations : IDisposable
             var target = WorkAreaGeometry.Target(bounds, side, frame ? InsetFor(screen, 1) : 0, frame ? InsetFor(screen, 2) : 0,
                 frame || bar ? InsetFor(screen, 3) : 0);
             any |= frame || bar;
-            if (!frame && !bar && !wroteWorkArea || !WorkAreaNative.TryGet(bounds, out var work) || !WorkAreaGeometry.NeedsWrite(work, target))
+            if (!frame && !bar && !wroteWorkArea || !WorkAreaNative.TryGet(bounds, out var work)
+                || !WorkAreaGeometry.NeedsWrite(work, target))
                 continue;
             long now = Environment.TickCount64, wait = writeGuard.RetryAfterMs(now);
-            if (!backoff.ShouldWrite(now, out var gaveUp))
+            var backoff = backoffs.For(screen.DeviceName);
+            if (!backoff.ShouldWrite(now, work, out var gaveUp))
             {
                 if (gaveUp)
-                    Store.Log($"Zone de travail {screen.DeviceName} : remise à zéro répétée par un autre processus, imposition suspendue");
+                    Store.Log($"Zone de travail {screen.DeviceName} : remise à zéro répétée par un autre processus, imposition suspendue "
+                        + $"{backoff.RetryInMs(now) / 1000} s");
+                RetryLater(backoff.RetryInMs(now));
                 continue;
             }
             if (wait > 0)
             {
-                // Rafale bornée : un seul réessai armé pour la fin de la fenêtre, puis la minuterie s'arrête (aucune au repos).
-                if (!retry.IsEnabled)
-                {
-                    retry.Interval = TimeSpan.FromMilliseconds(wait + 20);
-                    retry.Start();
-                }
+                RetryLater(wait);   // rafale bornée : réessai à la fin de la fenêtre
                 continue;
             }
             if (WorkAreaNative.Set(target))
             {
                 writeGuard.Record(now);
-                backoff.Wrote(now);
+                backoff.Wrote(now, work);
                 wroteWorkArea = true;
             }
             Store.Log($"Zone de travail {screen.DeviceName} : {work.Left},{work.Top},{work.Right},{work.Bottom} -> "
@@ -353,11 +391,12 @@ internal sealed class ScreenFrameReservations : IDisposable
     {
         if (enabled || disposed)
             return;
-        backoff.Reset();
+        backoffs.Reset();
         enabled = true;
         try
         {
             DisposeBar();
+            UpdateGuard();
             foreach (var screen in Forms.Screen.AllScreens)
                 for (uint edge = 0; edge < 4; edge++)
                 {
@@ -368,7 +407,8 @@ internal sealed class ScreenFrameReservations : IDisposable
             if (!constrainWindows)
                 return;
             fullscreenCheck.Start();
-            foreach (uint kind in new uint[] { 3, 0x000B, 0x8002 })
+            FollowForeground(Native.GetForegroundWindow());
+            foreach (uint kind in new uint[] { 3, 0x000B, MinimizeEnd, 0x8002 })
                 hooks.Add(TaskbarNative.SetWinEventHook(kind, kind, IntPtr.Zero, callback, 0, 0, 0));
             foreach (var window in TaskbarNative.Applications())
                 Constrain(window.Handle);
@@ -391,6 +431,7 @@ internal sealed class ScreenFrameReservations : IDisposable
         {
             DisposeBar();
             SyncBar();
+            UpdateGuard();
             RefitMaximized();   // la barre a pu changer d'écran : les fenêtres maximisées ne passent pas sous elle
             return;
         }
@@ -398,6 +439,15 @@ internal sealed class ScreenFrameReservations : IDisposable
         Enable();
         RefitMaximized();
     }
+    // Gardien partagé avec la barre tant que la zone de travail ou des fenêtres d'applications sont à rendre.
+    void UpdateGuard()
+    {
+        if (!enabled && barEdge == null)
+            RecoveryGuard.Shared.Release("frame");
+        else if (!RecoveryGuard.Shared.Acquire("frame"))
+            Store.Log("Gardien de secours du cadre non démarré : les fenêtres seront rétablies au prochain démarrage");
+    }
+    static ModifiedWindows.Box ToBox(Native.Rect r) => new(r.Left, r.Top, r.Right, r.Bottom);
     static bool Same(Native.Rect a, Native.Rect b) => a.Left == b.Left && a.Top == b.Top && a.Right == b.Right && a.Bottom == b.Bottom;
     [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] static extern IntPtr Style(IntPtr h, int index);
@@ -421,6 +471,41 @@ internal sealed class ScreenFrameReservations : IDisposable
         {
             if (saved.original != IntPtr.Zero)
                 DeleteObject(saved.original);
+        }
+        Persist();
+    }
+    // Journal des fenêtres modifiées, relu par le secours si Winlestia meurt. Une région d'origine propre à l'application ne se
+    // sauvegarde pas : seule celle que nous avons ajoutée à une fenêtre sans région est notée.
+    readonly Dictionary<IntPtr, ModifiedWindows.Identity> identities = new(); string journaled = "";
+    // Fenêtres d'une session morte encore figées au démarrage : gardées dans le journal jusqu'à une nouvelle tentative.
+    List<ModifiedWindows.Entry> unrestored = new();
+    void Persist()
+    {
+        var windows = new List<ModifiedWindows.Entry>();
+        foreach (var h in adjusted.Keys.Union(rounded.Keys))
+        {
+            if (!identities.TryGetValue(h, out var identity))
+            {
+                if (ModifiedWindows.Identify(h.ToInt64()) is not { } found)
+                    continue;
+                identities[h] = identity = found;
+            }
+            bool moved = adjusted.TryGetValue(h, out var place);
+            string? shape = rounded.TryGetValue(h, out var region) && region.original == IntPtr.Zero ? region.shape : null;
+            windows.Add(new(identity, moved ? place.original : null, moved ? place.placed : null, shape));
+        }
+        windows.AddRange(unrestored.Where(old => !windows.Any(w => w.Window.Hwnd == old.Window.Hwnd)).ToArray());
+        string state = string.Join(";", windows);
+        if (state == journaled)
+            return;
+        try
+        {
+            ModifiedWindows.Save(ModifiedWindows.DefaultPath, new(ModifiedWindows.Self(), windows));
+            journaled = state;
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            Store.Log("Fenêtres modifiées non mémorisées : " + ex.Message);
         }
     }
     void RoundMaximized(IntPtr h)
@@ -483,13 +568,35 @@ internal sealed class ScreenFrameReservations : IDisposable
             }
         }
         if (SetWindowRgn(h, region, true) != 0)
+        {
             rounded[h] = (original, shape);
+            Persist();
+        }
         else
         {
             DeleteObject(region);
             if (!rounded.ContainsKey(h) && original != IntPtr.Zero)
                 DeleteObject(original);
         }
+    }
+    // Déplacement, agrandissement ou plein écran du premier plan : hook limité à son processus (le hook global est trop bavard).
+    void FollowForeground(IntPtr h)
+    {
+        GetWindowThreadProcessId(h, out uint pid);
+        if (!enabled || pid == locationPid)
+            return;
+        Unfollow();
+        if (pid == 0)
+            return;
+        locationHook = TaskbarNative.SetWinEventHook(LocationChange, LocationChange, IntPtr.Zero, callback, pid, 0, 0);
+        locationPid = pid;
+    }
+    void Unfollow()
+    {
+        if (locationHook != IntPtr.Zero)
+            TaskbarNative.UnhookWinEvent(locationHook);
+        locationHook = IntPtr.Zero;
+        locationPid = 0;
     }
     void Constrain(IntPtr h)
     {
@@ -511,17 +618,23 @@ internal sealed class ScreenFrameReservations : IDisposable
             && origin.X + client.Right >= bounds.Right - 1 && origin.Y + client.Bottom >= bounds.Bottom - 1)
             return;
         var area = RealWorkArea(screen);
-        int w = Math.Min(rect.Right - rect.Left, area.Width), height = Math.Min(rect.Bottom - rect.Top, area.Height);
+        // Calcul sur le cadre visible (DWM) : les bordures invisibles d'une fenêtre accrochée dépassent normalement de la zone.
+        Native.Rect? visible = ExtendedBounds(h, 9, out var frame, Marshal.SizeOf<Native.Rect>()) == 0 ? frame : null;
+        var next = WorkAreaGeometry.Fit(rect, visible, new Native.Rect
+        {
+            Left = area.Left,
+            Top = area.Top,
+            Right = area.Right,
+            Bottom = area.Bottom
+        });
+        int x = next.Left, y = next.Top, w = next.Right - next.Left, height = next.Bottom - next.Top;
         if (w < 40 || height < 40)
             return;
-        int x = Math.Clamp(rect.Left, area.Left, area.Right - w), y = Math.Clamp(rect.Top, area.Top, area.Bottom - height);
-        var next = new Native.Rect { Left = x, Top = y, Right = x + w, Bottom = y + height };
         if (Same(rect, next))
             return;
-        if (!adjusted.ContainsKey(h))
-            adjusted[h] = (rect, next);
-        else
-            adjusted[h] = (adjusted[h].original, next);
+        var current = ToBox(rect);
+        adjusted[h] = (ModifiedWindows.Original(adjusted.TryGetValue(h, out var previous) ? previous : null, current), ToBox(next));
+        Persist();   // avant le déplacement : un plantage entre les deux ne perd rien
         TaskbarNative.SetWindowPos(h, IntPtr.Zero, x, y, w, height, 0x14);
     }
     // keepBar : le cadre est coupé mais la barre fixe du dock garde sa réservation (cycle normal du pipe). Par défaut tout est libéré.
@@ -536,6 +649,7 @@ internal sealed class ScreenFrameReservations : IDisposable
             RestoreRound(h);
         enabled = false;
         fullscreenCheck.Stop();
+        Unfollow();
         changes.Stop();
         pending.Clear();
         foreach (var hook in hooks)
@@ -555,7 +669,8 @@ internal sealed class ScreenFrameReservations : IDisposable
             // Plus aucune réservation : retour aux limites complètes, hors garde (jamais bloqué par la limite de rafale).
             if (!rebuild && wroteWorkArea && !TaskbarNative.ExplorerTrayShown())
             {
-                Store.Log("Zone de travail : retour aux limites complètes (cadre coupé) — " + string.Join(" < ", new System.Diagnostics.StackTrace(1, false).GetFrames().Take(4).Select(f => f.GetMethod()?.Name)));
+                Store.Log("Zone de travail : retour aux limites complètes (cadre coupé) — " + string.Join(" < ",
+                    new System.Diagnostics.StackTrace(1, false).GetFrames().Take(4).Select(f => f.GetMethod()?.Name)));
                 WorkAreaNative.ResetAll();
             }
             if (!rebuild)
@@ -564,13 +679,19 @@ internal sealed class ScreenFrameReservations : IDisposable
         else
             EnforceWorkAreas();   // une réservation reste (barre fixe) : les autres écrans reprennent leurs limites complètes
         foreach (var item in adjusted)
-            if (Native.IsWindow(item.Key) && !IsZoomed(item.Key) && TaskbarNative.GetWindowRect(item.Key, out var rect) && Same(rect,
-                item.Value.placed))
+            if (Native.IsWindow(item.Key) && !IsZoomed(item.Key) && TaskbarNative.GetWindowRect(item.Key, out var rect) && ToBox(rect)
+                == item.Value.placed)
             {
                 var old = item.Value.original;
                 TaskbarNative.SetWindowPos(item.Key, IntPtr.Zero, old.Left, old.Top, old.Right - old.Left, old.Bottom - old.Top, 0x14);
             }
         adjusted.Clear();
+        if (!rebuild && unrestored.Count > 0)
+            unrestored = ModifiedWindows.Retry(unrestored);
+        Persist();
+        identities.Clear();
+        if (!rebuild)
+            UpdateGuard();   // en dernier : le gardien reste là tant que des fenêtres sont modifiées
     }
     public void Dispose()
     {
@@ -602,7 +723,8 @@ internal static class BarScreenResolver
         }
         return at;
     }
-    static int IndexWhere(IReadOnlyList<(string Name, Box Bounds, bool Primary)> screens, Func<(string Name, Box Bounds, bool Primary), bool> test)
+    static int IndexWhere(IReadOnlyList<(string Name, Box Bounds, bool Primary)> screens, Func<(string Name, Box Bounds, bool Primary),
+        bool> test)
     {
         for (int i = 0; i < screens.Count; i++)
             if (test(screens[i]))

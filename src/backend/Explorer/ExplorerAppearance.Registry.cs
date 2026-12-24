@@ -123,6 +123,9 @@ internal sealed partial class ExplorerAppearance : IDisposable
             throw new IOException("desktop.ini redirigé : conservé.");
         var saved = data.FirstOrDefault(p => p.Folder.Equals(folder, StringComparison.OrdinalIgnoreCase));
         string ini = Path.Combine(folder, "desktop.ini");
+        // Icône choisie par l'utilisateur ou un logiciel : jamais remplacée.
+        if (saved?.AppliedHash == null && FolderArt.Choose(FolderArt.ReadIni(folder), PersonalKind(folder), IconsDir) == null)
+            throw new IOException("Icône personnalisée : conservée.");
         if (saved == null)
         {
             saved = new()
@@ -135,9 +138,21 @@ internal sealed partial class ExplorerAppearance : IDisposable
             };
             data.Add(saved);
         }
-        else if (saved.AppliedHash != null && (!File.Exists(ini) || Hash(ini) != saved.AppliedHash))
+        else if (saved.AppliedHash != null && File.Exists(ini) && Hash(ini) != saved.AppliedHash)
             throw new IOException("desktop.ini modifié ailleurs : conservé.");
+        else if (saved.AppliedHash != null && !File.Exists(ini))
+        {
+            // Notre desktop.ini a disparu : à reteinter, sans remonter la date du dossier à celle du premier thème.
+            saved.OriginalWriteUtc = Directory.GetLastWriteTimeUtc(folder);
+        }
         return (folder, saved);
+    }
+    static FolderKind? PersonalKind(string folder)
+    {
+        foreach (var (path, kind) in PersonalFolders())
+            if (path.Equals(folder, StringComparison.OrdinalIgnoreCase))
+                return FolderArt.KindOf(kind);
+        return null;
     }
     // Date « Modifié » du dossier : conservée d'une écriture à l'autre (original stocké, sinon heuristique ponctuelle pour les
     // entrées thémées avant l'existence d'OriginalWriteUtc).
@@ -256,7 +271,7 @@ internal sealed partial class ExplorerAppearance : IDisposable
                         continue;
                     DateTime? stamp = Stamp(saved);
                     string ini = Path.Combine(saved.Folder, "desktop.ini");
-                    if (saved.AppliedHash != null && (!File.Exists(ini) || Hash(ini) != saved.AppliedHash))
+                    if (saved.AppliedHash != null && File.Exists(ini) && Hash(ini) != saved.AppliedHash)
                         throw new IOException("desktop.ini modifié ailleurs : restauration manuelle requise.");
                     if (File.Exists(ini))
                         File.SetAttributes(ini, FileAttributes.Normal);

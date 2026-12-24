@@ -124,7 +124,8 @@ internal sealed partial class QtShellBridge : IDisposable
     }
     // Le hook clavier existant rapporte les touches à l'interface le temps de la saisie (20 s au plus, délai armé ici seulement).
     internal void StartKeyCapture() =>
-        KeyCapture.Shared.Start((vk, up) => dispatcher.BeginInvoke(DispatcherPriority.Input, (Action)(() => Send("keycap:" + (up ? "u:" : "d:") + vk))),
+        KeyCapture.Shared.Start((vk, up) => dispatcher.BeginInvoke(DispatcherPriority.Input,
+            (Action)(() => Send("keycap:" + (up ? "u:" : "d:") + vk))),
             OnCaptureEnded);
     // Fin spontanée de la capture (délai ou combinaison de secours), levée hors du fil d'interface.
     void OnCaptureEnded()
@@ -142,7 +143,8 @@ internal sealed partial class QtShellBridge : IDisposable
         Send("shortcut-key:" + (value & 15) + ":" + ((value >> 16) & 255));
     }
 
-    internal static bool KeepEvent(string name, long queuedEpoch, long currentEpoch) => name != "close" || queuedEpoch == currentEpoch;
+    internal static bool KeepEvent(string name, long queuedEpoch, long currentEpoch) =>
+        name is not ("close" or "dismiss") || queuedEpoch == currentEpoch;
 
     // Constructeur d'essai : ni pipe, ni processus Qt, ni hooks ; tout ce qui touche l'OS vient de `parts`.
     internal QtShellBridge(IBridgeOwner coordinator, RunOptions options, BridgeParts parts)
@@ -163,8 +165,10 @@ internal sealed partial class QtShellBridge : IDisposable
         social = parts.Social;
         bookmarks = parts.Bookmarks;
         link = NewLink(parts.Directory);
-        music = NewMusic(parts.Directory, parts.MusicCapture ?? new global::PanneauxGlass.Music.SilentCapture(), parts.MusicHttp ?? new OfflineHandler());
+        music = NewMusic(parts.Directory, parts.MusicCapture ?? new global::PanneauxGlass.Music.SilentCapture(),
+            parts.MusicHttp ?? new OfflineHandler());
         winjets = parts.Winjets;
+        windowsLock = parts.WindowsLock ?? (() => System.Threading.Tasks.Task.FromResult(false));
         dictation = null!;
         dismissal = null!;
         networkChanged = null!;
@@ -174,6 +178,7 @@ internal sealed partial class QtShellBridge : IDisposable
     internal QtShellBridge(IBridgeOwner coordinator, RunOptions options)
     {
         this.options = options;
+        windowsLock = WindowsLock.Lock;
         var real = new RealSystem(this);
         audioPort = real;
         wifiPort = real;
@@ -209,7 +214,7 @@ internal sealed partial class QtShellBridge : IDisposable
                 File.Delete(stale);
         });
 
-        dismissal = new OutsideDismiss(() => Send("close"), () => active && !DialogOpen, h =>
+        dismissal = new OutsideDismiss(() => Send("dismiss"), () => active && !DialogOpen, h =>
         {
             GetWindowThreadProcessId(h, out uint pid);
             return frontend != null && (pid == frontend.Id || pid == frontendWindowPid);
@@ -235,9 +240,10 @@ internal sealed partial class QtShellBridge : IDisposable
         _ = Serve();
         cli = new CliServer(RunCli);
         StartFrontend();
+        Microsoft.Win32.SystemEvents.SessionSwitch += SessionSwitched;
         timer.Tick += Tick;
         timer.Start();
-        social = new SocialService(dispatcher, () => Send("social"));
+        social = new SocialService(dispatcher, () => Send("social")) { IsQuiet = () => Quiet };
         _ = social.Start();
         bookmarks = new BookmarksService(dispatcher, () => Send("bookmarks"));
         bookmarks.Start();
@@ -262,6 +268,7 @@ internal sealed partial class QtShellBridge : IDisposable
         NetworkKindWatcher.Start();
         VirtualDesktops.Changed += networkChanged;
         VirtualDesktops.Start();
+        System.Windows.SystemParameters.StaticPropertyChanged += MotionSettingChanged;
         FullscreenWatcher.IgnoredPids = () => new[] { (uint)(Volatile.Read(ref frontend)?.Id ?? 0), Volatile.Read(ref frontendWindowPid) };
         FullscreenWatcher.Changed += FullscreenChanged;
         FullscreenWatcher.Start();
@@ -269,6 +276,10 @@ internal sealed partial class QtShellBridge : IDisposable
         foreach (var entry in Store.HomeFavorites().Take(16))
             LoadIcon(entry);
 
+        // Fenêtres de l'Explorateur déjà là : jamais touchées.
+        ExplorerRedirect.Snapshot();
+        FilesRouting.Changed += SyncFilesRouting;
+        SyncFilesRouting();
     }
 
     // Démarre (ou relance) le processus du frontend. Lève si le processus ne peut pas être créé.
@@ -294,6 +305,7 @@ internal sealed partial class QtShellBridge : IDisposable
             start.ArgumentList.Add("--preview");
         // Le nouveau frontend n'est « connecté » qu'à sa première réponse sur le tube.
         Volatile.Write(ref firstReply, 0);
+        silence.Reset();
         var process = Process.Start(start) ?? throw new InvalidOperationException("Le moteur Qt n'a pas pu être lancé.");
         frontend = process;
         try
@@ -361,10 +373,13 @@ internal sealed partial class QtShellBridge : IDisposable
         if (disposed || !ReferenceEquals(frontend, process))
             return;
         bool crashed = !active && (DateTime.UtcNow - launched).TotalSeconds < 10;
-        // Diagnostic : code de sortie, durée de vie, connexion et fin de stderr (le frontend peut mourir sans rien écrire dans son journal).
+        // Diagnostic : code de sortie, durée de vie, connexion et fin de stderr (le frontend peut mourir sans rien écrire dans son
+        // journal).
         try
         {
-            Store.Log($"Frontend terminé · code=0x{process.ExitCode:X8} · durée={(DateTime.UtcNow - launched).TotalSeconds:F1} s · connecté={(Volatile.Read(ref firstReply) == 1 ? "oui" : "non")}");
+            Store.Log($"Frontend terminé · code=0x{process.ExitCode:X8} · durée={(DateTime.UtcNow
+                - launched).TotalSeconds:F1} s · connecté={(Volatile.Read(ref firstReply) == 1
+                ? "oui" : "non")}");
             string[] tail;
             lock (stderrTail)
                 tail = stderrTail.ToArray();
@@ -390,7 +405,27 @@ internal sealed partial class QtShellBridge : IDisposable
             return;
         if (Volatile.Read(ref firstReply) == 1)
             restartPolicy.MarkConnected();
-        ScheduleFrontendRestart();
+        if (!frontendAbandoned)
+            ScheduleFrontendRestart();
+    }
+
+    // Interface arrêtée pour gels répétés : une demande explicite depuis le menu de l'icône la relance.
+    bool frontendAbandoned;
+    internal void ReviveFrontend()
+    {
+        if (disposed || !frontendAbandoned || frontend is { HasExited: false })
+            return;
+        frontendAbandoned = false;
+        Store.Log("Relance de l'interface demandée.");
+        try
+        {
+            RelaunchFrontend();
+        }
+        catch (Exception ex)
+        {
+            frontendAbandoned = true;
+            Store.Log("Relance du moteur Qt impossible : " + ex.Message);
+        }
     }
 
     void ScheduleFrontendRestart()
@@ -411,39 +446,52 @@ internal sealed partial class QtShellBridge : IDisposable
                 return;
             try
             {
-                var previous = frontend;
-                frontend = null;
-                StopProcess(previous);
-                StartFrontend();
+                RelaunchFrontend();
             }
             catch (Exception ex)
             {
                 Store.Log("Relance du moteur Qt impossible : " + ex.Message);
                 ScheduleFrontendRestart();
-                return;
             }
-            // Barre et icônes ne sont masquées de nouveau que si le frontend a tenu 3 s ET répondu sur le tube : pas de scintillement
-            // en boucle, et jamais de bureau nu devant un frontend muet. Sans connexion au bout de 60 s, la barre reste visible.
-            var relaunched = frontend;
-            int ticks = 0;
-            var settle = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-            settle.Tick += (_, _) =>
-            {
-                ticks++;
-                if (disposed || !ReferenceEquals(frontend, relaunched) || relaunched is not { HasExited: false } || ticks > 60)
-                {
-                    settle.Stop();
-                    return;
-                }
-                if (ticks < 3 || Volatile.Read(ref firstReply) == 0)
-                    return;
-                settle.Stop();
-                (owner as Coordinator)?.ResumeShell(); // hors IBridgeOwner : les doublures de test n'ont pas à le connaître
-            };
-            settle.Start();
         };
         wait.Start();
     }
+
+    void RelaunchFrontend()
+    {
+        var previous = frontend;
+        frontend = null;
+        StopProcess(previous);
+        StartFrontend();
+        // Barre et icônes ne sont masquées de nouveau que si le frontend a tenu 3 s ET répondu sur le tube : pas de scintillement
+        // en boucle, et jamais de bureau nu devant un frontend muet. Sans connexion au bout de 60 s, la barre reste visible.
+        var relaunched = frontend;
+        int ticks = 0;
+        var settle = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        settle.Tick += (_, _) =>
+        {
+            ticks++;
+            if (disposed || !ReferenceEquals(frontend, relaunched) || relaunched is not { HasExited: false } || ticks > 60)
+            {
+                settle.Stop();
+                return;
+            }
+            if (ticks < 3 || Volatile.Read(ref firstReply) == 0)
+                return;
+            settle.Stop();
+            (owner as Coordinator)?.ResumeShell(); // hors IBridgeOwner : les doublures de test n'ont pas à le connaître
+        };
+        settle.Start();
+    }
+
+    // « Effets d'animation » de Windows changé en cours de route : le frontend relit l'état.
+    void MotionSettingChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(System.Windows.SystemParameters.ClientAreaAnimation))
+            networkChanged?.Invoke();
+    }
+    /// <summary>Échelle publiée au frontend : zéro quand Windows coupe les animations, sans toucher aux effets allégés.</summary>
+    internal static double EffectiveMotionScale(double stored, bool clientAreaAnimation) => clientAreaAnimation ? stored : 0;
 
     public void Dispose()
     {
@@ -455,6 +503,7 @@ internal sealed partial class QtShellBridge : IDisposable
         frontend = null;
         StopProcess(running);
         timer.Stop();
+        Microsoft.Win32.SystemEvents.SessionSwitch -= SessionSwitched;
         wifi.Dispose();
         peripheralService?.Dispose();
         bars.Dispose();
@@ -464,6 +513,7 @@ internal sealed partial class QtShellBridge : IDisposable
         }
         catch (Exception ex) { Store.Log("Dictée (fermeture): " + ex.GetType().Name + ": " + ex.Message); }
         osdWatcher?.Dispose();
+        FilesRouting.Changed -= SyncFilesRouting;
         dockEvents?.Dispose();
         dockPreview.Dispose();
         social.Dispose();
@@ -487,6 +537,7 @@ internal sealed partial class QtShellBridge : IDisposable
         NetworkKindWatcher.Stop();
         VirtualDesktops.Changed -= networkChanged;
         VirtualDesktops.Stop();
+        System.Windows.SystemParameters.StaticPropertyChanged -= MotionSettingChanged;
         FullscreenWatcher.Changed -= FullscreenChanged;
         FullscreenWatcher.Stop();
         audio.Dispose();

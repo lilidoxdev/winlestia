@@ -34,7 +34,9 @@ internal interface IBridgeOwner
     void SetTaskbar(bool enabled);
     void SyncTray();
     // Cible de la touche Windows modifiée : le hook est (dés)installé selon la préférence.
-    void SyncWindowsKey() { }
+    void SyncWindowsKey()
+    {
+    }
     void SuspendTaskbar();
     void RestoreDesktopIcons();
     void ApplyClipboardSettings();
@@ -95,6 +97,8 @@ internal interface IShortcutEditor
     object Status();
     ShortcutResult Reset(string id);
     ShortcutResult Apply(string id, string? combo);
+    // Raccourcis refusés par Windows.
+    (string Id, string Label, string Combo)[] Refused() => Array.Empty<(string, string, string)>();
 }
 
 // Adaptateur du ShortcutManager réel (ses membres restent internes et inchangés).
@@ -103,6 +107,7 @@ internal sealed class ShortcutEditor : IShortcutEditor
     readonly ShortcutManager manager;
     internal ShortcutEditor(ShortcutManager manager) => this.manager = manager;
     public object[] List() => manager.List();
+    public (string Id, string Label, string Combo)[] Refused() => manager.Refused();
     public object Status() => manager.Status();
     public ShortcutResult Reset(string id) => manager.Reset(id);
     public ShortcutResult Apply(string id, string? combo) => manager.Apply(id, combo);

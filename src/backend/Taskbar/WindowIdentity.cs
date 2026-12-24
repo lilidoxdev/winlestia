@@ -109,11 +109,15 @@ internal static class WindowIdentity
 
     static string ProductName(string path)
     {
-        try { return FileVersionInfo.GetVersionInfo(path).ProductName?.Trim() ?? ""; }
+        try
+        {
+            return FileVersionInfo.GetVersionInfo(path).ProductName?.Trim() ?? "";
+        }
         catch { return ""; }
     }
 
-    // Chemin, AppUserModelID, nom d'affichage et arguments distinctifs de relance effectifs de la fenêtre ; le chemin d'origine reste inchangé sans information.
+    // Chemin, AppUserModelID, nom d'affichage et arguments distinctifs de relance effectifs de la fenêtre ; le chemin d'origine reste
+    // inchangé sans information.
     internal static (string Path, string Aumid, string Name, string Args) Resolve(IntPtr window, uint pid, string path)
     {
         long now = Environment.TickCount64;

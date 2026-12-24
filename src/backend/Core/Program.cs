@@ -47,6 +47,9 @@ internal static class Program
             return diagnostic;
         return StartShell(args, options);
     }
+    // Même valeur que session_end_exit dans TaskbarRescueCore.h.
+    internal const int SessionEndExit = 3;
+    internal static bool SessionEnding;
     static RunOptions ParseOptions(string[] args)
     {
         Store.Root = AppDomain.CurrentDomain.BaseDirectory;
@@ -72,7 +75,13 @@ internal static class Program
             {
                 // Pas d'événement de reprise ouvert : la barre des tâches n'est pas à réveiller.
             }
-            TaskbarNative.RestoreSaved();
+            TaskbarLeasePolicy.RunSteps(TaskbarNative.RestoreSaved, () => ModifiedWindows.RestoreOrphaned(), () =>
+                Winlestia.Shared.FilesHandler.RestoreRequested(Winlestia.Shared.HandlerOptions.FromEnvironment()));
+            return 0;
+        }
+        if (args.Contains("--restore-windows"))
+        {
+            ModifiedWindows.RestoreOrphaned();
             return 0;
         }
         return null;
@@ -153,7 +162,11 @@ internal static class Program
             return Verification.Web();
         if (args.Contains("--restore"))
         {
-            Process.Start(new ProcessStartInfo(Path.Combine(Store.Root, "SECOURS_BUREAU.exe"), RescueLanguage.Argument()) { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(Path.Combine(Store.Root, "SECOURS_BUREAU.exe"),
+                RescueLanguage.Argument())
+            {
+                UseShellExecute = true
+            });
             return 0;
         }
         return null;
@@ -176,6 +189,8 @@ internal static class Program
         }
         if (args.Contains("--quit"))
             return 0;
+        // Un aperçu qui meurt ne doit pas faire lancer le shell par le gardien.
+        RecoveryMarkers.Set(RecoveryMarkers.Stop, args.Contains("--preview"));
         var app = new System.Windows.Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         if (args.Contains("--diagnostic"))
             return RunDiagnosticWindow(app);
@@ -205,8 +220,20 @@ internal static class Program
                 app.Shutdown(1);
             }
         };
-        app.Exit += (_, _) =>
+        // Fin de session (jamais annulée ni retardée) : une autre application peut encore l'annuler après notre sortie. Le gardien,
+        // gardé en vie, relancera alors Winlestia.
+        app.SessionEnding += (_, _) =>
         {
+            SessionEnding = true;
+            RecoveryGuard.Shared.Seal();
+        };
+        app.Exit += (_, e) =>
+        {
+            // Toute autre sortie par WPF est voulue (--quit, menu, mise à jour) : témoin posé avant la libération, qui pourrait planter.
+            if (SessionEnding)
+                e.ApplicationExitCode = SessionEndExit;
+            else
+                RecoveryMarkers.Set(RecoveryMarkers.Stop, true);
             FilesPreload.Quit();
             coordinator?.Dispose();
         };

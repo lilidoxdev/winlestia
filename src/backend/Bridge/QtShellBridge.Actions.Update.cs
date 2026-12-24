@@ -1,4 +1,5 @@
-// language: C# 12, file: QtShellBridge.Actions.Update.cs, target: Windows 11 / .NET 8, actions du pont : recherche et installation d'une mise à jour (au clic seulement)
+// language: C# 12, file: QtShellBridge.Actions.Update.cs, target: Windows 11 / .NET 8, actions du pont : recherche et installation d'une
+// mise à jour (au clic seulement)
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -21,7 +22,15 @@ internal sealed partial class QtShellBridge
     internal object UpdateSnapshot()
     {
         lock (updateGate)
-            return new { status = updateStatus, version = updateVersion, url = updateUrl, installing = updateInstalling, reason = updateReason };
+            return new
+            {
+                status = updateStatus,
+                version = updateVersion,
+                url = updateUrl,
+                installing = updateInstalling,
+                reason = updateReason,
+                signedReleases = UpdateChecker.ReleasesSigned
+            };
     }
 
     static string CurrentVersion() => (System.Reflection.Assembly.GetExecutingAssembly()
@@ -91,6 +100,11 @@ internal sealed partial class QtShellBridge
             name = updateName;
             digest = updateDigest;
         }
+        if (!UpdateChecker.ReleasesSigned)
+        {
+            OpenReleasesPage();
+            return;
+        }
         if (Interlocked.CompareExchange(ref updateBusy, 1, 0) != 0)
             return;
         SetUpdate("available", null, true);
@@ -100,12 +114,13 @@ internal sealed partial class QtShellBridge
             string reason = "";
             try
             {
-                if (!UpdateChecker.SafeFileName(name) || !Uri.TryCreate(url, UriKind.Absolute, out var uri) || !UpdateChecker.AssetUrlAllowed(uri))
+                if (!UpdateChecker.SafeFileName(name) || !Uri.TryCreate(url, UriKind.Absolute, out var uri)
+                    || !UpdateChecker.AssetUrlAllowed(uri))
                     throw new InvalidOperationException("installateur refusé");
                 string folder = Path.Combine(Path.GetTempPath(), "Winlestia-Update-" + Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(folder);
                 string file = Path.Combine(folder, name), part = file + ".part";
-                using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+                using var cts = new CancellationTokenSource(UpdateChecker.DownloadTimeout);
                 using var handler = new HttpClientHandler { AllowAutoRedirect = false };
                 using var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
                 http.DefaultRequestHeaders.UserAgent.ParseAdd("Winlestia-UpdateCheck/" + CurrentVersion());
@@ -131,7 +146,8 @@ internal sealed partial class QtShellBridge
                 {
                     string actual;
                     await using (var check = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
-                        actual = Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(check, cts.Token)).ToLowerInvariant();
+                        actual = Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(check,
+                            cts.Token)).ToLowerInvariant();
                     if (actual != digest)
                     {
                         reason = "digest";
@@ -154,17 +170,24 @@ internal sealed partial class QtShellBridge
                 if (reason.Length == 0)
                     reason = "download";
                 if (reason is "digest" or "unsigned" or "signature")
-                {
-                    try { Process.Start(new ProcessStartInfo(UpdateChecker.ReleasesPage) { UseShellExecute = true })?.Dispose(); }
-                    catch (Exception) { }
-                }
+                    OpenReleasesPage();
             }
             Volatile.Write(ref updateBusy, 0);
             SetUpdate(ok ? "available" : "error", null, false, ok ? "" : reason);
         });
     }
 
-    // GET avec redirections suivies à la main : première adresse validée par firstAllowed, redirections vers les hôtes de stockage GitHub en https seulement ; réponse 2xx seulement.
+    static void OpenReleasesPage()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(UpdateChecker.ReleasesPage) { UseShellExecute = true })?.Dispose();
+        }
+        catch (Exception ex) { Store.Log("Mise à jour : page des versions non ouverte : " + ex.GetType().Name + " " + ex.Message); }
+    }
+
+    // GET avec redirections suivies à la main : première adresse validée par firstAllowed, redirections vers les hôtes de stockage GitHub
+    // en https seulement ; réponse 2xx seulement.
     static async Task<HttpResponseMessage> GetAllowed(HttpClient http, Uri uri, Func<Uri, bool> firstAllowed, CancellationToken ct)
     {
         for (int hop = 0; hop < 6; hop++)
@@ -178,7 +201,10 @@ internal sealed partial class QtShellBridge
                 response.Dispose();
                 continue;
             }
-            try { response.EnsureSuccessStatusCode(); }
+            try
+            {
+                response.EnsureSuccessStatusCode();
+            }
             catch { response.Dispose(); throw; }
             return response;
         }

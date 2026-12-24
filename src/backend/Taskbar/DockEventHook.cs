@@ -27,6 +27,7 @@ internal sealed class DockEventHook : IDisposable
     readonly Func<bool> wanted;
     readonly Func<uint, bool> isOwnPid;
     readonly Action<uint>? menuEvent;
+    readonly Action<IntPtr>? shown;
     readonly TaskbarNative.WinEvent callback;   // champ : le délégué doit rester vivant tant que les hooks existent
     readonly List<IntPtr> hooks = new();
     readonly DispatcherTimer timer;
@@ -44,9 +45,12 @@ internal sealed class DockEventHook : IDisposable
     internal long LastApp => System.Threading.Volatile.Read(ref lastApp);
 
     // wanted : le dock veut des rafraîchissements (sinon aucun minuteur : l'événement marque seulement l'état périmé).
-    internal DockEventHook(Dispatcher dispatcher, Action changed, Func<bool> wanted, Func<uint, bool> isOwnPid, Action<uint>? menuEvent = null)
+    internal DockEventHook(Dispatcher dispatcher, Action changed, Func<bool> wanted, Func<uint, bool> isOwnPid,
+        Action<uint>? menuEvent = null,
+        Action<IntPtr>? shown = null)
     {
         this.menuEvent = menuEvent;
+        this.shown = shown;
         this.changed = changed;
         this.wanted = wanted;
         this.isOwnPid = isOwnPid;
@@ -76,7 +80,8 @@ internal sealed class DockEventHook : IDisposable
         }
         catch (Exception) { shellMessage = 0; }
         // Les plages sont posées une à une ; si l'une échoue, tout est retiré et l'appelant garde le sondage.
-        (uint, uint)[] ranges = { (DockRules.EventForeground, DockRules.EventForeground), (DockRules.EventMenuStart, DockRules.EventMenuEnd),
+        (uint, uint)[] ranges = { (DockRules.EventForeground, DockRules.EventForeground),
+            (DockRules.EventMenuStart, DockRules.EventMenuEnd),
             (DockRules.EventMinimizeStart, DockRules.EventMinimizeEnd),
             (DockRules.EventCreate, DockRules.EventHide), (DockRules.EventNameChange, DockRules.EventNameChange),
             (DockRules.EventCloaked, DockRules.EventUncloaked) };
@@ -109,6 +114,8 @@ internal sealed class DockEventHook : IDisposable
             return;
         if (kind >= DockRules.EventCreate && (window == IntPtr.Zero || GetAncestor(window, 2) != window))
             return;
+        if (kind == DockRules.EventShow)
+            shown?.Invoke(window);
         if (kind == DockRules.EventForeground)
         {
             flashing.Remove(window.ToInt64());
@@ -119,7 +126,8 @@ internal sealed class DockEventHook : IDisposable
     }
     void Arm(uint kind)
     {
-        // Dock masqué ou barre désactivée : pas de minuteur, l'état est seulement marqué périmé et le prochain rafraîchissement réel le lit.
+        // Dock masqué ou barre désactivée : pas de minuteur, l'état est seulement marqué périmé et le prochain rafraîchissement réel le
+        // lit.
         if (!wanted())
         {
             changed();
@@ -151,7 +159,8 @@ internal sealed class DockEventHook : IDisposable
     // Oublie les fenêtres disparues : l'attention ne survit pas à la fenêtre.
     internal void Retain(IEnumerable<long> live) => flashing.IntersectWith(live);
 
-    // Menu système natif (Maj + clic droit) : états alignés sur la fenêtre puis restaurés, commande renvoyée à la fenêtre par WM_SYSCOMMAND.
+    // Menu système natif (Maj + clic droit) : états alignés sur la fenêtre puis restaurés, commande renvoyée à la fenêtre par
+    // WM_SYSCOMMAND.
     // Le propriétaire du menu est une fenêtre cachée activable (sans NOACTIVATE) passée au premier plan : le menu se ferme alors au clic
     // extérieur ; aucune touche synthétique n'est utilisée.
     internal void ShowSystemMenu(IntPtr target)

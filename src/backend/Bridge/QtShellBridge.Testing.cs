@@ -43,11 +43,13 @@ internal sealed record BridgeParts(
     string Directory,
     global::PanneauxGlass.Winjets.WinjetsService? Winjets = null,
     global::PanneauxGlass.Music.IAudioCapture? MusicCapture = null,
-    System.Net.Http.HttpMessageHandler? MusicHttp = null);
+    System.Net.Http.HttpMessageHandler? MusicHttp = null,
+    System.Func<System.Threading.Tasks.Task<bool>>? WindowsLock = null);
 
 // Banc de test : aucune requête ne sort, toute tentative échoue comme un réseau coupé.
 internal sealed class OfflineHandler : System.Net.Http.HttpMessageHandler
 {
-    protected override System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request,
+    protected override System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage> SendAsync(
+        System.Net.Http.HttpRequestMessage request,
         System.Threading.CancellationToken cancellationToken) => throw new System.Net.Http.HttpRequestException("hors ligne (test)");
 }

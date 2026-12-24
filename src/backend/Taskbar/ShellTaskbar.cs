@@ -26,7 +26,7 @@ internal sealed class ShellTaskbar : IDisposable
     };
     readonly TaskbarNative.WinEvent callback; readonly Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
     readonly List<IntPtr> hooks = new();
-    Process? guard; WindowsDockKey? windowsKey; TrayHost? tray; EventWaitHandle? ready, release; TaskbarNative.Lease? lease; bool enabled, disposed;
+    WindowsDockKey? windowsKey; TrayHost? tray; TaskbarNative.Lease? lease; bool enabled, disposed;
     string key = "";
     internal IEnumerable<Window> Windows => bars;
     internal bool Enabled => enabled;
@@ -53,31 +53,12 @@ internal sealed class ShellTaskbar : IDisposable
             return true;
         try
         {
-            lease = TaskbarNative.Snapshot();
-            string suffix = Environment.ProcessId + "-" + Guid.NewGuid().ToString("N");
-            lease.Ready = "Local\\PanneauxGuardReady-" + suffix;
-            lease.Release = "Local\\PanneauxGuardRelease-" + suffix;
-            ready = new(false, EventResetMode.ManualReset, lease.Ready);
-            release = new(false, EventResetMode.ManualReset, lease.Release);
+            lease = TaskbarLeasePolicy.Original(TaskbarNative.LeasePath, TaskbarNative.Snapshot());
+            lease.Ready = RecoveryGuard.ReadyName;
+            lease.Release = RecoveryGuard.ReleaseName;
             TaskbarLeasePolicy.Write(TaskbarNative.LeasePath, lease);
-            string nativeGuard = Path.Combine(Store.Root, "RETABLIR_BARRE_WINDOWS.exe");
-            bool native = File.Exists(nativeGuard);
-            var start = new ProcessStartInfo(native ? nativeGuard : Environment.ProcessPath!)
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
-            start.ArgumentList.Add(native ? "--watch-parent" : "--taskbar-guard");
-            start.ArgumentList.Add(Environment.ProcessId.ToString());
-            if (native)
-            {
-                start.ArgumentList.Add(lease.Ready);
-                start.ArgumentList.Add(lease.Release);
-            }
-            else
-                start.ArgumentList.Add(TaskbarNative.LeasePath);
-            guard = Process.Start(start);
-            if (guard == null || !ready.WaitOne(4000))
+            TaskbarLeasePolicy.MarkPending(TaskbarNative.LeasePath);
+            if (!RecoveryGuard.Shared.Acquire("taskbar"))
                 throw new InvalidOperationException("Le secours de la barre n’a pas démarré.");
             enabled = true;
             CreateBars();
@@ -170,7 +151,8 @@ internal sealed class ShellTaskbar : IDisposable
     internal void SyncWindowsKey()
     {
         winKeyTarget = WinKeyTarget.Normalize(Store.State.WinKeyTarget);
-        bool want = !disposed && (enabled || (owner.QtShell != null && WinKeyTarget.Normalize(Store.State.WinKeyTarget) != WinKeyTarget.None));
+        bool want = !disposed && (enabled || (owner.QtShell != null
+            && (WinKeyTarget.Normalize(Store.State.WinKeyTarget) != WinKeyTarget.None || Store.State.FilesDefaultHandler)));
         if (want == (windowsKey != null))
             return;
         if (!want)
@@ -179,7 +161,14 @@ internal sealed class ShellTaskbar : IDisposable
             windowsKey = null;
             return;
         }
-        try { windowsKey = new WindowsDockKey(RevealDock, () => WinKeyTarget.PassThrough(winKeyTarget, FullscreenWatcher.Current.Length > 0)); }
+        FilesRouting.Refresh();
+        try
+        {
+            windowsKey = new WindowsDockKey(RevealDock, () => WinKeyTarget.PassThrough(winKeyTarget,
+                owner.QtShell?.InterfaceResponsive ?? true),
+                // Plein écran : le hook laisse passer les accords, Win+E compris.
+                () => FilesRouting.UsableCached() && FullscreenWatcher.Current.Length == 0, FilesDefaultHandler.Open);
+        }
         catch (Exception ex) { Store.Log("Touche Windows : " + ex.Message); }
     }
     internal void RevealDock()
@@ -224,15 +213,7 @@ internal sealed class ShellTaskbar : IDisposable
         foreach (var bar in bars.ToArray())
             bar.Close();
         bars.Clear();
-        release?.Set();
-        if (guard != null)
-            Safe.Try(() => guard.WaitForExit(2200));
-        TaskbarNative.Restore(lease);
-        guard?.Dispose();
-        guard = null;
-        ready?.Dispose();
-        release?.Dispose();
-        ready = release = null;
+        TaskbarLeasePolicy.RunSteps(() => RecoveryGuard.Shared.Release("taskbar"), () => TaskbarNative.Restore(lease));
     }
     public void Dispose()
     {
