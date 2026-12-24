@@ -71,12 +71,17 @@ Item {
         }
     }
 
-    onPanelBusyChanged: {
-        if (panelBusy)
+    // Différé : appliquer une taille peut relancer l'animation du panneau, donc réécrire panelBusy pendant sa propre évaluation.
+    function flushPending(): void {
+        if (root.panelBusy)
             return;
         for (let i = 0; i < row.children.length; i++)
             row.children[i].applyPending?.();
-        Qt.callLater(preloadStep);
+        root.preloadStep();
+    }
+    onPanelBusyChanged: {
+        if (!panelBusy)
+            Qt.callLater(flushPending);
     }
     Component.onCompleted: Qt.callLater(preloadStep)
 
@@ -93,6 +98,7 @@ Item {
 
         nonAnimWidth: root.nonAnimWidth - anchors.leftMargin - anchors.rightMargin
         state: root.state
+        separatorOverhang: settingsButton.width + Appearance.padding.small
     }
 
     // Les réglages restent toujours accessibles depuis le tableau de bord (Ctrl+Alt+Espace), même dock masqué.
@@ -215,8 +221,9 @@ Item {
                     onRunningChanged: if (!running)
                         view.previousIndex = -1
 
-                    duration: Appearance.reducedEffects ? 0 : Math.round(260 * Appearance.anim.durations.scale)
-                    easing.type: Easing.OutCubic
+                    duration: Appearance.reducedEffects ? 0 : Appearance.anim.durations.expressiveEffects
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: Appearance.anim.curves.standardDecel
                 }
             }
         }

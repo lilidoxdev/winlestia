@@ -2,6 +2,7 @@ import ".."
 import qs.services
 import qs.config
 import QtQuick
+import "keys.js" as KeyNav
 
 StyledRect {
     id: root
@@ -42,7 +43,22 @@ StyledRect {
     property color disabledColour: Qt.alpha(Colours.palette.m3onSurface, 0.1)
     property color disabledOnColour: Qt.alpha(Colours.palette.m3onSurface, 0.38)
 
+    // Nom lu par les lecteurs d'écran (bouton sans texte).
+    property string accessibleName
     signal clicked
+
+    function activate(): void {
+        if (!disabled && enabled && !stateLayer.disabled)
+            stateLayer.onClicked();
+    }
+
+    activeFocusOnTab: !disabled && !stateLayer.disabled
+    Keys.onPressed: event => KeyNav.activate(event, activate)
+    Accessible.role: Accessible.Button
+    Accessible.name: accessibleName
+    Accessible.checkable: toggle
+    Accessible.checked: internalChecked
+    Accessible.onPressAction: activate()
 
     onCheckedChanged: internalChecked = checked
 
@@ -71,6 +87,14 @@ StyledRect {
         anchors.centerIn: parent
         color: root.disabled ? root.disabledOnColour : root.internalChecked ? root.activeOnColour : root.inactiveOnColour
         fill: !root.toggle || root.internalChecked ? 1 : 0
+        // Enfoncement au clic.
+        scale: stateLayer.pressed ? .88 : 1
+        Behavior on scale {
+            enabled: !Appearance.reducedEffects
+            Anim {
+                duration: Appearance.anim.durations.expressiveFastEffects
+            }
+        }
 
         Behavior on fill {
             Anim {}
@@ -81,5 +105,9 @@ StyledRect {
         Anim {
             id: radiusAnim
         }
+    }
+
+    FocusRing {
+        target: root
     }
 }

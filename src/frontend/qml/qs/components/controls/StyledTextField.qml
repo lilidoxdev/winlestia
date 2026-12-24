@@ -10,11 +10,14 @@ TextField {
     id: root
 
     color: Colours.palette.m3onSurface
-    placeholderTextColor: Colours.palette.m3outline
+    placeholderTextColor: Colours.palette.m3outlineText
     font.family: Appearance.font.family.sans
     font.pointSize: Appearance.font.size.smaller
     renderType: echoMode === TextField.Password ? TextField.QtRendering : TextField.NativeRendering
     cursorVisible: !readOnly
+
+    // Fenêtre affichée et champ visible : sinon ni clignotement ni fondu (une fenêtre cachée garde le focus).
+    readonly property bool shown: (root.Window.window?.visible ?? false) && root.visible
 
     background: null
 
@@ -30,8 +33,14 @@ TextField {
         Connections {
             target: root
 
+            function onShownChanged(): void {
+                // Repart de 0 : à la réapparition, le premier tir du minuteur rallume le curseur.
+                if (!root.shown)
+                    cursor.opacity = 0;
+            }
+
             function onCursorPositionChanged(): void {
-                if (root.activeFocus && root.cursorVisible) {
+                if (root.shown && root.activeFocus && root.cursorVisible) {
                     cursor.opacity = 1;
                     cursor.disableBlink = true;
                     enableBlink.restart();
@@ -47,7 +56,7 @@ TextField {
         }
 
         Timer {
-            running: root.activeFocus && root.cursorVisible && !cursor.disableBlink
+            running: root.shown && root.activeFocus && root.cursorVisible && !cursor.disableBlink
             repeat: true
             triggeredOnStart: true
             interval: 500
@@ -60,6 +69,7 @@ TextField {
         }
 
         Behavior on opacity {
+            enabled: root.shown
             Anim {
                 duration: Appearance.anim.durations.small
             }

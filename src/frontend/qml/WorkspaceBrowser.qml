@@ -321,6 +321,16 @@ Item {
         secInfo = info;
         secOrder = secs.map(x => x.key);
         const sigs = lines.map(l => l.sec + "|" + l.first + "|" + l.n + "|" + l.n);
+        // Lignes recoupées (retirées puis rajoutées) dès le premier changement de section, défilement conservé.
+        let from = 0;
+        while (from < rows.count && from < lines.length && rows.get(from).sec === lines[from].sec)
+            from++;
+        const recut = from < rows.count && from < lines.length;
+        const offset = grid.contentY - grid.originY;
+        if (recut) {
+            hoverTip(null);
+            rows.remove(from, rows.count - from);
+        }
         for (let i = 0; i < lines.length; i++) {
             if (i >= rows.count)
                 rows.append(lines[i]);
@@ -330,6 +340,11 @@ Item {
         if (rows.count > lines.length)
             rows.remove(lines.length, rows.count - lines.length);
         lineSigs = sigs;
+        if (recut) {
+            grid.forceLayout();
+            grid.contentY = grid.originY + offset;
+            grid.returnToBounds();
+        }
         if (cur >= flatNew.length)
             cur = -1;
     }
@@ -538,7 +553,7 @@ Item {
                     StyledText {
                         text: qsTr("Tes fichiers restent à leur emplacement d’origine")
                         font.pointSize: Appearance.font.size.small
-                        color: Colours.palette.m3outline
+                        color: Colours.palette.m3outlineText
                         Layout.fillWidth: true
                     }
                     IconTextButton {

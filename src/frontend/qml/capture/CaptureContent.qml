@@ -19,7 +19,8 @@ Item {
             ink: Colours.palette.m3error.toString(),
             font: Appearance.font.family.sans,
             shadow: Colours.palette.m3shadow.toString(),
-            frame: [Colours.palette.m3primaryContainer.toString(), Colours.palette.m3tertiary.toString(), Colours.palette.m3secondaryContainer.toString()]
+            frame: [Colours.palette.m3primaryContainer.toString(), Colours.palette.m3tertiary.toString(),
+                Colours.palette.m3secondaryContainer.toString()]
         })
 
     onInkPaletteChanged: {

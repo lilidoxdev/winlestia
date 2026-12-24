@@ -25,16 +25,15 @@ ColumnLayout {
         text: section.label
         font.pointSize: Appearance.font.size.small
         font.weight: Font.Medium
-        color: Colours.palette.m3outline
+        color: Colours.palette.m3onSurfaceVariant
     }
 
     StyledRect {
         Layout.fillWidth: true
         implicitHeight: body.implicitHeight + Appearance.padding.small * 2
         radius: Appearance.rounding.large
-        color: Qt.alpha(Colours.palette.m3surfaceContainer, 0.62)
-        border.width: 1
-        border.color: Qt.alpha(Colours.palette.m3outlineVariant, 0.45)
+        // Une teinte sans contour : les vignettes et champs à l'intérieur gardent le seul cadre visible.
+        color: Qt.alpha(Colours.palette.m3onSurface, 0.045)
 
         ColumnLayout {
             id: body

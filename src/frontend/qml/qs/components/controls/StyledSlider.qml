@@ -3,9 +3,29 @@ import qs.services
 import qs.config
 import QtQuick
 import QtQuick.Templates
+import "keys.js" as KeyNav
 
 Slider {
     id: root
+
+    property string accessibleName
+    property alias focusRing: ring
+    readonly property color accent: enabled ? Colours.palette.m3primary : Qt.alpha(Colours.palette.m3onSurface, 0.38)
+    readonly property color track: Qt.alpha(Colours.palette.m3onSurface, enabled ? 0.18 : 0.12)
+
+    hoverEnabled: true
+    activeFocusOnTab: true
+    Keys.onPressed: event => KeyNav.slide(root, event)
+    Keys.onReleased: event => KeyNav.release(root, event)
+    onActiveFocusChanged: if (!activeFocus && pressed)
+        pressed = false
+    Accessible.name: accessibleName
+
+    FocusRing {
+        id: ring
+
+        target: root
+    }
 
     background: Item {
         StyledRect {
@@ -17,7 +37,7 @@ Slider {
 
             implicitWidth: root.handle.x - root.implicitHeight / 6
 
-            color: Colours.palette.m3primary
+            color: root.accent
             radius: Appearance.rounding.full
             topRightRadius: root.implicitHeight / 15
             bottomRightRadius: root.implicitHeight / 15
@@ -32,7 +52,7 @@ Slider {
 
             implicitWidth: parent.width - root.handle.x - root.handle.implicitWidth - root.implicitHeight / 6
 
-            color: Colours.palette.m3surfaceContainerHighest
+            color: root.track
             radius: Appearance.rounding.full
             topLeftRadius: root.implicitHeight / 15
             bottomLeftRadius: root.implicitHeight / 15
@@ -45,8 +65,17 @@ Slider {
         implicitWidth: root.implicitHeight / 4.5
         implicitHeight: root.implicitHeight
 
-        color: Colours.palette.m3primary
+        color: root.accent
         radius: Appearance.rounding.full
+
+        // Couche d'état du survol et de l'appui autour de la poignée.
+        StyledRect {
+            anchors.centerIn: parent
+            implicitWidth: parent.width * 3
+            implicitHeight: parent.height
+            radius: Appearance.rounding.full
+            color: Qt.alpha(Colours.palette.m3primary, !root.enabled ? 0 : root.pressed ? 0.12 : root.hovered ? 0.08 : 0)
+        }
 
         MouseArea {
             anchors.fill: parent

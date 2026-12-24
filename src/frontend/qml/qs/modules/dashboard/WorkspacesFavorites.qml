@@ -16,7 +16,7 @@ StyledRect {
     Layout.preferredWidth: Appearance.px(5)
     implicitHeight: Appearance.px(188)
     radius: Appearance.rounding.large
-    color: Colours.palette.m3surfaceContainer
+    color: Qt.alpha(Colours.palette.m3onSurface, 0.06)
     opacity: fe.alpha
     transform: Translate {
         y: fe.dy
@@ -62,6 +62,7 @@ StyledRect {
                 StyledRect {
                     id: tile
                     required property int index
+                    readonly property real iconTop: Math.max(4, (height - Appearance.px(88)) / 2)
                     readonly property var fav: (Bridge.favorites ?? [])[index] ?? ({})
                     readonly property bool hot: tl.containsMouse || activeFocus
                     property real hk: tl.pressed ? 0.96 : tl.containsMouse ? 1.05 : 1
@@ -73,7 +74,7 @@ StyledRect {
                     Layout.preferredWidth: 1
                     Layout.maximumWidth: Appearance.px(120)
                     radius: Appearance.rounding.normal
-                    color: Colours.palette.m3surfaceContainerHigh
+                    color: Qt.alpha(Colours.palette.m3onSurface, 0.05)
                     z: hot ? 1 : 0
                     opacity: te.alpha
                     scale: te.k * hk
@@ -111,8 +112,10 @@ StyledRect {
                         }
                     }
                     Column {
-                        anchors.centerIn: parent
-                        width: parent.width - 12
+                        // Ancrée en haut : un nom sur deux lignes ne remonte pas son icône.
+                        y: tile.iconTop
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: parent.width - 8
                         spacing: Appearance.spacing.small
                         WorkspacesAppIcon {
                             anchors.horizontalCenter: parent.horizontalCenter
@@ -120,11 +123,20 @@ StyledRect {
                             appId: tile.fav.id ?? ""
                             appName: tile.fav.name ?? ""
                         }
+                        TextMetrics {
+                            id: longestWord
+                            font: favName.font
+                            text: (tile.fav.name ?? "").split(" ").reduce((a, b) => b.length > a.length ? b : a, "")
+                        }
                         StyledText {
+                            id: favName
                             width: parent.width
                             text: tile.fav.name ?? ""
                             horizontalAlignment: Text.AlignHCenter
                             font.pointSize: Appearance.font.size.small
+                            // Un mot plus large que la tuile est abrégé, jamais coupé en deux.
+                            wrapMode: longestWord.advanceWidth > width ? Text.NoWrap : Text.WordWrap
+                            maximumLineCount: 2
                             elide: Text.ElideRight
                         }
                     }
@@ -189,7 +201,8 @@ StyledRect {
                     }
                 }
                 Column {
-                    anchors.centerIn: parent
+                    y: Math.max(4, (addTile.height - Appearance.px(88)) / 2)
+                    anchors.horizontalCenter: parent.horizontalCenter
                     spacing: Appearance.spacing.small
                     Item {
                         anchors.horizontalCenter: parent.horizontalCenter

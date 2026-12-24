@@ -69,6 +69,8 @@ Item {
         width: image.width - Appearance.padding.normal * 2
         horizontalAlignment: Text.AlignHCenter
         elide: Text.ElideRight
+        // Le texte natif se découpe mal quand la vignette voisine est réduite.
+        renderType: Text.QtRendering
         text: root.modelData.name
         font.pointSize: Appearance.font.size.smaller
     }

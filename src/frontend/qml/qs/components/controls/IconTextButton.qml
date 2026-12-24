@@ -2,6 +2,7 @@ import ".."
 import qs.services
 import qs.config
 import QtQuick
+import "keys.js" as KeyNav
 import QtQuick.Layouts
 
 StyledRect {
@@ -34,6 +35,19 @@ StyledRect {
     property color inactiveOnColour: type === IconTextButton.Filled ? Colours.palette.m3onSurface : Colours.palette.m3onSecondaryContainer
 
     signal clicked
+
+    function activate(): void {
+        if (enabled && !stateLayer.disabled)
+            stateLayer.onClicked();
+    }
+
+    activeFocusOnTab: !stateLayer.disabled
+    Keys.onPressed: event => KeyNav.activate(event, activate)
+    Accessible.role: Accessible.Button
+    Accessible.name: label.text
+    Accessible.checkable: toggle
+    Accessible.checked: internalChecked
+    Accessible.onPressAction: activate()
 
     onCheckedChanged: internalChecked = checked
 
@@ -85,5 +99,9 @@ StyledRect {
 
     Behavior on radius {
         Anim {}
+    }
+
+    FocusRing {
+        target: root
     }
 }

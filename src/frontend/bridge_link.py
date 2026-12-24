@@ -1,17 +1,21 @@
 """Winlestia Link côté Qt : état normalisé pour le QML (`Bridge.link`) et petites actions (`Bridge.linkTools`).
 
-Le contrat avec le backend est dans build/diag/rel105/link-contract.md : l'état poussé `link` (enabled, devices, pendingPair,
+Le contrat avec le backend est dans build/diag/rel105/link-contract.md : l'état poussé `link` (enabled, devices, incoming,
 transfers, lastReceived) et les actions `linkSetEnabled`, `linkPairAccept`, `linkPairReject`, `linkPairRequest`, `linkUnpair`,
-`linkSendFiles`, `linkPing`, `linkOpenInbox`, `linkTransferCancel`, `linkTransferDismiss`, `linkTrustedRemove`
-(`linkPairAccept` accepte aussi `always` : « toujours accepter de cet appareil »). Aucun minuteur ici : tout se met à jour sur les changements d'état poussés.
+`linkSendFiles`, `linkOpenInbox`, `linkTransferCancel`, `linkTransferDismiss`. Aucun minuteur ici : tout se met à jour sur les
+changements d'état poussés.
 """
 from __future__ import annotations
 
+import ctypes
 import os
 import subprocess
+import threading
 from urllib.parse import unquote, urlparse
 
-from PySide6.QtCore import QObject, QUrl, Slot
+from PySide6.QtCore import QCoreApplication, QObject, QUrl, Slot
+
+from app_state import BACKEND
 
 # Seuls ces types s'ouvrent directement (sans macros ni exécution) ; tout le reste est seulement affiché dans le dossier.
 SAFE_OPEN_EXTENSIONS = frozenset(
@@ -21,15 +25,22 @@ SAFE_OPEN_EXTENSIONS = frozenset(
 
 FILE_KINDS = ('image', 'pdf', 'audio', 'video', 'archive', 'other')
 DEVICE_TYPES = ('phone', 'tablet', 'computer')
-PROTOCOLS = {'kdeconnect': 'KDE Connect', 'localsend': 'LocalSend'}
+PROTOCOLS = {'localsend': 'LocalSend'}
+
+
+def _allow_explorer():
+    """Évènement nommé gardé 5 s : le backend laisse alors la fenêtre de l'Explorateur ouverte."""
+    kernel32 = ctypes.WinDLL('kernel32')
+    kernel32.CreateEventW.restype = ctypes.c_void_p
+    handle = kernel32.CreateEventW(None, True, False, 'Local\\WinlestiaExplorerPass')
+    if handle:
+        timer = threading.Timer(5, kernel32.CloseHandle, [ctypes.c_void_p(handle)])
+        timer.daemon = True
+        timer.start()
 
 
 def _device(raw):
     raw = raw if isinstance(raw, dict) else {}
-    battery = raw.get('battery')
-    battery = battery if isinstance(battery, (int, float)) and not isinstance(battery, bool) else None
-    has_battery = battery is not None and battery >= 0
-    percent = max(0, min(100, int(round(battery)))) if has_battery else 0
     protocol = str(raw.get('protocol') or '')
     return {
         'id': str(raw.get('id') or ''),
@@ -38,13 +49,9 @@ def _device(raw):
         'protocol': protocol,
         'protocolLabel': PROTOCOLS.get(protocol, protocol),
         'icon': 'tablet' if raw.get('type') == 'tablet' else 'smartphone',
-        'pairLabel': 'Appairer',
+        'pairLabel': QCoreApplication.translate('', 'Appairer'),
         'paired': bool(raw.get('paired')),
         'reachable': bool(raw.get('reachable')),
-        'hasBattery': has_battery,
-        'battery': percent,
-        'ratio': percent / 100.0,
-        'charging': bool(raw.get('charging')) and has_battery,
     }
 
 
@@ -87,8 +94,8 @@ def _int(value, default=0):
 
 
 def incoming_state(raw):
-    """Réception LocalSend en cours / terminée / en erreur pour la carte (None s'il n'y en a pas)."""
-    if not isinstance(raw, dict) or raw.get('state') not in ('receiving', 'done', 'error'):
+    """Demande ou réception LocalSend suivie par la carte (None s'il n'y a rien à montrer ; une demande refusée ne s'affiche plus)."""
+    if not isinstance(raw, dict) or raw.get('state') not in ('request', 'accepted', 'receiving', 'done', 'cancelled', 'failed'):
         return None
     try:
         progress = max(0.0, min(1.0, float(raw.get('progress') or 0)))
@@ -99,6 +106,7 @@ def incoming_state(raw):
     device_type = str(raw.get('deviceType') or 'phone')
     return {
         'state': raw['state'],
+        'requestId': str(raw.get('requestId') or ''),
         'deviceId': str(raw.get('deviceId') or ''),
         'name': str(raw.get('name') or ''),
         'deviceType': device_type if device_type in DEVICE_TYPES else 'phone',
@@ -115,6 +123,7 @@ def incoming_state(raw):
         'folderName': os.path.basename(folder.rstrip('\\/')) or folder,
         'error': str(raw.get('error') or ''),
         'paths': paths,
+        'fileList': [_pending_file(x) for x in raw.get('fileList') or [] if isinstance(x, dict)][:20],
     }
 
 
@@ -146,21 +155,6 @@ def link_state(raw):
     discovered = [d for d in devices if not d['paired'] and d['reachable']]
     reachable = [d for d in paired if d['reachable']]
     target = (reachable or paired or [None])[0]
-    pending = raw.get('pendingPair') if isinstance(raw.get('pendingPair'), dict) else None
-    pending_raw = pending
-    if pending is not None:
-        pending = {
-            'deviceId': str(pending.get('deviceId') or ''),
-            'name': str(pending.get('name') or ''),
-            'code': str(pending.get('code') or ''),
-            'deviceType': str(pending.get('deviceType') or 'phone') if pending.get('deviceType') in DEVICE_TYPES else 'phone',
-            'fileList': [_pending_file(f) for f in pending.get('fileList') or [] if isinstance(f, dict)][:20],
-        }
-        if pending_raw.get('protocol'):
-            pending['protocol'] = str(pending_raw['protocol'])
-        if pending_raw.get('files'):
-            pending['files'] = int(pending_raw['files'])
-            pending['size'] = int(pending_raw.get('size') or 0)
     transfers = [_transfer(t) for t in raw.get('transfers') or [] if isinstance(t, dict)]
     active = [t for t in transfers if t['active']]
     last = raw.get('lastReceived') if isinstance(raw.get('lastReceived'), dict) else None
@@ -193,21 +187,15 @@ def link_state(raw):
         'hasTarget': target is not None,
         'canSend': bool(reachable),
         'sendTarget': reachable[0] if reachable else {},
-        'pendingPair': pending,
         'incoming': incoming_state(raw.get('incoming')),
         'hasIncoming': incoming_state(raw.get('incoming')) is not None,
-        'trusted': [
-            {'id': str(t.get('id') or ''), 'name': str(t.get('name') or '')}
-            for t in raw.get('trusted') or []
-            if isinstance(t, dict) and t.get('id')
-        ],
         'inbox': str(raw.get('inbox') or ''),
         'transfers': transfers,
         'activeTransfers': active,
         'busy': bool(active),
         'transfer': shown or {},
         'transferLabel': (
-            ('Réception' if shown['direction'] == 'in' else 'Envoi') + ' · ' + shown['name'] if shown else ''
+            QCoreApplication.translate('', 'Réception' if shown['direction'] == 'in' else 'Envoi') + ' · ' + shown['name'] if shown else ''
         ),
         'lastReceived': last,
         'hasLast': last is not None,
@@ -222,8 +210,13 @@ def local_paths(items):
     for item in items or []:
         text = item.toString() if hasattr(item, 'toString') else str(item or '')
         if text.lower().startswith('file:'):
-            text = unquote(urlparse(text).path)
-            if text[:1] == '/' and text[2:3] == ':':
+            url = urlparse(text)
+            host, text = unquote(url.netloc), unquote(url.path)
+            if host[1:] == ':':
+                text = host + text
+            elif host and host.lower() != 'localhost':
+                text = '//' + host + text
+            elif text[:1] == '/' and text[2:3] == ':':
                 text = text[1:]
             text = text.replace('/', '\\')
         text = os.path.normpath(text) if text and os.path.isabs(text) else ''
@@ -251,6 +244,11 @@ class LinkBridge(QObject):
         """Vrai si le glisser contient au moins un fichier local (pas d'URL web ni de texte)."""
         items = items.toVariant() if hasattr(items, 'toVariant') else items
         return bool(local_paths(items))
+
+    @Slot('QVariant', result='QVariantList')
+    def localPaths(self, items):
+        """Chemins des fichiers glissés (locaux ou réseau), pour les dépôts sur les icônes du dock."""
+        return local_paths(items.toVariant() if hasattr(items, 'toVariant') else items)
 
     @Slot(str, 'QVariant', result=bool)
     def sendFiles(self, device_id, items):
@@ -286,7 +284,8 @@ class LinkBridge(QObject):
 
     @Slot(result=bool)
     def openLast(self):
-        """Ouvre le dernier fichier reçu (mêmes garde-fous que openReceived) ; un type hors allowlist est seulement affiché dans le dossier."""
+        """Ouvre le dernier fichier reçu (mêmes garde-fous que openReceived) ; un type hors allowlist est seulement affiché dans le
+        dossier."""
         path = self._state()['last'].get('path', '')
         if not path:
             return False
@@ -294,12 +293,20 @@ class LinkBridge(QObject):
             return True
         return self.showReceived(path)
 
+    def _files_exe(self):
+        """Winlestia Fichiers s'il est le gestionnaire de dossiers par défaut, sinon ''."""
+        settings = (getattr(self.bridge, '_state', None) or {}).get('settings') or {}
+        exe = BACKEND / 'Winlestia.Files.exe'
+        return str(exe) if settings.get('filesDefaultHandler') and exe.is_file() else ''
+
     @Slot(str, result=bool)
     def openReceived(self, path):
         """Ouvre un fichier reçu (ou le dossier de réception), seulement dans le dossier de réception et de type allowlisté."""
         real = inside_inbox(path, self._state()['inbox'])
         if not real or not can_open_directly(real):
             return False
+        if os.path.isdir(real):
+            real = os.path.join(real, '')   # sans séparateur final, ShellExecute peut lancer un « dossier.exe » voisin
         try:
             os.startfile(real)
         except OSError:
@@ -312,14 +319,16 @@ class LinkBridge(QObject):
         real = inside_inbox(path, self._state()['inbox'])
         if not real:
             return False
+        files = self._files_exe()
+        if files:
+            try:
+                subprocess.Popen([files, '--select', real] if os.path.isfile(real) else [files, real])
+                return True
+            except OSError:
+                _allow_explorer()
         command = 'explorer.exe /select,"' + real + '"' if os.path.isfile(real) else 'explorer.exe "' + real + '"'
         try:
             subprocess.Popen(command)
         except OSError:
             return False
         return True
-
-    @Slot(str)
-    def removeTrusted(self, device_id):
-        """Retire un appareil de la liste « toujours accepter » (`link.trusted`)."""
-        self.bridge.action('linkTrustedRemove', {'deviceId': str(device_id or '')})

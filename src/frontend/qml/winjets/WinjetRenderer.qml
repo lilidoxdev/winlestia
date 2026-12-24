@@ -25,6 +25,8 @@ Item {
 
     // Heure du contexte : à la minute (Time) sauf si un bloc demande les secondes (il appelle tick() chaque seconde).
     property date nowDate: Time.date
+    // Ne change qu'avec la langue : toutes les liaisons qui lisent ctx se réévaluent alors.
+    readonly property string language: Bridge.language || "en"
     property int secondsUsers: 0
     function tick(): void {
         nowDate = new Date();
@@ -77,7 +79,7 @@ Item {
             app: p?.identity ?? ""
         };
     }
-    readonly property var systemCtx: {
+    readonly property var systemValues: {
         if (!usesSystem)
             return {};
         const perf = Bridge.performance ?? {};
@@ -85,7 +87,7 @@ Item {
         return {
             cpu: Math.round(SystemUsage.cpuPerc * 100),
             ram: Math.round(SystemUsage.memPerc * 100),
-            uptime: SysInfo.uptime,
+            uptime: renderer.language === "ru" ? SysInfo.uptime.replace(" h ", " ч ").replace(" min", " мин") : SysInfo.uptime,
             battery: isFinite(level) && level >= 0 ? level : null,
             charging: perf.batteryCharging === true,
             disk: usesDisk ? feeds.disk : [],
@@ -95,6 +97,18 @@ Item {
             peripheralCount: usesPeripherals && feeds.revision >= 0 ? feeds.peripherals.length : 0
         };
     }
+    // Seules les clés citées par la mise en page sont gardées (toutes si `system` y figure autrement qu'en `system.x`). La chaîne
+    // ne notifie que si elle change : un relevé processeur ne réévalue rien dans une carte qui n'affiche que les disques.
+    readonly property string systemText: {
+        const all = /\bsystem\b(?!\.[a-zA-Z_])/.test(layoutsText);
+        const cited = layoutsText.match(/\bsystem\.\w+/g) ?? [];
+        const out = {};
+        for (const key in systemValues)
+            if (all || cited.indexOf("system." + key) >= 0)
+                out[key] = systemValues[key];
+        return JSON.stringify(out);
+    }
+    readonly property var systemCtx: JSON.parse(systemText)
     readonly property var weatherCtx: usesWeather ? (feeds.revision >= 0 ? feeds.weatherFor(weatherCity) : {}) : {}
     readonly property var filesCtx: usesFiles ? {
         recent: feeds.filesRecent,
@@ -215,10 +229,11 @@ Item {
     readonly property var layouts: inst && inst.layouts ? inst.layouts : []
     readonly property int layoutIndex: Bridge.winjets.layoutIndex(layouts, width, height)
     readonly property var layout: layouts.length > layoutIndex ? layouts[layoutIndex] : null
+    readonly property var localData: Bridge.winjets.localizedData(inst.data ?? {}, nowDate, language)
     readonly property var ctx: ({
             settings: inst.settings ?? {},
             state: mergedState,
-            data: inst.data ?? {},
+            data: localData,
             instance: {
                 width: width,
                 height: height
@@ -232,6 +247,7 @@ Item {
                 seconds: nowDate.getSeconds()
             },
             now: nowDate,
+            language: language,
             media: mediaCtx,
             system: systemCtx,
             weather: weatherCtx,
@@ -277,12 +293,6 @@ Item {
         case "link.send":
             if (usesLink && Bridge.link.canSend)
                 Bridge.linkTools.pickAndSend(Bridge.link.sendTarget.id);
-            break;
-        case "link.ping":
-            if (usesLink && Bridge.link.canSend)
-                Bridge.action("linkPing", {
-                    deviceId: Bridge.link.sendTarget.id
-                });
             break;
         case "link.openInbox":
             if (usesLink)

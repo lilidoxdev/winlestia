@@ -291,7 +291,9 @@ Window {
                 StyledText {
                     id: loadLabel
                     anchors.verticalCenter: parent.verticalCenter
-                    text: qsTr("Préparation du modèle…")
+                    text: Bridge.dictationDownload >= 0 ? qsTr("Téléchargement : %1 % de %2 Mo").arg(
+                        Math.floor(Bridge.dictationDownload * 100))
+                        .arg(Bridge.dictationDownloadMb) : qsTr("Préparation du modèle…")
                     color: Colours.palette.m3onSurface
                 }
                 Rectangle {
@@ -357,8 +359,10 @@ Window {
                 width: Math.min(implicitWidth, 300)
                 anchors.verticalCenter: parent.verticalCenter
                 elide: Text.ElideRight
-                maximumLineCount: 1
-                text: Bridge.dictationError || qsTr("Dictée impossible")
+                wrapMode: Text.WordWrap
+                maximumLineCount: 2
+                font.pointSize: Appearance.font.size.small
+                text: Bridge.dictationError ? qsTr(Bridge.dictationError) : qsTr("Dictée impossible")
                 color: Colours.palette.m3error
                 opacity: root.st === "error" ? 1 : 0
                 visible: opacity > 0.01

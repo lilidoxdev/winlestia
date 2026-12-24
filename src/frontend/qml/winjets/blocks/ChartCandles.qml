@@ -84,10 +84,11 @@ Item {
     readonly property real hoverY: hovered ? yOf(hovered[4]) : 0
 
     function format(v: real): string {
-        return Bridge.winjets.fmt(v, valueFormat);
+        return Bridge.winjets.fmt(v, valueFormat, Bridge.language);
     }
     function stamp(t: real): string {
-        return Qt.formatDateTime(new Date(t > 1e11 ? t : t * 1000), "dd/MM HH:mm");
+        const day = Bridge.language === "en" ? "MM/dd" : Bridge.language === "ru" ? "dd.MM" : "dd/MM";
+        return Qt.formatDateTime(new Date(t > 1e11 ? t : t * 1000), day + " HH:mm");
     }
     function publish(index: int): void {
         if (index === hoverIndex)

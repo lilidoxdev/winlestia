@@ -12,8 +12,11 @@ Item {
     id: root
     property bool standalone: false
     signal dismiss
-    implicitHeight: Math.min(Appearance.px(610), Bridge.screenHeight - Appearance.px(100))
+    // Hauteur du contenu, plafonnée à l'ancienne hauteur fixe.
+    implicitHeight: Math.min(Appearance.px(610), Bridge.screenHeight - Appearance.px(100),
+        Math.max(Appearance.px(360), column.implicitHeight))
     ColumnLayout {
+        id: column
         anchors.fill: parent
         spacing: Appearance.spacing.large
         RowLayout {
@@ -28,16 +31,18 @@ Item {
                 Layout.fillWidth: true
                 spacing: Appearance.px(3)
                 StyledText {
+                    Layout.fillWidth: true
                     text: qsTr("Mixeur d’applications")
                     font.pointSize: Appearance.font.size.title
                 }
                 StyledText {
                     text: qsTr("Chaque application, à son niveau")
                     font.pointSize: Appearance.font.size.small
-                    color: Colours.palette.m3outline
+                    color: Colours.palette.m3onSurfaceVariant
                 }
             }
             IconButton {
+                accessibleName: root.standalone ? qsTr("Fermer le panneau") : qsTr("Retour")
                 icon: root.standalone ? "close" : "chevron_left"
                 type: IconButton.Text
                 onClicked: root.dismiss()
@@ -47,12 +52,13 @@ Item {
             Layout.fillWidth: true
             implicitHeight: Appearance.px(78)
             radius: Appearance.rounding.large
-            color: Colours.palette.m3secondaryContainer
+            color: Qt.alpha(Colours.palette.m3primary, 0.18)
             RowLayout {
                 anchors.fill: parent
                 anchors.margins: Appearance.padding.large
                 spacing: Appearance.spacing.smaller
                 IconButton {
+                    accessibleName: Bridge.controls.muted ? qsTr("Rétablir le son") : qsTr("Couper le son")
                     icon: Bridge.controls.muted ? "volume_off" : "volume_up"
                     type: IconButton.Text
                     onClicked: Bridge.action("masterMute", {
@@ -67,7 +73,9 @@ Item {
                         font.pointSize: Appearance.font.size.normal
                     }
                     StyledSlider {
+                        accessibleName: qsTr("Volume général")
                         id: master
+                        // Piste visible sur les voiles translucides, derrière le remplissage du curseur.
                         Layout.fillWidth: true
                         implicitHeight: Appearance.px(28)
                         from: 0
@@ -95,6 +103,8 @@ Item {
             objectName: "audioSessions"
             Layout.fillWidth: true
             Layout.fillHeight: true
+            // Lignes de hauteur fixe : calculé sur leur nombre, sans dépendre de la hauteur de la liste.
+            Layout.preferredHeight: count > 0 ? count * Appearance.px(100) + (count - 1) * spacing : Appearance.px(200)
             spacing: Appearance.spacing.smaller
             clip: true
             reuseItems: false
@@ -105,7 +115,7 @@ Item {
                 width: list.width
                 implicitHeight: Appearance.px(100)
                 radius: Appearance.rounding.large
-                color: Colours.palette.m3surfaceContainer
+                color: Qt.alpha(Colours.palette.m3onSurface, 0.06)
                 ColumnLayout {
                     anchors.fill: parent
                     anchors.margins: Appearance.padding.large
@@ -135,6 +145,7 @@ Item {
                             font.pointSize: Appearance.font.size.normal
                         }
                         IconButton {
+                            accessibleName: row.modelData.muted ? qsTr("Rétablir le son") : qsTr("Couper le son")
                             icon: row.modelData.muted ? "volume_off" : "volume_up"
                             type: IconButton.Text
                             onClicked: Bridge.action("sessionMute", {
@@ -147,7 +158,9 @@ Item {
                         Layout.fillWidth: true
                         spacing: Appearance.spacing.larger
                         StyledSlider {
+                            accessibleName: row.modelData.name
                             id: gain
+                            // Piste visible sur les voiles translucides, derrière le remplissage du curseur.
                             Layout.fillWidth: true
                             implicitHeight: Appearance.px(28)
                             from: 0
@@ -191,7 +204,7 @@ Item {
             text: qsTr("Réglages Windows en direct · volume conservé par Windows")
             wrapMode: Text.Wrap
             font.pointSize: Appearance.font.size.small
-            color: Colours.palette.m3outline
+            color: Colours.palette.m3onSurfaceVariant
         }
     }
 }

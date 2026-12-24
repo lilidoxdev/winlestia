@@ -406,10 +406,23 @@ Window {
         onTriggered: root.startOpen()
     }
 
+    // Fond d'écran déjà flouté par le verre (sinon voile noir seul) : rien ne tourne au repos.
     Rectangle {
         anchors.fill: parent
         color: Colours.palette.m3scrim
         opacity: root.shown
+        Image {
+            anchors.fill: parent
+            readonly property var backdrops: Bridge.glassBackdrops ?? ({})
+            source: (backdrops[Screen.name] ?? backdrops[Object.keys(backdrops)[0]])?.url ?? ""
+            fillMode: Image.PreserveAspectCrop
+            smooth: true
+            asynchronous: true
+        }
+        Rectangle {
+            anchors.fill: parent
+            color: Qt.alpha(Colours.palette.m3scrim, 0.72)
+        }
     }
 
     Item {
@@ -465,13 +478,13 @@ Window {
                 anchors.verticalCenter: parent.verticalCenter
                 text: qsTr("Vue d’ensemble")
                 font.pointSize: Appearance.font.size.title
-                color: Colours.palette.m3onSurface
+                color: Colours.onVeil(Colours.palette.m3onSurface)
             }
             StyledText {
                 anchors.verticalCenter: parent.verticalCenter
-                text: qsTr("%n fenêtre(s)", "", windows.count)
+                text: (windows.count === 1 ? qsTr("%1 fenêtre") : qsTr("%1 fenêtres")).arg(windows.count)
                 font.pointSize: Appearance.font.size.normal
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.onVeil(Colours.palette.m3onSurfaceVariant, .85)
             }
             StyledRect {
                 visible: root.filter !== ""
@@ -487,7 +500,7 @@ Window {
                     MaterialIcon {
                         anchors.verticalCenter: parent.verticalCenter
                         text: "search"
-                        color: Colours.palette.m3primary
+                        color: Colours.light ? Colours.palette.m3inversePrimary : Colours.palette.m3primary
                     }
                     StyledText {
                         anchors.verticalCenter: parent.verticalCenter
@@ -504,7 +517,7 @@ Window {
             anchors.centerIn: parent
             text: root.filter !== "" ? qsTr("Aucune fenêtre ne correspond") : qsTr("Aucune fenêtre ouverte")
             font.pointSize: Appearance.font.size.larger
-            color: Colours.palette.m3onSurface
+            color: Colours.onVeil(Colours.palette.m3onSurface)
         }
 
         Repeater {
@@ -562,7 +575,7 @@ Window {
                     radius: Appearance.rounding.small + root.ringGap
                     color: "transparent"
                     border.width: root.ringWidth
-                    border.color: Colours.palette.m3primary
+                    border.color: Colours.light ? Colours.palette.m3inversePrimary : Colours.palette.m3primary
                     visible: card.current
                 }
                 Row {
@@ -588,7 +601,7 @@ Window {
                             anchors.centerIn: parent
                             visible: smallIcon.status !== Image.Ready
                             text: "web_asset"
-                            color: Colours.palette.m3primary
+                            color: Colours.light ? Colours.palette.m3inversePrimary : Colours.palette.m3primary
                         }
                     }
                     StyledText {
@@ -599,7 +612,7 @@ Window {
                         }
                         text: card.title
                         font.pointSize: Appearance.font.size.normal
-                        color: card.current ? Colours.palette.m3onSurface : Colours.palette.m3onSurfaceVariant
+                        color: Colours.onVeil(card.current ? Colours.palette.m3onSurface : Colours.palette.m3onSurfaceVariant)
                         elide: Text.ElideRight
                     }
                     StyledText {
@@ -608,7 +621,7 @@ Window {
                         anchors.verticalCenter: parent.verticalCenter
                         text: qsTr("Réduite")
                         font.pointSize: Appearance.font.size.small
-                        color: Colours.palette.m3outline
+                        color: Colours.onVeil(Colours.palette.m3outlineText, .75)
                     }
                 }
                 MouseArea {
@@ -642,7 +655,7 @@ Window {
                         anchors.centerIn: parent
                         text: "close"
                         font.pointSize: Appearance.font.size.large
-                        color: Colours.palette.m3onSurfaceVariant
+                        color: Colours.onVeil(Colours.palette.m3onSurfaceVariant, .85)
                     }
                 }
             }
@@ -654,7 +667,7 @@ Window {
             anchors.bottomMargin: Appearance.padding.large
             text: qsTr("Flèches choisir · Entrée ouvrir · Suppr fermer · Lettres filtrer · Échap quitter")
             font.pointSize: Appearance.font.size.small
-            color: Colours.palette.m3outline
+            color: Colours.onVeil(Colours.palette.m3outlineText, .75)
         }
         }
     }

@@ -2,6 +2,7 @@
 # Material You (claire ou sombre).
 from pathlib import Path
 import math
+from custom_palette import quiet_text
 
 HEX = '#{:02x}{:02x}{:02x}'
 MONO_CHROMA = 8.0  # chroma HCT en dessous de laquelle un fond est traité comme sans couleur
@@ -298,6 +299,7 @@ def build_scheme(analysis, dark):
     fix('m3outline', 'm3surface', 3.2, NV, 60 if d else 50, s)
     for n, p, bg in (('Primary', P, 'm3primary'), ('Secondary', S, 'm3secondary'), ('Tertiary', T, 'm3tertiary')):
         fix('m3on' + n, bg, 4.5, p, 20 if d else 100, -s)
+    palette['m3outlineText'] = quiet_text(palette)
     return palette, {
         'primary': palette['m3primary'],
         'primaryHue': round(hue, 1),
@@ -334,6 +336,7 @@ def palette_from_images(paths, background='#182025', key=None, previous_dark=Non
     colors = [palette['m3primary'], palette['m3secondary'], palette['m3tertiary']] + others
     return {
         'palette': palette,
+        'alt': build_scheme(analysis, not dark)[0],
         'dark': dark,
         'colors': colors[:5],
         'sourceColor': info['primary'],

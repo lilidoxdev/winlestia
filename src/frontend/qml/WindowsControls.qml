@@ -23,7 +23,9 @@ Item {
         dir = page === "main" ? -1 : 1;
         previous = page;
     }
-    implicitHeight: page === "main" ? mainCol.implicitHeight : subHeight
+    // Main.qml peut réserver moins que la largeur demandée (échelle < 1) : ne jamais dépasser le parent.
+    readonly property real bodyWidth: parent && parent.width > 0 ? Math.min(width, parent.width) : width
+    implicitHeight: page === "main" ? mainCol.implicitHeight + Appearance.px(6) : subHeight
     Behavior on implicitHeight {
         enabled: !Appearance.reducedEffects && root.visible
         Anim {
@@ -68,18 +70,32 @@ Item {
         Layout.fillWidth: true
         Layout.preferredWidth: 1
         implicitHeight: Appearance.px(52)
-        radius: Appearance.px(16)
-        color: Colours.palette.m3surfaceContainerHigh
+        radius: height / 2
+        color: Qt.alpha(Colours.palette.m3onSurface, 0.06)
+        border.width: 1
+        border.color: Qt.alpha(Colours.palette.m3outline, 0.45)
         RowLayout {
-            anchors.centerIn: parent
+            anchors.fill: parent
+            anchors.leftMargin: Appearance.px(8)
+            anchors.rightMargin: Appearance.px(12)
             spacing: Appearance.spacing.smaller
-            MaterialIcon {
-                text: sc.icon
-                color: Colours.palette.m3onSurfaceVariant
+            Rectangle {
+                Layout.preferredWidth: Appearance.px(36)
+                Layout.preferredHeight: Appearance.px(36)
+                radius: height / 2
+                color: Qt.alpha(Colours.palette.m3primary, 0.16)
+                MaterialIcon {
+                    anchors.centerIn: parent
+                    text: sc.icon
+                    color: Colours.palette.m3onSurface
+                }
             }
             StyledText {
+                Layout.fillWidth: true
                 text: sc.label
+                elide: Text.ElideRight
                 font.pointSize: Appearance.font.size.normal
+                font.weight: Font.Medium
                 color: Colours.palette.m3onSurface
             }
         }
@@ -143,7 +159,7 @@ Item {
         id: sub
         property Component content
         property bool want: false
-        width: root.width
+        width: root.bodyWidth
         height: root.subHeight
         Loader {
             anchors.fill: parent
@@ -157,7 +173,7 @@ Item {
         id: mainSlot
         objectName: "ccMain"
         shown: root.page === "main"
-        width: root.width
+        width: root.bodyWidth
         height: mainCol.implicitHeight
         ColumnLayout {
             id: mainCol
@@ -222,8 +238,10 @@ Item {
                         Layout.fillWidth: true
                         type: IconTextButton.Tonal
                         icon: "desktop_windows"
-                        text: (Bridge.settings.replaceTaskbar ?? Bridge.taskbarEnabled) ? qsTr("Barre Windows") : qsTr("Masquer la barre Windows")
-                        onClicked: (Bridge.settings.replaceTaskbar ?? Bridge.taskbarEnabled) ? Bridge.action("restoreTaskbar", {}) : Bridge.action("preference", {
+                        text: (Bridge.settings.replaceTaskbar ?? Bridge.taskbarEnabled) ? qsTr("Barre Windows")
+                            : qsTr("Masquer la barre Windows")
+                        onClicked: (Bridge.settings.replaceTaskbar ?? Bridge.taskbarEnabled) ? Bridge.action("restoreTaskbar", {})
+                            : Bridge.action("preference", {
                             key: "replaceTaskbar",
                             enabled: true
                         })
@@ -242,12 +260,13 @@ Item {
             GridLayout {
                 Layout.fillWidth: true
                 columns: 2
-                columnSpacing: 8
-                rowSpacing: 8
+                columnSpacing: Appearance.px(8)
+                rowSpacing: Appearance.px(8)
                 CcTile {
                     objectName: "tileWifi"
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
+                    Layout.fillHeight: true
                     icon: "wifi"
                     title: qsTr("Wi-Fi")
                     subtitle: root.wifiSubtitle
@@ -262,6 +281,7 @@ Item {
                     objectName: "tileBluetooth"
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
+                    Layout.fillHeight: true
                     icon: "bluetooth"
                     title: qsTr("Bluetooth")
                     subtitle: root.btSubtitle
@@ -276,6 +296,7 @@ Item {
                     objectName: "tileDark"
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
+                    Layout.fillHeight: true
                     icon: "dark_mode"
                     title: qsTr("Thème sombre")
                     subtitle: Bridge.dark ? qsTr("Activé") : qsTr("Désactivé")
@@ -288,6 +309,7 @@ Item {
                     objectName: "tileLight"
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
+                    Layout.fillHeight: true
                     icon: "speed"
                     title: qsTr("Mode léger")
                     subtitle: qsTr("Moins d’effets")
@@ -305,6 +327,7 @@ Item {
                 spacing: Appearance.px(8)
                 CcSlider {
                     objectName: "ccVolume"
+                    accessibleName: qsTr("Volume")
                     Layout.fillWidth: true
                     icon: root.volumeIcon(value, root.muted)
                     source: Bridge.controls.volume ?? 0
@@ -320,14 +343,14 @@ Item {
                     implicitWidth: Appearance.px(44)
                     implicitHeight: Appearance.px(44)
                     radius: Appearance.px(14)
-                    color: Colours.palette.m3secondaryContainer
+                    color: Qt.alpha(Colours.palette.m3onSurface, 0.06)
                     MaterialIcon {
                         anchors.centerIn: parent
                         text: "tune"
-                        color: Colours.palette.m3onSecondaryContainer
+                        color: Colours.palette.m3onSurface
                     }
                     StateLayer {
-                        color: Colours.palette.m3onSecondaryContainer
+                        color: Colours.palette.m3onSurface
                         onClicked: root.requestPage("sound")
                     }
                     HoverHandler {
@@ -400,6 +423,7 @@ Item {
                             CcSlider {
                                 Layout.fillWidth: true
                                 icon: "brightness_6"
+                                accessibleName: qsTr("Luminosité")
                                 source: screenRow.value
                                 onMoved: Bridge.action("brightness", {
                                     id: screenRow.screenId,

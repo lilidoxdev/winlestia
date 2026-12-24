@@ -82,8 +82,9 @@ Item {
         height: side
 
         SequentialAnimation on scale {
-            running: root.live
+            running: !Appearance.reducedMotion && root.live && LockActivity.awake
             loops: Animation.Infinite
+            alwaysRunToEnd: true
 
             NumberAnimation {
                 to: 1.03
@@ -134,7 +135,8 @@ Item {
                             property: "opacity"
                             to: facet.modelData.alpha
                             duration: Appearance.anim.durations.expressiveEffects
-                            easing.type: Easing.OutCubic
+                            easing.type: Easing.BezierSpline
+                            easing.bezierCurve: Appearance.anim.curves.standardDecel
                         }
                     }
                 }
@@ -178,8 +180,9 @@ Item {
                 }
 
                 SequentialAnimation {
-                    running: root.live
+                    running: !Appearance.reducedMotion && root.live && LockActivity.awake
                     loops: Animation.Infinite
+                    alwaysRunToEnd: true
 
                     PauseAnimation {
                         duration: sat.index * 500

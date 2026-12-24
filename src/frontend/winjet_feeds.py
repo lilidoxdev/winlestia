@@ -19,7 +19,7 @@ import uuid
 from datetime import date, datetime
 from pathlib import Path
 
-from PySide6.QtCore import Property, QCoreApplication, QObject, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import Property, QCoreApplication, QObject, QTimer, QUrl, Signal, Slot, Qt
 
 DISK_POLL_MS = 30_000
 WEATHER_REFRESH_S = 15 * 60
@@ -114,7 +114,8 @@ def peripherals_feed(data):
             'percent': round(percent),
             'charging': charging,
             'approximate': device.get('approximate') is True,
-            'label': f'{round(percent)} %',
+            'label': f'{round(percent)}%' if QCoreApplication.translate('', '{{ system.battery }} %').endswith('}%')
+                else f'{round(percent)} %',
             'state': QCoreApplication.translate('', 'En charge' if charging else 'Sur batterie'),
         })
     return out
@@ -365,6 +366,7 @@ class WinjetFeeds(QObject):
         self._weather_holds = {}
         self._weather = {}
         self._weather_at = {}
+        self._weather_lang = ''  # langue des libellés météo en cache
         self._busy = set()
         self._disk = []
         self._peripherals = []
@@ -374,6 +376,11 @@ class WinjetFeeds(QObject):
         self._disk_timer = QTimer(self)
         self._disk_timer.setInterval(DISK_POLL_MS)
         self._disk_timer.timeout.connect(self._poll_disk)
+        # Heures relatives des fichiers récents : une relecture par minute, seulement tant qu'une carte visible les lit.
+        self._files_timer = QTimer(self)
+        self._files_timer.setInterval(60_000)
+        self._files_timer.setTimerType(Qt.VeryCoarseTimer)
+        self._files_timer.timeout.connect(self._refresh_files)
         self._weather_timer = QTimer(self)
         self._weather_timer.setInterval(WEATHER_REFRESH_S * 1000)
         self._weather_timer.timeout.connect(self._weather_tick)
@@ -422,6 +429,7 @@ class WinjetFeeds(QObject):
             self._refresh_peripherals()
         else:
             self._refresh_files(force=True)
+            self._files_timer.start()
 
     @Slot(str, str)
     def release(self, feed, arg=''):
@@ -443,6 +451,8 @@ class WinjetFeeds(QObject):
             elif feed == 'peripherals' and self._holds[feed] == 0:
                 self.bridge.action('peripheralsRefresh', {'hold': False})
                 self._peripherals = []
+            elif feed == 'files' and self._holds[feed] == 0:
+                self._files_timer.stop()
 
     # Disques et fichiers ------------------------------------------------------------------------------------------------
 
@@ -473,6 +483,10 @@ class WinjetFeeds(QObject):
             self._refresh_files()
         if '' in self._weather_holds and self._weather.get('', {}).get('status') == 'locating':
             self._start_weather('')
+        if self._weather_lang and self._lang() != self._weather_lang:
+            self._weather_at.clear()
+            for key in list(self._weather_holds):
+                self._start_weather(key, force=True)
 
     # Actions ------------------------------------------------------------------------------------------------------------
 
@@ -550,6 +564,7 @@ class WinjetFeeds(QObject):
     def _spawn(self, key, mode, location):
         self._busy.add(key)
         glob, lang = self._global_city(), self._lang()
+        self._weather_lang = lang
 
         def work():
             self._weatherDone.emit(key, compute_weather(key, mode, location, glob, lang))

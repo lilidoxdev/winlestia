@@ -81,7 +81,8 @@ Item {
 
                 width: parent.width / 7
                 height: parent.height
-                color: index % 3 === 0 ? root.tone(root.pal.m3primary, 0.55) : index % 3 === 1 ? root.tone(root.pal.m3tertiary, 0.5) : root.tone(root.pal.m3secondary, 0.45)
+                color: index % 3 === 0 ? root.tone(root.pal.m3primary, 0.55) : index % 3 === 1 ? root.tone(root.pal.m3tertiary, 0.5)
+                    : root.tone(root.pal.m3secondary, 0.45)
             }
         }
     }
@@ -206,11 +207,13 @@ Item {
                     radius: Appearance.rounding.tiny * 1.5
                     color: Qt.tint(themeView.base, Qt.alpha(themeView.accent, 0.1))
                 }
-                Column {
+                // Deux colonnes : les cinq pastilles tiennent dans la vignette, sans déborder sur son libellé.
+                Grid {
                     visible: themeView.mode === "auto"
                     x: parent.width * 0.55 + 12
                     y: 19
-                    spacing: 4
+                    columns: 2
+                    spacing: 3
 
                     Repeater {
                         model: themeView.swatches
@@ -218,9 +221,9 @@ Item {
                         Rectangle {
                             required property var modelData
 
-                            width: 9
-                            height: 9
-                            radius: 4.5
+                            width: 7
+                            height: 7
+                            radius: 3.5
                             color: modelData
                         }
                     }

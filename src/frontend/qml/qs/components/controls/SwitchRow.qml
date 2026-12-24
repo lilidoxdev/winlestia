@@ -38,6 +38,7 @@ StyledRect {
         }
 
         StyledSwitch {
+            accessibleName: root.label
             checked: root.checked
             enabled: root.enabled
             onToggled: {

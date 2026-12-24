@@ -116,7 +116,7 @@ ColumnLayout {
     Connections {
         target: Bridge
 
-        function onChanged(): void {
+        function onLockChanged(): void {
             const seq = page.state.passwordSeq ?? 0;
             if (seq !== page.shownSeq) {
                 page.shownSeq = seq;
@@ -137,7 +137,7 @@ ColumnLayout {
         wrapMode: Text.WordWrap
         text: qsTr("Verrouille le shell Winlestia (écran, panneaux). Ne remplace pas le verrouillage de session Windows.")
         font.pointSize: Appearance.font.size.small
-        color: Colours.palette.m3outline
+        color: Colours.palette.m3outlineText
     }
 
     component PasswordField: StyledRect {
@@ -283,12 +283,14 @@ ColumnLayout {
                 PagePreview {
                     kind: "lockPassword"
                     value: confirmField.text.length
-                    value2: confirmField.text.length === 0 ? "confirm" : confirmField.text === newField.text ? "confirm good" : "confirm bad"
+                    value2: confirmField.text.length === 0 ? "confirm" : confirmField.text === newField.text ? "confirm good"
+                        : "confirm bad"
                 }
             }
             title: qsTr("Confirmer")
             hint: page.resultText !== "" ? page.resultText : qsTr("Retapez le même mot de passe pour le confirmer")
-            hintColor: page.resultText === "" ? Colours.palette.m3outline : page.resultGood ? Colours.palette.m3primary : Colours.palette.m3error
+            hintColor: page.resultText === "" ? Colours.palette.m3outlineText : page.resultGood ? Colours.palette.m3primary
+                : Colours.palette.m3error
 
             PasswordField {
                 id: confirmField
@@ -448,7 +450,8 @@ ColumnLayout {
                 }
             }
             title: qsTr("Verrouiller maintenant")
-            hint: page.lockReady ? qsTr("Verrouille l'écran tout de suite, sans attendre l'inactivité") : page.hasPassword ? qsTr("Activez d'abord le verrouillage") : qsTr("Mot de passe requis")
+            hint: page.lockReady ? qsTr("Verrouille l'écran tout de suite, sans attendre l'inactivité") : page.hasPassword
+                ? qsTr("Activez d'abord le verrouillage") : qsTr("Mot de passe requis")
 
             TextButton {
                 objectName: "lockNowButton"

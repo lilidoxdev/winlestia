@@ -128,8 +128,16 @@ QtObject {
             page: 0,
             section: qsTr("Couleurs"),
             label: qsTr("Transparence du verre"),
-            desc: qsTr("Plus la valeur est basse, plus on voit le fond d’écran à travers les panneaux."),
+            desc: qsTr("Plus la valeur est haute, plus on voit le fond d’écran à travers les panneaux."),
             kw: "opacite verre glass blur flou transparency opacity"
+        },
+        {
+            id: "glassStyle",
+            page: 0,
+            section: qsTr("Couleurs"),
+            label: qsTr("Style du verre"),
+            desc: qsTr("Choisis la matière des panneaux, du dock et des cartes."),
+            kw: "verre style clair givre profond classique glass frosted"
         },
         {
             id: "motion",
@@ -298,7 +306,9 @@ QtObject {
             page: 1,
             section: qsTr("Barre des tâches"),
             label: qsTr("Dock arrondi flottant"),
-            desc: qsTr("Avec la barre fixe : un dock arrondi, centré et toujours visible, à la largeur de son contenu, au lieu de la barre pleine largeur."),
+            desc: qsTr(
+                "Avec la barre fixe : un dock arrondi, centré et toujours visible, à la largeur de son contenu, au lieu de la barre "
+                + "pleine largeur."),
             kw: "dock flottant arrondi floating rounded barre fixe toujours visible"
         },
         {
@@ -388,7 +398,9 @@ QtObject {
             page: 3,
             section: qsTr("Reconnaissance musicale"),
             label: qsTr("Reconnaître la musique"),
-            desc: qsTr("Bouton dans la carte Média et raccourci global (Ctrl+Alt+M par défaut) : écoute le son du PC une dizaine de secondes et identifie le morceau"),
+            desc: qsTr(
+                "Bouton dans la carte Média et raccourci global (Ctrl+Alt+M par défaut) : écoute le son du PC une dizaine de secondes "
+                + "et identifie le morceau"),
             kw: "shazam musique chanson titre identifier reconnaitre ecouter morceau"
         },
         {
@@ -546,8 +558,8 @@ QtObject {
             page: 9,
             section: qsTr("Winlestia Link"),
             label: qsTr("Activer Winlestia Link"),
-            desc: qsTr("Android : app KDE Connect · iPhone : app LocalSend. Rien n’écoute le réseau tant que c’est désactivé"),
-            kw: "telephone phone android iphone kde connect localsend link"
+            desc: qsTr("Android et iPhone : app LocalSend. Rien n’écoute le réseau tant que c’est désactivé"),
+            kw: "telephone phone android iphone localsend link"
         },
         {
             id: "linkName",

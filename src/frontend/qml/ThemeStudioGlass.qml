@@ -52,7 +52,7 @@ SettingsSection {
                     wrapMode: Text.WordWrap
                     text: qsTr("Le fond laisse voir le bureau")
                     font.pointSize: Appearance.font.size.small
-                    color: Colours.palette.m3outline
+                    color: Colours.palette.m3outlineText
                 }
             }
 

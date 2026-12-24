@@ -28,14 +28,15 @@ Item {
         return sundayFirst ? first : (first + 6) % 7;
     }
     readonly property int days: new Date(view.getFullYear(), view.getMonth() + 1, 0).getDate()
+    readonly property var locale: Qt.locale(Bridge.language || "en")
     readonly property var heads: {
         const out = [];
         for (let i = 0; i < 7; i++)
-            out.push(Qt.locale().dayName((sundayFirst ? i : i + 1) % 7, Locale.NarrowFormat));
+            out.push(block.locale.dayName((sundayFirst ? i : i + 1) % 7, Locale.NarrowFormat));
         return out;
     }
-    readonly property string monthTitle: Qt.locale().monthName(view.getMonth(), Locale.LongFormat) + " " + view.getFullYear()
-    readonly property int dMedium: Bridge.reducedEffects ? 0 : 200
+    readonly property string monthTitle: locale.standaloneMonthName(view.getMonth(), Locale.LongFormat) + " " + view.getFullYear()
+    readonly property int dMedium: Bridge.reducedEffects ? 0 : Appearance.anim.durations.expressiveEffects
     readonly property bool motionOk: !Bridge.reducedEffects && visible && (!host || host.live)
 
     function step(delta: int): void {
@@ -70,7 +71,7 @@ Item {
 
         StyledText {
             Layout.fillWidth: true
-            text: Qt.locale().dayName(block.today.getDay(), Locale.LongFormat)
+            text: block.locale.dayName(block.today.getDay(), Locale.LongFormat)
             color: WinjetTheme.accent
             font.pointSize: (Math.round(12 * block.sc)) * 0.75
             font.weight: Font.DemiBold
@@ -92,7 +93,7 @@ Item {
         }
         StyledText {
             Layout.fillWidth: true
-            text: Qt.locale().monthName(block.today.getMonth(), Locale.LongFormat) + " " + block.today.getFullYear()
+            text: block.locale.standaloneMonthName(block.today.getMonth(), Locale.LongFormat) + " " + block.today.getFullYear()
             color: Qt.alpha(WinjetTheme.textPrimary, 0.6)
             font.pointSize: (Math.round(12 * block.sc)) * 0.75
             elide: Text.ElideRight
@@ -138,8 +139,9 @@ Item {
                     Behavior on opacity {
                         enabled: !Bridge.reducedEffects
                         NumberAnimation {
-                            duration: WinjetTheme.motionFast || 160
-                            easing.type: Easing.OutCubic
+                            duration: WinjetTheme.motionFast
+                            easing.type: Easing.BezierSpline
+                            easing.bezierCurve: Appearance.anim.curves.standardDecel
                         }
                     }
 
@@ -192,6 +194,8 @@ Item {
                         required property int index
 
                         Layout.fillWidth: true
+                        // Base commune : les sept colonnes ont la même largeur, quel que soit le texte.
+                        Layout.preferredWidth: 1
                         horizontalAlignment: Text.AlignHCenter
                         text: modelData
                         color: {
@@ -204,7 +208,8 @@ Item {
                 }
 
                 Repeater {
-                    model: 42
+                    // Semaines du mois seulement (4 à 6) : elles se partagent toute la hauteur.
+                    model: Math.ceil((block.offset + block.days) / 7) * 7
 
                     Item {
                         id: cell
@@ -218,6 +223,7 @@ Item {
 
                         Layout.fillWidth: true
                         Layout.fillHeight: true
+                        Layout.preferredWidth: 1
                         Layout.preferredHeight: 1
 
                         Rectangle {
@@ -256,7 +262,8 @@ Item {
             from: 24 * block.direction * block.sc
             to: 0
             duration: block.dMedium
-            easing.type: Easing.OutCubic
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Appearance.anim.curves.standardDecel
         }
         NumberAnimation {
             target: monthGrid
@@ -264,7 +271,8 @@ Item {
             from: 0
             to: 1
             duration: block.dMedium
-            easing.type: Easing.OutCubic
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Appearance.anim.curves.standardDecel
         }
         NumberAnimation {
             target: titleShift
@@ -272,7 +280,8 @@ Item {
             from: 24 * block.direction * block.sc
             to: 0
             duration: block.dMedium
-            easing.type: Easing.OutCubic
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Appearance.anim.curves.standardDecel
         }
     }
 

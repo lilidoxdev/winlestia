@@ -1,5 +1,5 @@
 # Python 3.12 / surface_geometry.py / Qt 6. Une seule silhouette pleine porte tous les fonds du shell.
-from PySide6.QtCore import QObject, QTimer, QRectF, Qt
+from PySide6.QtCore import QObject, QTimer, QRectF, Qt, Slot
 from PySide6.QtGui import QPainterPath, QTransform, QRegion
 from functools import lru_cache
 from PySide6.QtWidgets import QApplication
@@ -215,6 +215,9 @@ def svg_path(path):
     return ' '.join(result)
 
 
+QML_PROPERTIES = ('offset', 'panelWidth', 'panelHeight', 'bumpWidth', 'bumpHeight', 'pillWidth', 'pillAttach')
+
+
 class SurfaceScene(QObject):
     def __init__(self, bridge):
         super().__init__(bridge)
@@ -233,6 +236,10 @@ class SurfaceScene(QObject):
         bridge.screensChanged.connect(self.request)
         bridge.frameChanged.connect(self.request)
         bridge.capture.changed.connect(self.request)
+        for name in ('settingsChanged', 'pickChanged'):
+            signal = getattr(bridge, name, None)
+            if signal is not None:
+                signal.connect(self.request)
         for window in (
             bridge.top,
             bridge.dock,
@@ -249,10 +256,22 @@ class SurfaceScene(QObject):
                     window.visibleChanged,
                 ):
                     signal.connect(self.request)
-        self.timer = QTimer(self)
-        self.timer.setInterval(200)
-        self.timer.timeout.connect(self.refresh)
-        self.timer.start()
+                self.watch_properties(window)
+        # Aucun minuteur répétitif ici : le filet lent de NativeGlass rappelle `request`.
+        self.request()
+
+    def watch_properties(self, window):
+        """S'abonne aux propriétés QML lues par `refresh` (animations de la silhouette)."""
+        meta = window.metaObject()
+        own = self.metaObject()
+        slot = own.method(own.indexOfSlot('request_slot()'))
+        for name in QML_PROPERTIES:
+            index = meta.indexOfProperty(name)
+            if index >= 0 and meta.property(index).hasNotifySignal():
+                QObject.connect(window, meta.property(index).notifySignal(), self, slot)
+
+    @Slot()
+    def request_slot(self):
         self.request()
 
     def request(self, *args):
@@ -276,6 +295,7 @@ class SurfaceScene(QObject):
                 window.visibleChanged,
             ):
                 signal.connect(self.request)
+            self.watch_properties(window)
         return window
 
     def refresh(self):
@@ -469,6 +489,9 @@ class SurfaceScene(QObject):
                 'outline': outline,
                 'visible': not path.isEmpty(),
                 'components': (thickness, local(top), local(dock), local(rail), local(left), local(dictation), local(pill)),
+                # Les mêmes, en listes : un tuple Python reste opaque pour QML (verre de ScreenFrame).
+                'shapes': [thickness]
+                + [list(v) if v else None for v in map(local, (top, dock, rail, left, dictation, pill))],
             }
         self.paths = paths
         self.data = data
@@ -478,4 +501,3 @@ class SurfaceScene(QObject):
 
     def stop(self):
         self.stopped = True
-        self.timer.stop()

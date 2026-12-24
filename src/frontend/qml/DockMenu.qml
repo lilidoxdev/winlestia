@@ -1,7 +1,7 @@
 // Menus du dock : fenêtre indépendante et bornée, jamais une surface d'entrée plein écran qui capterait les clics.
 import QtQuick
 import QtQuick.Window
-import QtQuick.Controls as C
+import QtQuick.Templates as T
 import QtQuick.Layouts
 import qs.components
 import qs.components.controls
@@ -14,10 +14,16 @@ Window {
     transientParent: null
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint
     color: "transparent"
-    width: kind === "desktop" ? 300 : kind === "running" ? 440 : 390
-    height: Math.min(maxWindowHeight, body.implicitHeight + 28)
-    readonly property int maxWindowHeight: Math.min(Appearance.px(620), Bridge.screenHeight - Appearance.px(120))
-    readonly property color panelColor: Qt.alpha(Colours.surfaceBase, .96)
+    // La largeur suit l'échelle de l'interface comme le texte, sinon les libellés se coupent.
+    width: kind === "desktop" ? Math.max(300, Appearance.px(346)) : kind === "running" ? Math.max(440, Appearance.px(508))
+        : Math.max(390, Appearance.px(450))
+    height: Math.min(maxWindowHeight, body.implicitHeight + 2 * pad)
+    readonly property int maxWindowHeight: Math.min(Appearance.px(760), Bridge.screenHeight - Appearance.px(120))
+    // Coins imbriqués : rayon intérieur = rayon extérieur − marge.
+    readonly property int outerRadius: Appearance.rounding.large
+    readonly property int pad: Appearance.px(8)
+    readonly property int innerRadius: Math.max(0, outerRadius - pad)
+    property real reveal: 1
     property string kind: "app"
     property var entry: ({})
     property bool fromRunning: false
@@ -45,6 +51,8 @@ Window {
         position();
         clearRows();
         visible = true;
+        if (!Appearance.reducedEffects)
+            openAnim.restart();
         syncRows(true);
         settleTimer.restart();
         requestActivate();
@@ -161,6 +169,17 @@ Window {
         onTriggered: if (menu.visible && menu.active)
             menu.visible = false
     }
+    // Ouverture courte depuis l'icône (aucune animation au repos ni en effets réduits).
+    NumberAnimation {
+        id: openAnim
+        target: menu
+        property: "reveal"
+        from: 0
+        to: 1
+        duration: Appearance.anim.durations.expressiveFastEffects
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: Appearance.anim.curves.emphasizedDecel
+    }
     // Fondu au changement d'onglet : la liste est reconstruite, pas animée ligne par ligne.
     NumberAnimation {
         id: tabFade
@@ -175,13 +194,12 @@ Window {
     // Tailles structurelles de la vue « running » (sans jeton Appearance équivalent).
     readonly property int taskRowHeight: 54
     readonly property int taskIconSize: 30
-    readonly property int taskCpuWidth: 76
-    readonly property int taskMemWidth: 64
+    readonly property int taskCpuWidth: Math.max(76, Appearance.px(88))
+    readonly property int taskMemWidth: Math.max(64, Appearance.px(88))
     readonly property int taskFiguresWidth: taskCpuWidth + Appearance.spacing.small + taskMemWidth
     readonly property int taskStopSize: 32
     readonly property int taskListSpacing: 4
     readonly property int taskHeaderHeight: 26
-    readonly property int taskFadeHeight: 24
     readonly property int taskEmptyHeight: 120
     property string armedId: ""
     property bool rowsHeld: false
@@ -388,6 +406,25 @@ Window {
             title: title ?? ""
         });
     }
+    // Menu Windows regroupé : mêmes entrées, rangées par famille.
+    readonly property var systemGroups: [
+        {
+            title: qsTr("Session"),
+            ids: ["power", "desktop"]
+        },
+        {
+            title: qsTr("Outils système"),
+            ids: ["apps", "explorer", "settings", "control", "taskmgr", "events", "system", "devices", "network", "disks", "computer"]
+        },
+        {
+            title: "Winlestia",
+            ids: ["terminal", "terminalAdmin", "winjets", "run"]
+        }
+    ]
+    readonly property var groupedSystemItems: systemGroups.reduce((rows, group) => rows.concat(group.ids.map((id, i) =>
+        Object.assign({
+            title: i === 0 ? group.title : ""
+        }, systemItems.find(item => item.id === id)))), [])
     readonly property var systemItems: [
         {
             id: "apps",
@@ -481,6 +518,7 @@ Window {
         for (const [c, category] of (entry.jump ?? []).entries()) {
             rows.push({
                 kind: "header",
+                group: category.kind,
                 text: category.name || (category.kind === 2 ? qsTr("Tâches") : category.kind === 1 ? qsTr("Récents") : "")
             });
             for (const item of category.items)
@@ -489,6 +527,7 @@ Window {
                 } : {
                     kind: "item",
                     c: c,
+                    group: category.kind,
                     i: item.i,
                     text: item.title
                 });
@@ -502,7 +541,8 @@ Window {
     readonly property var appItems: [
         {
             id: "open",
-            text: qsTr("Ouvrir une nouvelle fenêtre"),
+            short: entry.launcher ? qsTr("Ouvrir") : qsTr("Nouvelle fenêtre"),
+            text: entry.launcher ? qsTr("Ouvrir") : qsTr("Ouvrir une nouvelle fenêtre"),
             icon: "open_in_new"
         },
         {
@@ -512,29 +552,32 @@ Window {
         },
         {
             id: "pin",
+            short: entry.pinned ? qsTr("Détacher") : qsTr("Épingler"),
             text: entry.pinned ? qsTr("Détacher de la barre des tâches") : qsTr("Épingler à la barre des tâches"),
             icon: "keep"
         },
         {
             id: "favorite",
+            short: qsTr("Favori"),
             text: entry.favorite ? qsTr("Retirer des favoris") : qsTr("Ajouter aux favoris et au dock"),
             icon: "star"
         },
         {
             id: "reveal",
+            short: qsTr("Emplacement"),
             text: qsTr("Afficher dans l’Explorateur"),
             icon: "folder_open"
         },
         {
             id: "minimize",
             text: qsTr("Réduire la fenêtre"),
-            icon: "minimize",
+            icon: "remove",
             window: true
         },
         {
             id: "maximize",
             text: qsTr("Agrandir la fenêtre"),
-            icon: "fullscreen",
+            icon: "crop_square",
             window: true
         },
         {
@@ -555,57 +598,311 @@ Window {
             icon: "stop_circle",
             stop: true
         }
-    ].filter(item => (!item.window || (entry.count ?? 0) > 0) && (!item.stop || entry.canStop) && (item.id !== "admin"
+    ].filter(item => (!entry.launcher || ["open", "admin", "reveal", "pin"].includes(item.id)) && (!item.window || (entry.count ?? 0) > 0)
+        && (!item.stop || entry.canStop) && (item.id !== "admin"
         || entry.canElevate !== false))
-    Rectangle {
-        anchors.fill: parent
-        radius: Appearance.rounding.large
-        color: menu.panelColor
-        border.width: 1
-        border.color: Colours.palette.m3outlineVariant
-        C.ScrollView {
+    readonly property var quickItems: appItems.filter(item => !!item.short)
+    readonly property var closingIds: ["close", "closeAll", "stop"]
+    readonly property var listItems: appItems.filter(item => !item.short && !closingIds.includes(item.id) && !stateIds.includes(item.id))
+    readonly property var stateIds: ["minimize", "maximize"]
+    readonly property var stateItems: appItems.filter(item => stateIds.includes(item.id))
+    readonly property var closingItems: appItems.filter(item => closingIds.includes(item.id))
+    readonly property var powerItems: powerChoice === "" ? [
+        {
+            id: "lock",
+            text: qsTr("Verrouiller"),
+            icon: "lock"
+        },
+        {
+            id: "logout",
+            text: qsTr("Se déconnecter"),
+            icon: "logout"
+        },
+        {
+            id: "sleep",
+            text: qsTr("Mettre en veille"),
+            icon: "bedtime"
+        },
+        {
+            id: "hibernate",
+            text: qsTr("Hibernation"),
+            icon: "downloading"
+        },
+        {
+            id: "restart",
+            text: qsTr("Redémarrer"),
+            icon: "restart_alt"
+        },
+        {
+            id: "shutdown",
+            text: qsTr("Éteindre"),
+            icon: "power_settings_new"
+        },
+        {
+            id: "quitWinlestia",
+            text: qsTr("Fermer Winlestia"),
+            icon: "exit_to_app"
+        }
+    ].filter(item => item.id !== "hibernate" || Bridge.hibernateAvailable) : powerChoice === "uninstall" ? [] : [
+        {
+            id: "confirm",
+            text: qsTr("Confirmer"),
+            icon: "check"
+        },
+        {
+            id: "cancel",
+            text: qsTr("Annuler"),
+            icon: "close"
+        }
+    ]
+    function powerAction(id) {
+        if (id === "quitWinlestia") {
+            Bridge.action("quit", {});
+            visible = false;
+        } else if (id === "lock") {
+            Bridge.action("systemAction", {
+                id: id
+            });
+            visible = false;
+        } else if (id === "cancel")
+            powerChoice = "";
+        else if (id === "confirm") {
+            Bridge.action("systemAction", {
+                id: powerChoice,
+                confirmed: true
+            });
+            visible = false;
+        } else
+            powerChoice = id;
+    }
+    function systemAction(id) {
+        visible = false;
+        if (id === "run")
+            Bridge.navigate("palette");
+        else if (id === "winjets")
+            Bridge.action("settings", {
+                section: "winjets"
+            });
+        else
+            Bridge.action("systemAction", {
+                id: id
+            });
+    }
+    // Pictogramme d'un raccourci : tâche, page, ou type du fichier récent d'après son extension.
+    function jumpIcon(title, category) {
+        if (category === 2)
+            return "bolt";
+        const ext = (/\.([a-z0-9]{2,5})$/i.exec(title ?? "")?.[1] ?? "").toLowerCase();
+        if (["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"].includes(ext))
+            return "image";
+        if (["mp4", "mkv", "avi", "mov", "webm"].includes(ext))
+            return "movie";
+        if (["mp3", "wav", "flac", "ogg", "m4a"].includes(ext))
+            return "music_note";
+        if (["zip", "7z", "rar"].includes(ext))
+            return "folder_zip";
+        if (["py", "js", "ts", "qml", "cpp", "cs", "json", "html", "css"].includes(ext))
+            return "code";
+        return ext ? "description" : "history";
+    }
+    component Line: Item {
+        height: Appearance.px(9)
+        Rectangle {
+            anchors.verticalCenter: parent.verticalCenter
+            x: Appearance.padding.smaller
+            width: parent.width - 2 * x
+            height: 1
+            color: Qt.alpha(Colours.palette.m3onSurface, .12)
+        }
+    }
+    component MenuRow: StyledRect {
+        id: menuRow
+        property string glyph
+        property string label
+        property bool danger: false
+        property bool off: false
+        property color glyphColor: danger ? Qt.tint(Colours.palette.m3error, Qt.alpha(Colours.palette.m3onSurface, .4))
+            : Colours.palette.m3onSurfaceVariant
+        signal triggered
+        function activate() {
+            if (!off)
+                triggered();
+        }
+        height: Appearance.px(34)
+        color: "transparent"
+        opacity: off ? .4 : 1
+        activeFocusOnTab: visible && !off
+        Accessible.role: Accessible.MenuItem
+        Accessible.name: label
+        Accessible.onPressAction: activate()
+        Keys.onReturnPressed: activate()
+        Keys.onEnterPressed: activate()
+        Keys.onSpacePressed: activate()
+        FocusRing {
+            target: menuRow
+        }
+        StateLayer {
+            disabled: menuRow.off
+            color: menuRow.danger ? Qt.tint(Colours.palette.m3error, Qt.alpha(Colours.palette.m3onSurface, .4))
+                : Colours.palette.m3onSurface
+            function onClicked() {
+                menuRow.activate();
+            }
+        }
+        RowLayout {
             anchors.fill: parent
-            anchors.margins: Appearance.px(14)
+            anchors.leftMargin: Appearance.padding.normal
+            anchors.rightMargin: Appearance.padding.normal
+            spacing: Appearance.spacing.normal
+            MaterialIcon {
+                text: menuRow.glyph
+                font.pointSize: Appearance.font.size.large
+                color: menuRow.glyphColor
+            }
+            StyledText {
+                Layout.fillWidth: true
+                text: menuRow.label
+                font.pointSize: Appearance.font.size.small
+                elide: Text.ElideRight
+                color: menuRow.danger ? Qt.tint(Colours.palette.m3error, Qt.alpha(Colours.palette.m3onSurface, .4))
+                    : Colours.palette.m3onSurface
+            }
+        }
+    }
+    Item {
+        id: panel
+        anchors.fill: parent
+        opacity: menu.reveal
+        transform: Scale {
+            origin.x: Math.max(0, Math.min(menu.width, menu.anchorX - menu.x))
+            origin.y: menu.height
+            xScale: .94 + .06 * menu.reveal
+            yScale: xScale
+        }
+        GlassSurface {
+            objectName: "menuBackground"
+            anchors.fill: parent
+            radius: menu.outerRadius
+            level: "menu"   // teinte la plus dense, sans ombre (coupée net au bord de la fenêtre)
+        }
+        Flickable {
+            id: scroller
+            anchors.fill: parent
+            anchors.margins: menu.pad
             clip: true
-            contentWidth: availableWidth
-            C.ScrollBar.vertical.policy: menu.kind === "running" ? C.ScrollBar.AlwaysOff : C.ScrollBar.AsNeeded
+            contentWidth: width
+            contentHeight: body.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
+            interactive: contentHeight > height
+            // Barre fine aux couleurs de la palette, seulement si le menu déborde.
+            T.ScrollBar.vertical: T.ScrollBar {
+                id: thinBar
+                parent: panel
+                x: panel.width - width - 2
+                y: menu.outerRadius
+                height: panel.height - 2 * menu.outerRadius
+                implicitWidth: 4
+                minimumSize: .1
+                visible: menu.kind !== "running" && size < 1
+                contentItem: Rectangle {
+                    implicitWidth: 4
+                    radius: 2
+                    color: Qt.alpha(Colours.palette.m3onSurfaceVariant, thinBar.pressed || thinBar.hovered ? .8 : .45)
+                }
+            }
             Column {
                 id: body
-                width: menu.width - 28
-                spacing: Appearance.px(3)
-                StyledText {
-                    width: parent.width - 12
-                    x: 6
-                    text: menu.kind === "desktop" ? (menu.entry.name || qsTr("Bureau %1").arg((menu.entry.index ?? 0) + 1))
-                        : menu.kind === "system" ? "Windows · Winlestia" : menu.kind === "power" ? qsTr("Alimentation")
-                        : menu.kind === "running" ? qsTr("Applications") : menu.entry.name ?? qsTr("Application")
-                    font.pointSize: Appearance.font.size.normal
-                    elide: Text.ElideRight
-                    topPadding: Appearance.padding.small
-                    bottomPadding: Appearance.padding.normal
+                width: scroller.width
+                // Flèches : parcours des lignes au clavier.
+                focus: true
+                Keys.onPressed: event => {
+                    if (event.key !== Qt.Key_Up && event.key !== Qt.Key_Down)
+                        return;
+                    const next = (menu.activeFocusItem ?? this).nextItemInFocusChain(event.key === Qt.Key_Down);
+                    next?.forceActiveFocus(Qt.TabFocusReason);
+                    event.accepted = true;
                 }
-                IconTextButton {
+                spacing: Appearance.px(2)
+                MenuRow {
                     visible: menu.fromRunning && menu.kind === "app"
-                    text: qsTr("Retour")
-                    icon: "arrow_back"
-                    type: IconTextButton.Text
-                    onClicked: {
+                    width: body.width
+                    radius: menu.innerRadius
+                    glyph: "arrow_back"
+                    label: qsTr("Retour")
+                    onTriggered: {
                         menu.kind = "running";
                         menu.confirmStop = false;
                     }
                 }
-                StyledText {
-                    visible: menu.kind === "app"
-                    width: parent.width - 12
-                    x: 6
-                    text: (menu.entry.background ? qsTr("En arrière-plan") : qsTr("%1 fenêtre(s)").arg(menu.entry.count
-                        ?? 0)) + "\n" + (menu.entry.path ?? "")
-                    font.pointSize: Appearance.font.size.small
-                    wrapMode: Text.WrapAnywhere
-                    color: Colours.palette.m3onSurfaceVariant
-                    bottomPadding: Appearance.padding.smaller
-                    maximumLineCount: 3
-                    elide: Text.ElideRight
+                // En-tête : icône, nom, état.
+                Item {
+                    id: header
+                    readonly property bool isApp: menu.kind === "app"
+                    width: body.width
+                    height: Math.max(tile.height, headText.implicitHeight) + Appearance.padding.smaller * 2
+                    StyledRect {
+                        id: tile
+                        x: Appearance.padding.smaller
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Appearance.px(44)
+                        height: width
+                        radius: menu.innerRadius
+                        color: Qt.alpha(Colours.palette.m3onSurface, .07)
+                        Image {
+                            id: headIcon
+                            visible: header.isApp && status === Image.Ready
+                            anchors.centerIn: parent
+                            width: Appearance.px(32)
+                            height: width
+                            sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
+                            sourceSize.height: Math.ceil(width * Screen.devicePixelRatio)
+                            fillMode: Image.PreserveAspectFit
+                            asynchronous: true
+                            source: header.isApp && menu.entry.id ? Bridge.iconUrl(menu.entry.id, Bridge.iconRevision) : ""
+                        }
+                        MaterialIcon {
+                            visible: !headIcon.visible
+                            anchors.centerIn: parent
+                            text: menu.kind === "desktop" ? "desktop_windows" : menu.kind === "system" ? "grid_view"
+                                : menu.kind === "power" ? "power_settings_new" : menu.kind === "recycle" ? "delete" : "apps"
+                            font.pointSize: Appearance.font.size.title
+                            color: Colours.palette.m3primary
+                        }
+                    }
+                    Column {
+                        id: headText
+                        anchors.left: tile.right
+                        anchors.leftMargin: Appearance.spacing.normal
+                        anchors.right: parent.right
+                        anchors.rightMargin: Appearance.padding.smaller
+                        anchors.verticalCenter: parent.verticalCenter
+                        StyledText {
+                            width: parent.width
+                            text: menu.kind === "desktop" ? (menu.entry.name || qsTr("Bureau %1").arg((menu.entry.index ?? 0) + 1))
+                                : menu.kind === "system" ? "Windows · Winlestia" : menu.kind === "power" ? qsTr("Alimentation")
+                                : menu.kind === "running" ? qsTr("Applications") : menu.entry.name ?? qsTr("Application")
+                            font.pointSize: Appearance.font.size.normal
+                            font.weight: Font.Medium
+                            elide: Text.ElideRight
+                        }
+                        StyledText {
+                            visible: header.isApp && !menu.entry.launcher
+                            width: parent.width
+                            text: menu.entry.background ? qsTr("En arrière-plan") : (menu.entry.count === 1 ? qsTr("%1 fenêtre")
+                                : qsTr("%1 fenêtres")).arg(menu.entry.count ?? 0)
+                            font.pointSize: Appearance.font.size.small
+                            color: Colours.palette.m3onSurfaceVariant
+                            elide: Text.ElideRight
+                        }
+                        StyledText {
+                            visible: header.isApp && !menu.entry.launcher && !!menu.entry.path
+                            width: parent.width
+                            text: menu.entry.path ?? ""
+                            font.pointSize: Appearance.font.size.small
+                            color: Colours.palette.m3onSurfaceVariant
+                            elide: Text.ElideMiddle
+                        }
+                    }
                 }
                 StyledText {
                     objectName: "runningSummary"
@@ -625,6 +922,7 @@ Window {
                 }
                 Row {
                     visible: menu.kind === "running"
+                    x: Appearance.padding.smaller
                     spacing: Appearance.padding.small
                     IconTextButton {
                         text: qsTr("En cours") + " " + menu.runningCount
@@ -640,137 +938,61 @@ Window {
                 StyledText {
                     visible: menu.kind === "power" && menu.powerChoice !== "" && menu.powerChoice !== "uninstall"
                     width: parent.width - 12
-                    x: 6
+                    x: Appearance.padding.smaller
                     text: qsTr("%1 ?").arg(menu.powerLabel(menu.powerChoice))
                     font.pointSize: Appearance.font.size.small
                     color: Colours.palette.m3onSurfaceVariant
                     bottomPadding: Appearance.padding.smaller
                 }
                 Repeater {
-                    model: menu.kind === "power" ? (menu.powerChoice === "uninstall" ? [] : menu.powerChoice === "" ? [
-                            {
-                                id: "lock",
-                                text: qsTr("Verrouiller"),
-                                icon: "lock"
-                            },
-                            {
-                                id: "logout",
-                                text: qsTr("Se déconnecter"),
-                                icon: "logout"
-                            },
-                            {
-                                id: "sleep",
-                                text: qsTr("Mettre en veille"),
-                                icon: "bedtime"
-                            },
-                            {
-                                id: "hibernate",
-                                text: qsTr("Hibernation"),
-                                icon: "downloading"
-                            },
-                            {
-                                id: "restart",
-                                text: qsTr("Redémarrer"),
-                                icon: "restart_alt"
-                            },
-                            {
-                                id: "shutdown",
-                                text: qsTr("Éteindre"),
-                                icon: "power_settings_new"
-                            },
-                            {
-                                id: "quitWinlestia",
-                                text: qsTr("Fermer Winlestia"),
-                                icon: "exit_to_app"
-                            }
-                        ].filter(item => item.id !== "hibernate" || Bridge.hibernateAvailable) : [
-                            {
-                                id: "confirm",
-                                text: qsTr("Confirmer"),
-                                icon: "check"
-                            },
-                            {
-                                id: "cancel",
-                                text: qsTr("Annuler"),
-                                icon: "close"
-                            }
-                        ]) : []
-                    StyledRect {
+                    model: menu.kind === "power" ? menu.powerItems.filter(item => item.id !== "quitWinlestia") : []
+                    delegate: MenuRow {
                         required property var modelData
                         objectName: "power-" + modelData.id
                         width: body.width
-                        height: Appearance.px(54)
-                        radius: Appearance.rounding.normal
-                        color: Colours.palette.m3surfaceContainer
-                        StateLayer {
-                            function onClicked() {
-                                if (parent.modelData.id === "quitWinlestia") {
-                                    Bridge.action("quit", {});
-                                    menu.visible = false;
-                                } else if (["lock"].indexOf(parent.modelData.id) >= 0) {
-                                    Bridge.action("systemAction", {
-                                        id: parent.modelData.id
-                                    });
-                                    menu.visible = false;
-                                } else if (parent.modelData.id === "cancel")
-                                    menu.powerChoice = "";
-                                else if (parent.modelData.id === "confirm") {
-                                    Bridge.action("systemAction", {
-                                        id: menu.powerChoice,
-                                        confirmed: true
-                                    });
-                                    menu.visible = false;
-                                } else
-                                    menu.powerChoice = parent.modelData.id;
-                            }
-                        }
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.margins: Appearance.px(14)
-                            spacing: Appearance.spacing.larger
-                            MaterialIcon {
-                                text: parent.parent.modelData.icon
-                                font.pointSize: Appearance.font.size.title
-                                color: Colours.palette.m3primary
-                            }
-                            StyledText {
-                                Layout.fillWidth: true
-                                text: parent.parent.modelData.text
-                                font.pointSize: Appearance.font.size.normal
-                            }
-                        }
+                        height: Appearance.px(46)
+                        radius: menu.innerRadius
+                        glyph: modelData.icon
+                        label: modelData.text
+                        glyphColor: Colours.palette.m3primary
+                        onTriggered: menu.powerAction(modelData.id)
                     }
                 }
+                Line {
+                    visible: menu.kind === "power" && menu.powerChoice === ""
+                    width: body.width
+                }
+                StyledText {
+                    visible: menu.kind === "power" && menu.powerChoice === ""
+                    x: Appearance.padding.normal
+                    height: Appearance.px(20)
+                    text: "Winlestia"
+                    font.pointSize: Appearance.font.size.small
+                    font.weight: Font.Medium
+                    color: Colours.palette.m3onSurfaceVariant
+                }
+                MenuRow {
+                    visible: menu.kind === "power" && menu.powerChoice === ""
+                    objectName: "power-quitWinlestia"
+                    width: body.width
+                    height: visible ? Appearance.px(34) : 0
+                    radius: menu.innerRadius
+                    glyph: "exit_to_app"
+                    label: qsTr("Fermer Winlestia")
+                    onTriggered: menu.powerAction("quitWinlestia")
+                }
                 // Entrée secondaire, séparée des actions de session courantes ; la confirmation se déplie ici.
-                StyledRect {
+                MenuRow {
                     visible: menu.kind === "power" && menu.powerChoice === ""
                     objectName: "power-uninstall"
                     width: body.width
-                    height: visible ? 40 : 0
-                    radius: Appearance.rounding.small
-                    color: "transparent"
-                    StateLayer {
-                        function onClicked() {
-                            menu.uninstallKeepData = true;
-                            menu.powerChoice = "uninstall";
-                        }
-                    }
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: Appearance.spacing.normal
-                        anchors.rightMargin: Appearance.spacing.smaller
-                        spacing: Appearance.spacing.normal
-                        MaterialIcon {
-                            text: "delete_forever"
-                            font.pointSize: Appearance.font.size.normal
-                            color: Colours.palette.m3onSurfaceVariant
-                        }
-                        StyledText {
-                            Layout.fillWidth: true
-                            text: qsTr("Désinstaller Winlestia")
-                            font.pointSize: Appearance.font.size.small
-                            color: Colours.palette.m3onSurfaceVariant
-                        }
+                    height: visible ? Appearance.px(34) : 0
+                    radius: menu.innerRadius
+                    glyph: "delete_forever"
+                    label: qsTr("Désinstaller Winlestia")
+                    onTriggered: {
+                        menu.uninstallKeepData = true;
+                        menu.powerChoice = "uninstall";
                     }
                 }
                 Item {
@@ -847,73 +1069,36 @@ Window {
                         }
                     }
                 }
-                StyledRect {
+                MenuRow {
                     visible: menu.kind === "recycle"
                     objectName: "recycleEmptyRow"
                     width: body.width
-                    height: visible ? 40 : 0
-                    radius: Appearance.rounding.small
-                    color: "transparent"
-                    StateLayer {
-                        function onClicked() {
-                            menu.visible = false;
-                            Bridge.action("emptyRecycleBin", {});
-                        }
-                    }
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: Appearance.spacing.normal
-                        anchors.rightMargin: Appearance.spacing.smaller
-                        spacing: Appearance.spacing.normal
-                        MaterialIcon {
-                            text: "delete_forever"
-                            font.pointSize: Appearance.font.size.large
-                            color: Colours.palette.m3error
-                        }
-                        StyledText {
-                            Layout.fillWidth: true
-                            text: qsTr("Vider la Corbeille…")
-                            font.pointSize: Appearance.font.size.normal
-                            elide: Text.ElideRight
-                        }
+                    height: visible ? Appearance.px(40) : 0
+                    radius: menu.innerRadius
+                    glyph: "delete_forever"
+                    label: qsTr("Vider la Corbeille…")
+                    danger: true
+                    onTriggered: {
+                        menu.visible = false;
+                        Bridge.action("emptyRecycleBin", {});
                     }
                 }
-                StyledRect {
+                MenuRow {
                     visible: menu.kind === "desktop"
                     objectName: "desktopCloseRow"
                     width: body.width
-                    height: visible ? 40 : 0
-                    radius: Appearance.rounding.small
-                    color: "transparent"
-                    StateLayer {
-                        disabled: !menu.entry.canClose
-                        function onClicked() {
-                            menu.closeDesktop();
-                        }
-                    }
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: Appearance.spacing.normal
-                        anchors.rightMargin: Appearance.spacing.smaller
-                        spacing: Appearance.spacing.normal
-                        opacity: menu.entry.canClose ? 1 : .4
-                        MaterialIcon {
-                            text: "close"
-                            font.pointSize: Appearance.font.size.large
-                            color: Colours.palette.m3error
-                        }
-                        StyledText {
-                            Layout.fillWidth: true
-                            text: qsTr("Fermer le bureau")
-                            font.pointSize: Appearance.font.size.normal
-                            elide: Text.ElideRight
-                        }
-                    }
+                    height: visible ? Appearance.px(40) : 0
+                    radius: menu.innerRadius
+                    glyph: "close"
+                    label: qsTr("Fermer le bureau")
+                    danger: true
+                    off: !menu.entry.canClose
+                    onTriggered: menu.closeDesktop()
                 }
                 StyledText {
                     visible: menu.kind === "desktop"
                     width: parent.width - 12
-                    x: 6
+                    x: Appearance.padding.normal
                     text: qsTr("Les fenêtres passent sur le bureau voisin")
                     font.pointSize: Appearance.font.size.small
                     wrapMode: Text.WordWrap
@@ -921,131 +1106,219 @@ Window {
                     topPadding: Appearance.padding.small
                     bottomPadding: Appearance.padding.small
                 }
+                // Fenêtres ouvertes.
+                Line {
+                    visible: menu.kind === "app" && (menu.entry.windows?.length ?? 0) > 0
+                    width: body.width
+                }
                 Repeater {
-                    model: menu.kind === "app" ? menu.jumpRows : []
+                    model: menu.kind === "app" ? (menu.entry.windows ?? []) : []
+                    delegate: MenuRow {
+                        required property var modelData
+                        width: body.width
+                        radius: menu.innerRadius
+                        glyph: "web_asset"
+                        glyphColor: Colours.palette.m3primary
+                        label: modelData.title ?? ""
+                        onTriggered: menu.appAction("activate", modelData.hwnd)
+                    }
+                }
+                // Raccourcis de l'application (récents, tâches).
+                Line {
+                    visible: menu.kind === "app" && menu.jumpRows.length > 0
+                    width: body.width
+                }
+                Repeater {
+                    // La séparation finale de la liste est portée par la rangée de boutons.
+                    model: menu.kind === "app" ? menu.jumpRows.slice(0, -1) : []
                     delegate: Item {
                         id: jumpRow
                         required property var modelData
                         width: body.width
-                        height: modelData.kind === "sep" ? 7 : modelData.kind === "header" ? 28 : 38
+                        height: modelData.kind === "sep" ? Appearance.px(9) : modelData.kind === "header" ? Appearance.px(24)
+                            : Appearance.px(32)
                         StyledText {
                             visible: jumpRow.modelData.kind === "header"
                             anchors.fill: parent
-                            anchors.leftMargin: Appearance.spacing.smaller
-                            verticalAlignment: Text.AlignBottom
-                            bottomPadding: Appearance.padding.smaller
+                            anchors.leftMargin: Appearance.padding.normal
+                            verticalAlignment: Text.AlignVCenter
                             text: jumpRow.modelData.text ?? ""
                             font.pointSize: Appearance.font.size.small
+                            font.weight: Font.Medium
                             color: Colours.palette.m3onSurfaceVariant
                             elide: Text.ElideRight
                         }
-                        Rectangle {
+                        Line {
                             visible: jumpRow.modelData.kind === "sep"
-                            anchors.verticalCenter: parent.verticalCenter
                             width: parent.width
-                            height: 1
-                            color: Colours.palette.m3outlineVariant
                         }
-                        StyledRect {
+                        MenuRow {
                             visible: jumpRow.modelData.kind === "item"
                             anchors.fill: parent
-                            radius: Appearance.rounding.small
-                            color: "transparent"
+                            radius: menu.innerRadius
+                            glyph: menu.jumpIcon(jumpRow.modelData.text, jumpRow.modelData.group)
+                            label: jumpRow.modelData.text ?? ""
+                            onTriggered: menu.jumpAction(jumpRow.modelData.c, jumpRow.modelData.i, jumpRow.modelData.text)
+                        }
+                    }
+                }
+                Line {
+                    visible: menu.kind === "app"
+                    width: body.width
+                }
+                // Actions fréquentes en une rangée de boutons.
+                Row {
+                    id: quickRow
+                    visible: menu.kind === "app"
+                    x: Appearance.padding.smaller
+                    width: body.width - 2 * x
+                    spacing: Appearance.px(4)
+                    Repeater {
+                        model: menu.kind === "app" ? menu.quickItems : []
+                        delegate: StyledRect {
+                            id: quick
+                            required property var modelData
+                            function activate() {
+                                menu.appAction(modelData.id);
+                            }
+                            width: (quickRow.width - quickRow.spacing * (menu.quickItems.length - 1)) / menu.quickItems.length
+                            height: Appearance.px(70)
+                            radius: menu.innerRadius
+                            color: Qt.alpha(Colours.palette.m3onSurface, .07)
+                            activeFocusOnTab: true
+                            Accessible.role: Accessible.MenuItem
+                            Accessible.name: modelData.text
+                            Accessible.onPressAction: activate()
+                            Keys.onReturnPressed: activate()
+                            Keys.onEnterPressed: activate()
+                            Keys.onSpacePressed: activate()
+                            FocusRing {
+                                target: quick
+                            }
                             StateLayer {
                                 function onClicked() {
-                                    if (jumpRow.modelData.kind === "item")
-                                        menu.jumpAction(jumpRow.modelData.c, jumpRow.modelData.i, jumpRow.modelData.text);
+                                    quick.activate();
                                 }
                             }
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: Appearance.spacing.smaller
-                                anchors.rightMargin: Appearance.padding.smaller
-                                spacing: Appearance.spacing.smaller
+                            Column {
+                                anchors.centerIn: parent
+                                width: parent.width - Appearance.px(4)
+                                spacing: Appearance.px(2)
                                 MaterialIcon {
-                                    text: "arrow_outward"
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: quick.modelData.icon
+                                    fill: (quick.modelData.id === "favorite" && menu.entry.favorite)
+                                        || (quick.modelData.id === "pin" && menu.entry.pinned) ? 1 : 0
                                     font.pointSize: Appearance.font.size.large
                                     color: Colours.palette.m3primary
                                 }
                                 StyledText {
-                                    Layout.fillWidth: true
-                                    text: jumpRow.modelData.text ?? ""
-                                    font.pointSize: Appearance.font.size.small
+                                    width: parent.width
+                                    // Deux lignes réservées pour tous : même corps dans les quatre langues.
+                                    height: labelMetrics.height * 2
+                                    horizontalAlignment: Text.AlignHCenter
+                                    id: quickLabel
+                                    text: quick.modelData.short
+                                    font.pointSize: Appearance.font.size.small - 1
+                                    wrapMode: Text.WordWrap
+                                    maximumLineCount: 2
                                     elide: Text.ElideRight
+                                    FontMetrics {
+                                        id: labelMetrics
+                                        font: quickLabel.font
+                                    }
                                 }
                             }
-                        }
-                    }
-                }
-                Repeater {
-                    model: menu.kind === "system" ? menu.systemItems : menu.kind === "app" ? menu.appItems : []
-                    delegate: StyledRect {
-                        id: row
-                        required property var modelData
-                        width: body.width
-                        height: Appearance.px(38)
-                        radius: Appearance.rounding.small
-                        color: "transparent"
-                        StateLayer {
-                            function onClicked() {
-                                if (menu.kind === "system") {
-                                    menu.visible = false;
-                                    if (row.modelData.id === "run")
-                                        Bridge.navigate("palette");
-                                    else if (row.modelData.id === "winjets")
-                                        Bridge.action("settings", {
-                                            section: "winjets"
-                                        });
-                                    else
-                                        Bridge.action("systemAction", {
-                                            id: row.modelData.id
-                                        });
-                                } else
-                                    menu.appAction(row.modelData.id);
+                            HoverHandler {
+                                id: quickHover
                             }
-                        }
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: Appearance.spacing.smaller
-                            anchors.rightMargin: Appearance.padding.smaller
-                            spacing: Appearance.spacing.smaller
-                            MaterialIcon {
-                                text: row.modelData.icon
-                                font.pointSize: Appearance.font.size.large
-                                color: row.modelData.id === "stop" ? Colours.palette.m3error : Colours.palette.m3primary
-                            }
-                            StyledText {
-                                Layout.fillWidth: true
-                                text: row.modelData.text
-                                font.pointSize: Appearance.font.size.small
-                                elide: Text.ElideRight
+                            ShellToolTip {
+                                visible: quickHover.hovered
+                                delay: 500
+                                text: quick.modelData.text
                             }
                         }
                     }
                 }
+                Item {
+                    visible: menu.kind === "app"
+                    width: 1
+                    height: Appearance.px(2)
+                }
                 Repeater {
-                    model: menu.kind === "app" ? (menu.entry.windows ?? []) : []
-                    delegate: StyledRect {
-                        id: windowRow
+                    model: menu.kind === "system" ? menu.groupedSystemItems : []
+                    delegate: Column {
+                        id: systemRow
                         required property var modelData
                         width: body.width
-                        height: Appearance.px(36)
-                        radius: Appearance.rounding.small
-                        color: "transparent"
-                        StateLayer {
-                            function onClicked() {
-                                menu.appAction("activate", windowRow.modelData.hwnd);
-                            }
+                        Line {
+                            visible: systemRow.modelData.title !== ""
+                            width: parent.width
                         }
                         StyledText {
-                            anchors.fill: parent
-                            anchors.leftMargin: Appearance.spacing.smaller
-                            verticalAlignment: Text.AlignVCenter
-                            text: windowRow.modelData.title
+                            visible: systemRow.modelData.title !== ""
+                            x: Appearance.padding.normal
+                            height: Appearance.px(20)
+                            text: systemRow.modelData.title
                             font.pointSize: Appearance.font.size.small
-                            elide: Text.ElideRight
+                            font.weight: Font.Medium
                             color: Colours.palette.m3onSurfaceVariant
                         }
+                        MenuRow {
+                            width: parent.width
+                            height: Appearance.px(30)
+                            radius: menu.innerRadius
+                            glyph: systemRow.modelData.icon
+                            label: systemRow.modelData.text
+                            onTriggered: menu.systemAction(systemRow.modelData.id)
+                        }
+                    }
+                }
+                Repeater {
+                    model: menu.kind === "app" ? menu.listItems : []
+                    delegate: MenuRow {
+                        required property var modelData
+                        width: body.width
+                        height: Appearance.px(32)
+                        radius: menu.innerRadius
+                        glyph: modelData.icon
+                        label: modelData.text
+                        onTriggered: menu.appAction(modelData.id)
+                    }
+                }
+                // Réduire / agrandir : une rangée compacte.
+                Row {
+                    visible: menu.kind === "app" && menu.stateItems.length > 0
+                    width: body.width
+                    Repeater {
+                        model: menu.kind === "app" ? menu.stateItems : []
+                        delegate: MenuRow {
+                            required property var modelData
+                            width: body.width / 2
+                            height: Appearance.px(32)
+                            radius: menu.innerRadius
+                            glyph: modelData.icon
+                            label: modelData.text
+                            onTriggered: menu.appAction(modelData.id)
+                        }
+                    }
+                }
+                // Fermeture, à part, en couleur d'erreur.
+                Line {
+                    visible: menu.kind === "app" && menu.closingItems.length > 0
+                    width: body.width
+                }
+                Repeater {
+                    model: menu.kind === "app" ? menu.closingItems : []
+                    delegate: MenuRow {
+                        required property var modelData
+                        width: body.width
+                        height: Appearance.px(32)
+                        radius: menu.innerRadius
+                        glyph: modelData.icon
+                        label: modelData.text
+                        danger: true
+                        onTriggered: menu.appAction(modelData.id)
                     }
                 }
                 Item {
@@ -1077,7 +1350,7 @@ Window {
                     height: visible ? menu.taskHeaderHeight : 0
                     StyledText {
                         anchors.left: parent.left
-                        anchors.leftMargin: Appearance.padding.large
+                        anchors.leftMargin: Appearance.padding.smaller
                         anchors.verticalCenter: parent.verticalCenter
                         text: qsTr("Application")
                         font.pointSize: Appearance.font.size.small
@@ -1123,7 +1396,7 @@ Window {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: sortHead.modelData.text
                                     font.pointSize: Appearance.font.size.small
-                                    color: sortHead.active ? Colours.palette.m3primary : Colours.palette.m3onSurfaceVariant
+                                    color: sortHead.active ? Colours.palette.m3onSurface : Colours.palette.m3onSurfaceVariant
                                 }
                             }
                         }
@@ -1134,7 +1407,8 @@ Window {
                     objectName: "runningList"
                     visible: menu.kind === "running"
                     width: body.width
-                    height: visible ? Math.min(runningList.contentHeight, Math.max(menu.taskRowHeight, menu.maxWindowHeight - 28 - y)) : 0
+                    height: visible ? Math.min(runningList.contentHeight,
+                        Math.max(menu.taskRowHeight, menu.maxWindowHeight - 2 * menu.pad - y)) : 0
                     HoverHandler {
                         onHoveredChanged: menu.rowsHeld = hovered
                     }
@@ -1415,53 +1689,6 @@ Window {
                                         }
                                     }
                                 }
-                            }
-                        }
-                    }
-                    // Fondu doux aux bords : seulement s'il reste du contenu dans cette direction (aucune barre de défilement).
-                    Rectangle {
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        height: menu.taskFadeHeight
-                        opacity: runningList.atYBeginning ? 0 : 1
-                        visible: opacity > 0
-                        gradient: Gradient {
-                            GradientStop {
-                                position: 0
-                                color: menu.panelColor
-                            }
-                            GradientStop {
-                                position: 1
-                                color: Qt.alpha(menu.panelColor, 0)
-                            }
-                        }
-                        Behavior on opacity {
-                            Anim {
-                                duration: Appearance.anim.durations.small
-                            }
-                        }
-                    }
-                    Rectangle {
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-                        height: menu.taskFadeHeight
-                        opacity: runningList.atYEnd ? 0 : 1
-                        visible: opacity > 0
-                        gradient: Gradient {
-                            GradientStop {
-                                position: 0
-                                color: Qt.alpha(menu.panelColor, 0)
-                            }
-                            GradientStop {
-                                position: 1
-                                color: menu.panelColor
-                            }
-                        }
-                        Behavior on opacity {
-                            Anim {
-                                duration: Appearance.anim.durations.small
                             }
                         }
                     }

@@ -44,6 +44,16 @@ StyledRect {
     }
 
     objectName: "dockTrayIcon"
+    activeFocusOnTab: true
+    Accessible.role: Accessible.Button
+    Accessible.name: label || tip
+    Accessible.onPressAction: send("left")
+    Keys.onReturnPressed: send("left")
+    Keys.onEnterPressed: send("left")
+    Keys.onMenuPressed: send("right")
+    FocusRing {
+        target: parent
+    }
     implicitWidth: Appearance.px(36)
     implicitHeight: Appearance.px(36)
     radius: Appearance.rounding.normal

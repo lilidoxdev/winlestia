@@ -25,6 +25,18 @@ Item {
     signal resultChosen(var entry)
     signal dashboardRequested
 
+    // Les pages se partagent la hauteur disponible (40 à 48 px) pour qu'aucune ne soit coupée à mi-hauteur.
+    readonly property int groupGap: Appearance.spacing.small * 2 + 1
+    readonly property real itemHeight: {
+        const pages = SettingsIndex.pages;
+        let breaks = 0;
+        for (let i = 1; i < pages.length; i++)
+            if (pages[i].group !== pages[i - 1].group)
+                breaks++;
+        const free = navFlick.height - breaks * (groupGap + 2) - (pages.length - 1) * 2 - ringInset * 2;
+        return Math.max(40, Math.min(compact && !wide ? 52 : 48, Math.floor(free / pages.length)));
+    }
+
     function fold(s: var): string {
         return String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[’‘]/g, "'").toLowerCase();
     }
@@ -269,7 +281,7 @@ Item {
                             Item {
                                 visible: slot.index > 0 && SettingsIndex.pages[slot.index - 1].group !== slot.modelData.group
                                 width: parent.width
-                                height: visible ? Appearance.spacing.normal * 2 + 1 : 0
+                                height: visible ? nav.groupGap : 0
 
                                 Rectangle {
                                     anchors.centerIn: parent
@@ -282,6 +294,8 @@ Item {
                             SettingsNavItem {
                                 objectName: "prefsPage" + slot.index
                                 width: parent.width
+                                implicitHeight: nav.itemHeight
+                                iconSize: nav.itemHeight - 8
                                 icon: slot.modelData.icon
                                 title: slot.modelData.title
                                 subtitle: slot.modelData.subtitle
@@ -376,7 +390,7 @@ Item {
                         elide: Text.ElideRight
                         text: SettingsIndex.pages[hit.modelData.page].title + "  ›  " + hit.modelData.section
                         font.pointSize: Appearance.font.size.small
-                        color: Colours.palette.m3outline
+                        color: Colours.palette.m3outlineText
                     }
                 }
             }

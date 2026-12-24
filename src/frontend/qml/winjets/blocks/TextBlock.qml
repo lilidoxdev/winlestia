@@ -76,7 +76,7 @@ Item {
         }
     }
     readonly property bool motionOk: !Bridge.reducedEffects && block.visible && (!block.host || block.host.live)
-    readonly property int dMedium: Bridge.reducedEffects ? 0 : (WinjetTheme.motionMedium || 220)
+    readonly property int dMedium: Bridge.reducedEffects ? 0 : (WinjetTheme.motionMedium)
 
     // Première famille à chasse fixe réellement installée (Appearance.font.family.mono n'est pas garantie sur la machine).
     readonly property string monoFamily: {
@@ -142,8 +142,12 @@ Item {
 
     // Fondu enchaîné au changement de texte : l'ancien texte s'efface en glissant de 4 px, le nouveau arrive en sens inverse.
     property string previous: ""
+    function shape(value: string): string {
+        return value.replace(/[0-9]+([.,][0-9]+)?/g, "0");
+    }
     onContentChanged: {
-        if (motionOk && previous !== "" && content !== previous) {
+        // Seuls des chiffres ont changé (mesure périodique) : pas de fondu.
+        if (motionOk && previous !== "" && shape(content) !== shape(previous)) {
             ghost.text = previous;
             swap.restart();
         }
@@ -180,7 +184,8 @@ Item {
             from: 0
             to: 1
             duration: block.dMedium
-            easing.type: Easing.OutCubic
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Appearance.anim.curves.standardDecel
         }
         NumberAnimation {
             target: slide
@@ -188,7 +193,8 @@ Item {
             from: 4 * block.sc
             to: 0
             duration: block.dMedium
-            easing.type: Easing.OutCubic
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Appearance.anim.curves.standardDecel
         }
         NumberAnimation {
             target: ghost
@@ -196,7 +202,8 @@ Item {
             from: 1
             to: 0
             duration: block.dMedium
-            easing.type: Easing.OutCubic
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Appearance.anim.curves.standardDecel
         }
         NumberAnimation {
             target: ghostSlide
@@ -204,7 +211,8 @@ Item {
             from: 0
             to: -4 * block.sc
             duration: block.dMedium
-            easing.type: Easing.OutCubic
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Appearance.anim.curves.standardDecel
         }
     }
 

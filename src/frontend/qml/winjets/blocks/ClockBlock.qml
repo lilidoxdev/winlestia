@@ -29,10 +29,11 @@ Item {
     }
     readonly property bool ticking: seconds && visible && (!host || host.live)
     property double stamp: Time.date.getTime()
+    readonly property string lang: Bridge.language || "en"
     readonly property string zone: spec && spec.timezone ? Bridge.winjets.renderText(spec.timezone, ctx) : ""
-    readonly property var parts: Bridge.winjets.clockInfo(zone, pattern, stamp)
-    readonly property var secParts: Bridge.winjets.clockInfo(zone, "ss", stamp)
-    readonly property var apParts: Bridge.winjets.clockInfo(zone, "AP", stamp)
+    readonly property var parts: Bridge.winjets.clockInfo(zone, pattern, stamp, lang)
+    readonly property var secParts: Bridge.winjets.clockInfo(zone, "ss", stamp, lang)
+    readonly property var apParts: Bridge.winjets.clockInfo(zone, "AP", stamp, lang)
     readonly property string trail: secSplit ? ":" + secParts.text : hasAp ? " " + apParts.text : ""
     // Chiffres d'affichage : 72 à 96 px selon la hauteur disponible, graisse légère, interlettrage serré.
     readonly property real fitPx: Math.max(16 * sc, Math.min(96 * sc, block.height * 0.74))
@@ -113,16 +114,18 @@ Item {
                 property: "opacity"
                 from: 0
                 to: 1
-                duration: Bridge.reducedEffects ? 0 : (WinjetTheme.motionMedium || 220)
-                easing.type: Easing.OutCubic
+                duration: Bridge.reducedEffects ? 0 : (WinjetTheme.motionMedium)
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Appearance.anim.curves.standardDecel
             }
             NumberAnimation {
                 target: mainShift
                 property: "y"
                 from: 4 * block.sc
                 to: 0
-                duration: Bridge.reducedEffects ? 0 : (WinjetTheme.motionMedium || 220)
-                easing.type: Easing.OutCubic
+                duration: Bridge.reducedEffects ? 0 : (WinjetTheme.motionMedium)
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Appearance.anim.curves.standardDecel
             }
         }
         transform: Translate {

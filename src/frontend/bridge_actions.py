@@ -15,6 +15,10 @@ class ActionMixin:
         if hasattr(args, 'toVariant'):
             args = args.toVariant()
         args = args or {}
+        if name == 'bookmarksDeleteInBrowser' and not args.get('confirmSync'):
+            # Oublie l'erreur connue ici pour que la prochaine réponse « sync » soit vue comme un changement, sans signal
+            # maintenant (il refermerait la demande en cours).
+            self._state['bookmarks'] = {k: v for k, v in (self._state.get('bookmarks') or {}).items() if k != 'error'}
         if name in (
             'palette',
             'settings',
@@ -40,7 +44,7 @@ class ActionMixin:
             self._state.setdefault('settings', {}).update(
                 dockBar=list(args.get('bar') or []), dockDrawer=list(args.get('drawer') or [])
             )
-            self.changed.emit()
+            self.notify('settingsChanged')
         if name == 'customTheme':
             self._state.setdefault('settings', {}).update(
                 themeMode='custom',
@@ -48,7 +52,7 @@ class ActionMixin:
                 customGlass=bool(args.get('glass')),
                 customGlassOpacity=args.get('opacity', 0.12),
             )
-            self.changed.emit()
+            self.notify('settingsChanged')
             self.frameChanged.emit()
         if name == 'theme':
             self._state.setdefault('settings', {})['themeMode'] = self._theme_pending = (
@@ -57,32 +61,35 @@ class ActionMixin:
             QTimer.singleShot(2500, self.theme_pending_expire)
             if args.get('mode') != 'auto':
                 self._dark = bool(args.get('dark'))
-            self.changed.emit()
+            self.notify('settingsChanged')
             self.frameChanged.emit()
         if name == 'preference' and args.get('key') == 'dictationKey':
             self._state.setdefault('settings', {})['dictationKey'] = int(args.get('value', 0xA5))
-            self.changed.emit()
+            self.notify('settingsChanged')
         if name == 'preference' and args.get('key') == 'pillEdge' and args.get('value') in ('top', 'right', 'bottom', 'left'):
             self._state.setdefault('settings', {})['pillEdge'] = args['value']
-            self.changed.emit()
+            self.notify('settingsChanged')
         if name == 'preference' and args.get('key') == 'pillPos':
             self._state.setdefault('settings', {})['pillPos'] = max(0.0, min(1.0, float(args.get('value', 1))))
-            self.changed.emit()
+            self.notify('settingsChanged')
         if name == 'preference' and args.get('key') == 'bookmarksIconSize':
             self._state.setdefault('settings', {})['bookmarksIconSize'] = max(32, min(72, round(float(args.get('value', 48)))))
-            self.changed.emit()
+            self.notify('settingsChanged')
         if name == 'preference' and args.get('key') == 'dockAutoHide':
             self._state.setdefault('settings', {})['dockAutoHide'] = bool(args.get('enabled', True))
-            self.changed.emit()
+            self.notify('settingsChanged')
         if name == 'preference' and args.get('key') == 'dockFloating':
             self._state.setdefault('settings', {})['dockFloating'] = bool(args.get('enabled', False))
-            self.changed.emit()
+            self.notify('settingsChanged')
         if name == 'preference' and args.get('key') == 'uiScalePercent':
             self._state.setdefault('settings', {})['uiScalePercent'] = clamp_multiplier(args.get('value', 100))
-            self.changed.emit()
+            self.notify('settingsChanged')
         if name == 'preference' and args.get('key') == 'dockScale':
             self._state.setdefault('settings', {})['dockScale'] = max(75, min(150, round(float(args.get('value', 100)))))
-            self.changed.emit()
+            self.notify('settingsChanged')
+        if name == 'preference' and args.get('key') == 'glassStyle':
+            self._state.setdefault('settings', {})['glassStyle'] = str(args.get('value', ''))
+            self.notify('settingsChanged')
         if name == 'preference' and args.get('key') in ('glassOpacity', 'frameThickness'):
             key = args['key']
             value = (
@@ -91,7 +98,7 @@ class ActionMixin:
                 else max(0.02, min(0.95, float(args.get('value', 0.95))))
             )
             self._state.setdefault('settings', {})[key] = value
-            self.changed.emit()
+            self.notify('settingsChanged')
             self.frameChanged.emit()
         if name in ('sessionVolume', 'deviceVolume'):
             self._pending_audio[(name, args.get('id', ''))] = (float(args.get('value', 0)), time.monotonic() + 1.5)
@@ -102,11 +109,13 @@ class ActionMixin:
             for row in self._state.get('controls', {}).get('displays', []):
                 if row.get('id') == args['id']:
                     row['value'] = float(args.get('value', 0))
-            self.changed.emit()
+            self.notify('controlsChanged')
         elif name in ('volume', 'brightness'):
             self._pending_controls[name] = (float(args.get('value', 0)), time.monotonic() + 1.5)
             self._state.setdefault('controls', {})[name] = float(args.get('value', 0))
-            self.changed.emit()
+            self.notify('controlsChanged')
+        if name in self.LAUNCHES:
+            self.foreground.forget()
         if self.args.backend_pid:
             user32.AllowSetForegroundWindow(self.args.backend_pid)
         request = {'command': name, 'args': args}
@@ -116,6 +125,13 @@ class ActionMixin:
         else:
             self.client.commands.put(request)
         kernel32.SetEvent(self.client.wakeup)
+
+    # Lancements depuis un panneau : la destination prend le premier plan, l'ancienne fenêtre n'est plus à rendre.
+    LAUNCHES = frozenset((
+        'launch', 'activate', 'paletteRun', 'fileOpen', 'openFiles', 'explorerOpen', 'explorerFolder', 'openRecycleBin',
+        'openBluetooth', 'wifiSettings', 'wifiPortal', 'lockSettings', 'linkOpenInbox', 'socialOpen', 'bookmarksOpen',
+        'dockApp', 'toolRun', 'website', 'reveal', 'raiseMedia', 'trayClick', 'desktopSwitch', 'desktopNew', 'overviewAct',
+    ))
 
     @Slot(str)
     def navigate(self, mode):
@@ -133,6 +149,12 @@ class ActionMixin:
             self.searchChanged.emit()
         was = self.mode
         self.mode = mode.split(':', 1)[0]
+        if mode == 'close':
+            self.foreground.forget()  # seule dismissPanel rend la fenêtre, avant d'arriver ici
+        else:
+            self.foreground.remember()
+            if self.mode == 'palette' and was != 'palette':
+                self._palette_fresh = True
         self.navigationRequested.emit(mode)
         self.palette_lifecycle(was)
         if mode == 'close':
@@ -231,21 +253,50 @@ class ActionMixin:
         self.client.subscription['epoch'] = self.navigation_epoch
         was = self.mode
         self.mode = 'dashboard'
+        self.foreground.remember()
         self.top_seen = False
         self.opening_until = time.monotonic() + 0.8
         self.tabRequested.emit(index)
         self.palette_lifecycle(was)
 
+    # Windows peut refuser requestActivate face à un jeu : premier plan forcé, vérifié, avec un nombre borné d'essais (ms).
+    ACTIVATE_DELAYS = (30, 80, 150, 250, 400)
+
     @Slot()
     def activate(self):
         if self.top:
-            self.top.requestActivate()
+            self._activation += 1
+            self._activate_step(self._activation, 0, self.foreground.api.foreground())
+
+    def _activate_step(self, generation, attempt, before):
+        if generation != self._activation or not self.top or (attempt and self.mode == 'close'):
+            return
+        api = self.foreground.api
+        current = api.foreground()
+        # L'utilisateur est passé à autre chose entre deux essais : son premier plan n'est pas repris.
+        if current and current != before and api.pid(current) not in self.foreground.own:
+            return
+        self.top.requestActivate()
+        if self.top.isVisible():
+            hwnd = int(self.top.winId())
+            api.force(hwnd)
+            if api.foreground() == hwnd:
+                return
+        if attempt < len(self.ACTIVATE_DELAYS):
             QTimer.singleShot(
-                80,
-                lambda: (
-                    self.top.requestActivate() if self.mode != 'close' and self.top and self.top.isVisible() else None
-                ),
+                self.ACTIVATE_DELAYS[attempt], lambda: self._activate_step(generation, attempt + 1, before)
             )
+
+    # Fermeture voulue (Échap, second appui sur Win, clic dehors) : la fenêtre précédente retrouve le premier plan.
+    @Slot()
+    def dismissPanel(self):
+        self.foreground.restore()
+        self.closePanel()
+
+    @Slot()
+    def dockDismiss(self):
+        self.foreground.restore()
+        self.dock_peek_clear()
 
     @Slot()
     def revealDock(self):

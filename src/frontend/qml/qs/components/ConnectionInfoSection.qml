@@ -18,7 +18,7 @@ ColumnLayout {
 
     StyledText {
         text: root.deviceDetails?.ipAddress || qsTr("Non disponible")
-        color: Colours.palette.m3outline
+        color: Colours.palette.m3outlineText
         font.pointSize: Appearance.font.size.small
     }
 
@@ -29,7 +29,7 @@ ColumnLayout {
 
     StyledText {
         text: root.deviceDetails?.subnet || qsTr("Non disponible")
-        color: Colours.palette.m3outline
+        color: Colours.palette.m3outlineText
         font.pointSize: Appearance.font.size.small
     }
 
@@ -40,7 +40,7 @@ ColumnLayout {
 
     StyledText {
         text: root.deviceDetails?.gateway || qsTr("Non disponible")
-        color: Colours.palette.m3outline
+        color: Colours.palette.m3outlineText
         font.pointSize: Appearance.font.size.small
     }
 
@@ -52,7 +52,7 @@ ColumnLayout {
     StyledText {
         text: (root.deviceDetails && root.deviceDetails.dns && root.deviceDetails.dns.length > 0) ? root.deviceDetails.dns.join(", ")
             : qsTr("Non disponible")
-        color: Colours.palette.m3outline
+        color: Colours.palette.m3outlineText
         font.pointSize: Appearance.font.size.small
         wrapMode: Text.Wrap
         Layout.maximumWidth: parent.width

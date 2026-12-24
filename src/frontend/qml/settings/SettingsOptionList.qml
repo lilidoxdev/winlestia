@@ -86,7 +86,8 @@ ColumnLayout {
                 Image {
                     id: appIcon
 
-                    readonly property string url: (opt.modelData.iconKey ?? "") !== "" ? Bridge.iconUrl(opt.modelData.iconKey, Bridge.iconRevision) : ""
+                    readonly property string url: (opt.modelData.iconKey ?? "") !== ""
+                        ? Bridge.iconUrl(opt.modelData.iconKey, Bridge.iconRevision) : ""
 
                     visible: status === Image.Ready
                     Layout.preferredWidth: visible ? 24 : 0
@@ -122,7 +123,7 @@ ColumnLayout {
                         elide: Text.ElideRight
                         text: opt.modelData.hint ?? ""
                         font.pointSize: Appearance.font.size.small
-                        color: Colours.palette.m3outline
+                        color: Colours.palette.m3outlineText
                     }
                 }
 

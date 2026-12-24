@@ -64,7 +64,7 @@ Item {
 
             StyledText {
                 text: qsTr("Ce dossier est vide")
-                color: Colours.palette.m3outline
+                color: Colours.palette.m3outlineText
                 font.pointSize: Appearance.font.size.large
                 font.weight: 500
             }

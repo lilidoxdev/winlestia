@@ -13,13 +13,13 @@ QtObject {
         Bridge.usageRef(wanted);
     }
     readonly property real gpuTemp: Bridge.performance.gpuTemp ?? NaN
-    readonly property real gpuPerc: (Bridge.performance.gpu ?? 0) / 100
+    readonly property real gpuPerc: Math.round(Bridge.performance.gpu ?? 0) / 100
     readonly property real cpuTemp: Bridge.performance.cpuTemp ?? NaN
     readonly property string cpuTempSource: Bridge.performance.cpuTempSource ?? ""
-    readonly property real cpuPerc: (Bridge.performance.cpu ?? 0) / 100
-    readonly property real memPerc: Bridge.performance.memPercent ?? 0
+    readonly property real cpuPerc: Math.round(Bridge.performance.cpu ?? 0) / 100
+    readonly property real memPerc: Math.round((Bridge.performance.memPercent ?? 0) * 100) / 100
     readonly property real memUsed: Bridge.performance.memUsedKiB ?? 0
-    readonly property real storagePerc: Bridge.performance.diskPercent ?? 0
+    readonly property real storagePerc: Math.round((Bridge.performance.diskPercent ?? 0) * 100) / 100
     readonly property real storageUsed: Bridge.performance.diskUsedKiB ?? 0
     readonly property string lang: Bridge.language || "en"
     function fmtKib(value, decimals) {

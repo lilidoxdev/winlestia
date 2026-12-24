@@ -2,6 +2,8 @@
 from __future__ import annotations
 import app_state
 import os
+import run_targets
+import threading
 from PySide6.QtCore import QTimer, Slot
 from search import emoji_choices, palette_search, settings_uri_known
 
@@ -89,7 +91,7 @@ class PaletteMixin:
         if kind == 'navigate':
             self.navigate(key)
         elif kind == 'calc':
-            self.closePanel()
+            self.dismissPanel()  # rien n'est lancé : la fenêtre précédente retrouve la main
             self.action('copyText', {'text': value['name'][2:]})
         elif kind == 'autocomplete':
             self.prefillPalette(key)
@@ -99,10 +101,10 @@ class PaletteMixin:
             if key in ('shutdown', 'restart', 'logout', 'lock', 'sleep', 'hibernate'):
                 self.sessionRequested.emit(key)
         elif kind == 'wallpaper':
-            self.closePanel()
+            self.dismissPanel()
             self.setWallpaper(key)
         elif kind == 'emoji':
-            self.closePanel()
+            self.dismissPanel()
             self.action('copyText', {'text': key})
         elif kind == 'window':
             hwnd = value.get('hwnd')
@@ -112,11 +114,12 @@ class PaletteMixin:
         elif kind == 'setting':
             if settings_uri_known(key):
                 self.closePanel()
-                try:
-                    os.startfile(key)
-                except OSError:
-                    # Fichier introuvable ou sans application associée : rien à ouvrir.
-                    pass
+                self.start_target(key)
+        elif kind == 'run':
+            # Commande avec arguments : seulement celle que la dernière recherche a proposée, sans interpréteur.
+            if run_targets.offered(key):
+                self.closePanel()
+                self.start_target(key, str(value.get('arguments', '')))
         elif kind == 'file':
             # Le backend retrouve le chemin dans son dernier résultat ; seuls une génération et un index repartent
             # (mis en file avant la fermeture du panneau, qui annule la recherche).
@@ -124,23 +127,59 @@ class PaletteMixin:
                 self.action('fileOpen', {'gen': value['gen'], 'index': value.get('index', -1)})
                 self.closePanel()
         else:
-            self.closePanel()
+            # Son et capture n'ouvrent que nos propres surfaces, un genre inconnu n'ouvre rien : la fenêtre
+            # précédente reste celle à retrouver.
+            if kind in ('app', 'systemRecent', 'quickTab', 'website', 'web') or (
+                kind == 'command' and key not in ('audio', 'capture')
+            ):
+                self.closePanel()
+            else:
+                self.dismissPanel()
             self.action('paletteRun', {'kind': kind, 'id': key, 'query': self.query})
+
+    def palette_field(self):
+        def visit(item):
+            if item.objectName() == 'paletteQuery':
+                return item
+            return next((found for found in map(visit, item.childItems()) if found is not None), None)
+
+        return visit(self.top.contentItem()) if self.top else None
+
+    # Texte à chercher à l'ouverture : le champ n'est vidé qu'une fois par ouverture, la frappe déjà saisie reste.
+    @Slot(result=str)
+    def beginPalette(self):
+        field = self.palette_field()
+        if field is None:
+            return ''
+        if self._palette_fresh:
+            self._palette_fresh = False
+            field.setProperty('text', '')
+        return field.property('text') or ''
+
+    def start_target(self, target, arguments=''):
+        """Ouvre une cible en tâche de fond : un partage réseau injoignable ne doit pas figer l'interface."""
+
+        def run():
+            try:
+                # Dossier : séparateur final, sinon ShellExecute peut lancer un « dossier.exe » voisin.
+                opened = os.path.join(target, '') if os.path.isdir(target) else target
+                os.startfile(opened, 'open', arguments, os.path.expanduser('~'))
+            except OSError:
+                # Fichier introuvable ou sans application associée : rien à ouvrir.
+                pass
+
+        threading.Thread(target=run, daemon=True).start()
 
     @Slot()
     def focusPalette(self):
-        def visit(item):
-            if item.objectName() == 'paletteQuery':
-                item.setProperty('text', '')
-                item.forceActiveFocus()
-                return True
-            return any(visit(child) for child in item.childItems())
-
-        if self.top:
-            visit(self.top.contentItem())
+        self.beginPalette()
+        field = self.palette_field()
+        if field is not None:
+            field.forceActiveFocus()
 
     @Slot(str)
     def prefillPalette(self, text):
+        self._palette_fresh = False  # le texte imposé n'est pas à vider
         def visit(item):
             if item.objectName() == 'paletteQuery':
                 item.setProperty('text', text)

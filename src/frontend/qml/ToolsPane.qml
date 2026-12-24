@@ -136,7 +136,7 @@ Item {
                 StyledText {
                     text: qsTr("Des outils à portée de main")
                     font.pointSize: Appearance.font.size.small
-                    color: Colours.palette.m3outline
+                    color: Colours.palette.m3onSurfaceVariant
                 }
             }
             Item {
@@ -145,7 +145,7 @@ Item {
             IconButton {
                 icon: "close"
                 type: IconButton.Text
-                onClicked: Bridge.closePanel()
+                onClicked: Bridge.dismissPanel()
             }
         }
         RowLayout {
@@ -169,6 +169,27 @@ Item {
             id: scroll
             Layout.fillWidth: true
             Layout.fillHeight: true
+            // Fondu discret tant qu'il reste du contenu en bas (même motif que le menu du dock).
+            Rectangle {
+                objectName: "moreFade"
+                parent: scroll
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: Appearance.px(32)
+                z: 1
+                visible: !scroll.atYEnd
+                gradient: Gradient {
+                    GradientStop {
+                        position: 0
+                        color: Qt.alpha(Colours.surfaceBase, 0)
+                    }
+                    GradientStop {
+                        position: 1
+                        color: Qt.alpha(Colours.surfaceBase, .96)
+                    }
+                }
+            }
             clip: true
             contentWidth: width
             contentHeight: cardsGrid.implicitHeight
@@ -190,7 +211,7 @@ Item {
                         Layout.fillWidth: true
                         implicitHeight: Appearance.px(112)
                         radius: Appearance.rounding.large
-                        color: Colours.palette.m3surfaceContainer
+                        color: Qt.alpha(Colours.palette.m3onSurface, 0.06)
                         StateLayer {
                             function onClicked() {
                                 if (card.modelData.nav)
@@ -223,7 +244,7 @@ Item {
                                     Layout.fillWidth: true
                                     text: qsTr(card.modelData.description)
                                     font.pointSize: Appearance.font.size.small
-                                    color: Colours.palette.m3outline
+                                    color: Colours.palette.m3onSurfaceVariant
                                     wrapMode: Text.Wrap
                                 }
                             }

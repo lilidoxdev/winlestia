@@ -77,7 +77,7 @@ LockCard {
         StyledText {
             anchors.horizontalCenter: parent.horizontalCenter
             text: qsTr("Aucune notification")
-            color: Colours.palette.m3outline
+            color: Colours.palette.m3outlineText
         }
     }
 }

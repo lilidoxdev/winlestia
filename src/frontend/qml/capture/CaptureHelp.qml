@@ -10,7 +10,8 @@ StyledRect {
 
     readonly property var rows: [{
             keys: "V R O L A P H T N B S C",
-            text: qsTr("Outils : sélection, rectangle, ellipse, ligne, flèche, crayon, surligneur, texte, étape, flou, projecteur, recadrer")
+            text: qsTr(
+                "Outils : sélection, rectangle, ellipse, ligne, flèche, crayon, surligneur, texte, étape, flou, projecteur, recadrer")
         }, {
             keys: qsTr("Maj"),
             text: qsTr("Contraindre : carré, cercle, angles de 45°")

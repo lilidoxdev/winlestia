@@ -19,6 +19,4 @@ StyledSwitch StyledSwitch.qml
 StyledTextField StyledTextField.qml
 SwitchRow SwitchRow.qml
 TextButton TextButton.qml
-ToggleButton ToggleButton.qml
 ToggleRow ToggleRow.qml
-Tooltip Tooltip.qml

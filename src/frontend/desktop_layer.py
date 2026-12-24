@@ -576,7 +576,6 @@ class DesktopLayer(QObject):
         path = QPainterPath()
         path.addRoundedRect(QRectF(0, 0, window.width(), window.height()), radius, radius)
         self.glass.apply(hwnd, path, window.devicePixelRatio(), opacity, (window.x(), window.y()))
-        self._stack(hwnd)  # BackdropUpdate relève carte et hôtes (HWND_TOP) : on les repose au fond, hôtes sous la carte
 
     def set_editing(self, editing):
         # Sortie différée : les overlays (grille) restent EDIT_FADE_MS pour le fondu, les cartes ne repassent dessous qu'ensuite.

@@ -53,6 +53,31 @@ Item {
                 readonly property bool active: index === root.current
                 width: pill.width + 8
                 height: root.implicitHeight
+                readonly property string title: (root.info.names && root.info.names[index]) || qsTr("Bureau %1").arg(index + 1)
+                function activate() {
+                    Bridge.action("desktopSwitch", {
+                        index: index
+                    });
+                }
+                function openMenu() {
+                    if (root.count > 1)
+                        root.menuRequested(cell, {
+                            index: index,
+                            name: (root.info.names && root.info.names[index]) || "",
+                            canClose: true
+                        });
+                }
+                activeFocusOnTab: true
+                Accessible.role: Accessible.Button
+                Accessible.name: title
+                Accessible.onPressAction: activate()
+                Keys.onReturnPressed: activate()
+                Keys.onEnterPressed: activate()
+                Keys.onSpacePressed: activate()
+                Keys.onMenuPressed: openMenu()
+                FocusRing {
+                    target: cell
+                }
                 Rectangle {
                     id: pill
                     anchors.centerIn: parent
@@ -78,23 +103,17 @@ Item {
                     cursorShape: Qt.PointingHandCursor
                 }
                 TapHandler {
-                    onTapped: Bridge.action("desktopSwitch", {
-                        index: cell.index
-                    })
+                    onTapped: cell.activate()
                 }
                 TapHandler {
                     acceptedButtons: Qt.RightButton
                     enabled: root.count > 1
-                    onTapped: root.menuRequested(cell, {
-                        index: cell.index,
-                        name: (root.info.names && root.info.names[cell.index]) || "",
-                        canClose: true
-                    })
+                    onTapped: cell.openMenu()
                 }
                 ShellToolTip {
                     visible: hover.hovered && !root.menuOpen
                     delay: 400
-                    text: (root.info.names && root.info.names[cell.index]) || qsTr("Bureau %1").arg(cell.index + 1)
+                    text: cell.title
                 }
             }
         }

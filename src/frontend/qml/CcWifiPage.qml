@@ -173,8 +173,8 @@ Item {
         first: index === 0
         last: index === count - 1
         selected: open
-        headerHeight: head.implicitHeight + 24
-        implicitHeight: head.implicitHeight + 24 + (open ? details.implicitHeight + Appearance.spacing.normal : 0)
+        headerHeight: head.implicitHeight + 2 * Appearance.px(12)
+        implicitHeight: headerHeight + (open ? details.implicitHeight + Appearance.spacing.normal : 0)
         clip: true
         onClicked: root.selected = row.open ? "" : row.ssid
         Behavior on implicitHeight {
@@ -194,6 +194,7 @@ Item {
                 Layout.fillWidth: true
                 spacing: Appearance.spacing.normal
                 Rectangle {
+                    objectName: "ccRowChip"
                     Layout.preferredWidth: Appearance.px(36)
                     Layout.preferredHeight: Appearance.px(36)
                     radius: Appearance.px(18)
@@ -206,6 +207,7 @@ Item {
                     }
                 }
                 ColumnLayout {
+                    objectName: "ccRowText"
                     Layout.fillWidth: true
                     spacing: 0
                     StyledText {
@@ -218,7 +220,7 @@ Item {
                         Layout.fillWidth: true
                         elide: Text.ElideRight
                         font.pointSize: Appearance.font.size.small
-                        color: Colours.palette.m3outline
+                        color: Colours.palette.m3outlineText
                         text: row.connected ? (row.secure ? qsTr("Connecté • Sécurisé") : qsTr("Connecté")) : row.saved ? qsTr("Mémorisé") :
                             row.enterprise ? qsTr("Réseau d’entreprise") : !row.supported ? qsTr("Non pris en charge") : row.secure ?
                             qsTr("Sécurisé") : qsTr("Ouvert")
@@ -306,7 +308,7 @@ Item {
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
                         font.pointSize: Appearance.font.size.small
-                        color: Colours.palette.m3outline
+                        color: Colours.palette.m3outlineText
                         text: row.enterprise ?
                             qsTr("Ce réseau demande une authentification d’entreprise (802.1X). Connectez-vous depuis Windows.") :
                             qsTr("Ce type de réseau n’est pas pris en charge ici.")
@@ -321,7 +323,7 @@ Item {
                             visible: root.busy
                             text: qsTr("Connexion…")
                             font.pointSize: Appearance.font.size.small
-                            color: Colours.palette.m3outline
+                            color: Colours.palette.m3outlineText
                         }
                         TextButton {
                             objectName: "wifiSettings"
@@ -409,7 +411,7 @@ Item {
                     visible: root.notice !== ""
                     Layout.fillWidth: true
                     Layout.bottomMargin: Appearance.spacing.small
-                    implicitHeight: noticeLabel.implicitHeight + 24
+                    implicitHeight: noticeLabel.implicitHeight + 2 * Appearance.px(12)
                     radius: Appearance.px(16)
                     color: Colours.palette.m3surfaceContainer
                     StyledText {
@@ -427,7 +429,7 @@ Item {
                     visible: root.wifi.limited === true && root.listState === "ok"
                     Layout.fillWidth: true
                     Layout.bottomMargin: Appearance.spacing.small
-                    implicitHeight: portalRow.implicitHeight + 24
+                    implicitHeight: portalRow.implicitHeight + 2 * Appearance.px(12)
                     radius: Appearance.px(16)
                     color: Colours.palette.m3secondaryContainer
                     RowLayout {
@@ -466,7 +468,7 @@ Item {
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.Wrap
                         text: root.stateText()
-                        color: Colours.palette.m3outline
+                        color: Colours.palette.m3outlineText
                     }
                     TextButton {
                         objectName: "wifiLocation"

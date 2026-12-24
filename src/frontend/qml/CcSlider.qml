@@ -1,9 +1,10 @@
-// Curseur épais du Centre de contrôle : partie remplie primaire, piste secondaryContainer, icône dans le remplissage, valeur à droite.
+// Curseur du Centre de contrôle : rangée voilée, icône à gauche, piste fine primaire avec poignée, valeur à droite.
 import QtQuick
 import QtQuick.Templates as T
 import qs.components
 import qs.services
 import qs.config
+import "qs/components/controls/keys.js" as KeyNav
 
 T.Slider {
     id: root
@@ -11,8 +12,17 @@ T.Slider {
     property real source: 0
     property bool showValue: true
     property bool iconActive: true
-    readonly property real fillWidth: visualPosition * width
+    property string accessibleName
+    readonly property color dim: Qt.alpha(Colours.palette.m3onSurface, 0.38)
     signal iconClicked
+
+    hoverEnabled: true
+    activeFocusOnTab: true
+    Keys.onPressed: event => KeyNav.slide(root, event)
+    Keys.onReleased: event => KeyNav.release(root, event)
+    onActiveFocusChanged: if (!activeFocus && pressed)
+        pressed = false
+    Accessible.name: accessibleName
 
     implicitHeight: Appearance.px(44)
     implicitWidth: Appearance.px(200)
@@ -25,45 +35,75 @@ T.Slider {
         value: root.source
         when: !root.pressed
     }
+    leftPadding: icon !== "" ? Appearance.px(44) : Appearance.px(14)
+    rightPadding: showValue ? Appearance.px(58) : Appearance.px(14)
     background: Rectangle {
         radius: Appearance.px(14)
-        color: Colours.palette.m3secondaryContainer
-        clip: true
+        color: Qt.alpha(Colours.palette.m3onSurface, !root.enabled ? 0.04 : root.pressed ? 0.11 : root.hovered ? 0.09 : 0.06)
         Rectangle {
-            width: Math.max(root.fillWidth, root.pressed || root.value > 0 ? 28 : 0)
-            height: parent.height
-            radius: Appearance.px(14)
-            color: Colours.palette.m3primary
+            x: root.leftPadding
+            anchors.verticalCenter: parent.verticalCenter
+            width: root.availableWidth
+            height: Appearance.px(8)
+            radius: height / 2
+            color: Qt.alpha(Colours.palette.m3onSurface, 0.18)
+            Rectangle {
+                width: root.visualPosition * (parent.width - root.handle.width) + (root.value > 0 ? root.handle.width : 0)
+                height: parent.height
+                radius: parent.radius
+                color: root.enabled ? Colours.palette.m3primary : root.dim
+            }
         }
     }
-    handle: Item {
-        width: 0
-        height: 0
+    handle: Rectangle {
+        x: root.leftPadding + root.visualPosition * (root.availableWidth - width)
+        y: (root.height - height) / 2
+        implicitWidth: Appearance.px(6)
+        implicitHeight: root.pressed ? Appearance.px(26) : Appearance.px(22)
+        radius: width / 2
+        color: root.enabled ? Colours.palette.m3primary : root.dim
     }
     MaterialIcon {
         id: glyph
-        x: 12
+        x: (Appearance.px(44) - width) / 2
         anchors.verticalCenter: parent.verticalCenter
         text: root.icon
         fill: root.iconActive ? 1 : 0
-        color: root.fillWidth > 36 ? Colours.palette.m3onPrimary : Colours.palette.m3onSecondaryContainer
+        color: !root.enabled ? root.dim : Colours.palette.m3onSurface
     }
     StyledText {
         visible: root.showValue
         anchors.right: parent.right
-        anchors.rightMargin: Appearance.px(14)
+        anchors.rightMargin: Appearance.px(12)
         anchors.verticalCenter: parent.verticalCenter
         text: Math.round(root.value) + " %"
         font.pointSize: Appearance.font.size.small
-        opacity: .75
-        color: root.fillWidth > root.width - 56 ? Colours.palette.m3onPrimary : Colours.palette.m3onSecondaryContainer
+        color: !root.enabled ? root.dim : Colours.palette.m3onSurfaceVariant
     }
     MouseArea {
+        id: muteArea
         visible: root.icon !== ""
+        activeFocusOnTab: !Accessible.ignored
+        Accessible.role: Accessible.Button
+        // L’icône dit l’état : « _off » = coupé. La luminosité n’a pas de coupure.
+        Accessible.ignored: !/volume|mic/.test(root.icon)
+        Accessible.name: (root.icon.endsWith("_off") ? qsTr("Rétablir le son") : qsTr("Couper le son")) + " · " + root.accessibleName
+        Accessible.onPressAction: root.iconClicked()
+        Keys.onSpacePressed: root.iconClicked()
+        Keys.onReturnPressed: root.iconClicked()
+        Keys.onEnterPressed: root.iconClicked()
+        FocusRing {
+            target: muteArea
+            radius: Appearance.px(14) + grow
+        }
         x: 0
         width: Appearance.px(44)
         height: parent.height
         cursorShape: Qt.PointingHandCursor
         onClicked: root.iconClicked()
+    }
+    FocusRing {
+        target: root
+        radius: Appearance.px(14) + grow
     }
 }

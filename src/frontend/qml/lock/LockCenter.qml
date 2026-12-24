@@ -9,6 +9,9 @@ ColumnLayout {
 
     required property real centerScale
 
+    // Deux lignes de message toujours comptées : un mot de passe refusé ne change pas l'échelle.
+    readonly property real neededHeight: implicitHeight - message.implicitHeight + message.reservedHeight
+
     function focusInput(): void {
         password.focusInput();
     }

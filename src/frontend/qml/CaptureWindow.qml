@@ -22,7 +22,8 @@ Window {
         }
         return true;
     }
-    // Binding plutôt que `visible:` : après un close() ou un masquage système, la liaison déclarative serait rompue et la capture suivante ne s'afficherait plus.
+    // Binding plutôt que `visible:` : après un close() ou un masquage système, la liaison déclarative serait rompue et la capture suivante
+    // ne s'afficherait plus.
     Binding {
         target: root
         property: "visible"

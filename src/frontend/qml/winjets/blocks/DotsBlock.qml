@@ -1,9 +1,10 @@
 import QtQuick
 import qs.config
+import qs.services
 import ".."
 
 // Bloc `dots` : matrice 2D de 0..1 (`matrix`) ou motif (`pattern` pulse|ripple|torus). Le motif n'avance (≈ 15 images/s) que
-// tant que la carte est visible, hors effets réduits ; sinon une image fixe.
+// pendant une lecture ou au survol du bloc, carte visible et hors effets réduits ; au repos, une image fixe.
 Item {
     id: block
 
@@ -29,6 +30,11 @@ Item {
         && Window.window.visible
         && (!host || host.live)
         && !(host && host.editing)
+        && (pointer.hovered || (Players.active?.isPlaying ?? false))
+
+    HoverHandler {
+        id: pointer
+    }
 
     implicitWidth: 96 * sc
     implicitHeight: 96 * sc

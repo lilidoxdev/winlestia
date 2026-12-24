@@ -41,13 +41,15 @@ JsonObject {
 
     component FontFamily: JsonObject {
         property string sans: "Rubik"
-        property string mono: "CaskaydiaCove NF"
+        // Première chasse fixe installée ; évaluée une fois au chargement.
+        property string mono: ["CaskaydiaCove NF", "Cascadia Mono"].find(f => Qt.fontFamilies().indexOf(f) >= 0) ?? "Consolas"
         property string material: "Material Symbols Rounded"
         property string clock: "Rubik"
     }
 
     component FontSize: JsonObject {
-        // Proportionnel à l'écran (Bridge.uiScale, 1.0 sur l'écran de référence) ; plancher propre à chaque taille pour garder la hiérarchie.
+        // Proportionnel à l'écran (Bridge.uiScale, 1.0 sur l'écran de référence) ; plancher propre à chaque taille pour garder la
+        // hiérarchie.
         property real scale: Bridge.uiScale ?? 1
         property int small: Math.max(9, Math.round(11 * scale))
         property int smaller: Math.max(10, Math.round(12 * scale))
@@ -80,7 +82,7 @@ JsonObject {
 
     component AnimDurations: JsonObject {
         // « Effets allégés » : transitions quasi instantanées (l'échelle s'applique aussi à toutes les durées ci-dessous).
-        property real scale: Bridge.reducedEffects || Bridge.quiet ? 0.1 : 1
+        property real scale: (Bridge.settings.motionScale ?? 1) <= 0 ? 0.01 : Bridge.reducedEffects || Bridge.quiet ? 0.1 : 1
         property int small: 200 * scale
         property int normal: 400 * scale
         property int large: 600 * scale

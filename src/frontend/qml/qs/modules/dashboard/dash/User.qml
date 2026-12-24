@@ -1,5 +1,4 @@
 import qs.components
-import qs.components.effects
 import qs.components.images
 import qs.components.filedialog
 import qs.services
@@ -17,6 +16,11 @@ Row {
 
     padding: Appearance.padding.large
     spacing: Appearance.spacing.normal
+
+    // La carte suit la longueur des lignes (au moins infoWidth), élision seulement au-delà d'une fois et demie.
+    function textWidth(natural: real): real {
+        return Math.max(Config.dashboard.sizes.infoWidth, Math.min(natural, Config.dashboard.sizes.infoWidth * 1.5));
+    }
 
     StyledClippingRect {
         implicitWidth: info.implicitHeight
@@ -111,48 +115,20 @@ Row {
         anchors.verticalCenter: parent.verticalCenter
         spacing: Appearance.spacing.normal
 
-        Item {
-            id: line
-
-            implicitWidth: icon.implicitWidth + text.width + text.anchors.leftMargin
-            implicitHeight: Math.max(icon.implicitHeight, text.implicitHeight)
-
-            ColouredIcon {
-                id: icon
-
-                anchors.left: parent.left
-                anchors.leftMargin: (Config.dashboard.sizes.infoIconSize - implicitWidth) / 2
-
-                source: SysInfo.osLogo
-                implicitSize: Math.floor(Appearance.font.size.normal * 1.34)
-                colour: Colours.palette.m3primary
-            }
-
-            StyledText {
-                id: text
-
-                anchors.verticalCenter: icon.verticalCenter
-                anchors.left: icon.right
-                anchors.leftMargin: icon.anchors.leftMargin
-                text: `:  ${SysInfo.osPrettyName || SysInfo.osName}`
-                font.pointSize: Appearance.font.size.normal
-
-                width: Config.dashboard.sizes.infoWidth
-                elide: Text.ElideRight
-            }
+        InfoLine {
+            icon: "grid_view"
+            text: SysInfo.osPrettyName || SysInfo.osName
         }
 
         InfoLine {
             visible: SysInfo.userName !== ""
             icon: "person"
             text: SysInfo.userName
-            colour: Colours.palette.m3primary
         }
 
         InfoLine {
             icon: "select_window_2"
             text: SysInfo.wm
-            colour: Colours.palette.m3secondary
         }
 
         InfoLine {
@@ -160,7 +136,6 @@ Row {
 
             icon: "timer"
             text: qsTr("up %1").arg(SysInfo.uptime)
-            colour: Colours.palette.m3tertiary
         }
     }
 
@@ -169,7 +144,6 @@ Row {
 
         required property string icon
         required property string text
-        required property color colour
 
         implicitWidth: icon.implicitWidth + text.width + text.anchors.leftMargin
         implicitHeight: Math.max(icon.implicitHeight, text.implicitHeight)
@@ -182,7 +156,7 @@ Row {
 
             fill: 1
             text: line.icon
-            color: line.colour
+            color: Colours.palette.m3primary
             font.pointSize: Appearance.font.size.normal
         }
 
@@ -191,11 +165,11 @@ Row {
 
             anchors.verticalCenter: icon.verticalCenter
             anchors.left: icon.right
-            anchors.leftMargin: icon.anchors.leftMargin
-            text: `:  ${line.text}`
+            anchors.leftMargin: icon.anchors.leftMargin + Appearance.spacing.small
+            text: line.text
             font.pointSize: Appearance.font.size.normal
 
-            width: Config.dashboard.sizes.infoWidth
+            width: root.textWidth(implicitWidth)
             elide: Text.ElideRight
         }
     }

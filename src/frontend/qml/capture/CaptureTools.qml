@@ -16,7 +16,10 @@ StyledRect {
     readonly property real gap: Appearance.px(12)
     // Encres tirées du thème ; une teinte trop proche d'une déjà retenue est écartée (deux roses quasi identiques ne servent à rien).
     readonly property var inkChoices: {
-        const all = [[Colours.palette.m3error, qsTr("Rouge")], [Colours.palette.m3primary, qsTr("Primaire")], [Colours.palette.m3tertiary, qsTr("Tertiaire")], [Colours.palette.m3secondary, qsTr("Secondaire")], [Colours.palette.m3primaryContainer, qsTr("Conteneur")], [Colours.palette.m3onSurface, qsTr("Clair")], [Colours.palette.m3surface, qsTr("Sombre")]];
+        const all = [[Colours.palette.m3error, qsTr("Rouge")], [Colours.palette.m3primary, qsTr("Primaire")],
+            [Colours.palette.m3tertiary, qsTr("Tertiaire")], [Colours.palette.m3secondary, qsTr("Secondaire")],
+            [Colours.palette.m3primaryContainer, qsTr("Conteneur")], [Colours.palette.m3onSurface, qsTr("Clair")],
+            [Colours.palette.m3surface, qsTr("Sombre")]];
         const kept = [];
         for (const item of all) {
             const c = item[0];
@@ -53,7 +56,8 @@ StyledRect {
             id: "crop", icon: "crop", hint: qsTr("Recadrer"), key: "C"
         }]
     readonly property bool inked: kind !== "select" && kind !== "crop"
-    readonly property bool stroked: ["rectangle", "ellipse", "line", "arrow", "pen", "highlighter", "step", "pixelate", "spotlight"].indexOf(kind) >= 0
+    readonly property bool stroked: ["rectangle", "ellipse", "line", "arrow", "pen", "highlighter", "step", "pixelate",
+        "spotlight"].indexOf(kind) >= 0
     readonly property real below: target.y + target.height + gap
     readonly property real above: target.y - height - gap - Appearance.px(30)
 
@@ -62,7 +66,8 @@ StyledRect {
     radius: Appearance.rounding.large
     color: Colours.palette.m3surface
     x: Math.max(margin, Math.min(parent.width - width - margin, target.x + target.width / 2 - width / 2))
-    y: below + height + margin <= parent.height ? below : above >= margin ? above : Math.max(margin, Math.min(parent.height - height - margin, target.y + target.height - height - gap))
+    y: below + height + margin <= parent.height ? below : above >= margin ? above
+        : Math.max(margin, Math.min(parent.height - height - margin, target.y + target.height - height - gap))
 
     // Bloque la souris : un clic dans une marge de la barre ne dessine pas sur la capture.
     MouseArea {

@@ -28,6 +28,7 @@ RowLayout {
     }
     StyledSwitch {
         objectName: "ccSwitch"
+        accessibleName: root.title
         visible: root.hasSwitch
         checked: root.checked
         onClicked: root.switched()

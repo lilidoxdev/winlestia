@@ -14,7 +14,8 @@ Item {
     objectName: "shellPreferences"
 
     readonly property bool compact: width < Appearance.px(720)
-    readonly property real navWidth: compact ? Appearance.px(76) : Math.min(Appearance.px(320), Math.max(Appearance.px(260), width * 0.3))
+    readonly property real navWidth: compact ? Appearance.px(76) : Math.max(208,
+        Math.min(Appearance.px(320), Math.max(Appearance.px(260), width * 0.3)))
     property int current: 0
 
     implicitHeight: Math.min(Appearance.px(680), Bridge.screenHeight - Appearance.px(100))
@@ -140,6 +141,6 @@ Item {
         z: 3
         icon: "close"
         type: IconButton.Text
-        onClicked: Bridge.closePanel()
+        onClicked: Bridge.dismissPanel()
     }
 }

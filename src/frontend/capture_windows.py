@@ -139,7 +139,8 @@ def collect(screen_name, geometry, dpr, extra_pids=()):
     """Candidats pour l'écran gelé ; liste vide si Win32 est indisponible (la sélection libre continue de fonctionner)."""
     try:
         monitor = monitor_rect(screen_name) or (
-            round(geometry[0] * dpr), round(geometry[1] * dpr), round((geometry[0] + geometry[2]) * dpr), round((geometry[1] + geometry[3]) * dpr))
+            round(geometry[0] * dpr), round(geometry[1] * dpr), round((geometry[0] + geometry[2]) * dpr),
+                round((geometry[1] + geometry[3]) * dpr))
         return pick_candidates(enumerate_windows(), monitor, dpr, {os.getpid(), *extra_pids})
     except Exception as error:
         qWarning(f'capture: énumération des fenêtres impossible : {error!r}')

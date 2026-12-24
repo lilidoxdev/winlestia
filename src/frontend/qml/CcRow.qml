@@ -13,12 +13,14 @@ StyledRect {
     property real headerHeight: height
     signal clicked
 
-    color: root.selected ? Colours.palette.m3secondaryContainer : Colours.palette.m3surfaceContainer
+    color: root.selected ? Qt.alpha(Colours.palette.m3secondaryContainer, 0.8) : Qt.alpha(Colours.palette.m3onSurface, 0.06)
     radius: Appearance.px(4)
     topLeftRadius: first ? 16 : 4
     topRightRadius: first ? 16 : 4
     bottomLeftRadius: last ? 16 : 4
     bottomRightRadius: last ? 16 : 4
+    border.width: selected ? 1 : 0
+    border.color: Colours.palette.m3primary
     StateLayer {
         anchors.fill: undefined
         width: root.width

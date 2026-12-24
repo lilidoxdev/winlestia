@@ -14,6 +14,9 @@ Item {
     default property alias content: body.data
     property alias actions: actionRow.data
 
+    // Arrondi bas du voile, pour épouser un panneau arrondi.
+    property real scrimRadius: 0
+
     signal closed
 
     function close(): void {
@@ -48,6 +51,8 @@ Item {
 
     Rectangle {
         anchors.fill: parent
+        bottomLeftRadius: root.scrimRadius
+        bottomRightRadius: root.scrimRadius
         color: Qt.alpha(Colours.palette.m3scrim, 0.45)
 
         MouseArea {

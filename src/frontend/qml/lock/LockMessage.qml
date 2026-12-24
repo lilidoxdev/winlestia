@@ -66,6 +66,13 @@ Item {
     Component.onCompleted: seenFailures = failures
 
     implicitHeight: label.implicitHeight
+    readonly property real reservedHeight: metrics.height * 2
+
+    FontMetrics {
+        id: metrics
+
+        font: label.font
+    }
 
     // Seulement tant qu'une attente est en cours et verrouillé.
     Timer {

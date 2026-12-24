@@ -35,8 +35,9 @@ GridView {
 
     highlight: StyledRect {
         radius: Appearance.rounding.normal
-        color: Colours.palette.m3onSurface
-        opacity: 0.08
+        color: Qt.alpha(Colours.palette.m3primary, 0.17)
+        border.width: 1
+        border.color: Colours.palette.m3primary
     }
 
     StyledScrollBar.vertical: StyledScrollBar {

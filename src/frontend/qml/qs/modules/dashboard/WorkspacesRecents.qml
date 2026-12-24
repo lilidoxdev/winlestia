@@ -16,7 +16,7 @@ StyledRect {
     Layout.preferredWidth: Appearance.px(3)
     implicitHeight: Appearance.px(188)
     radius: Appearance.rounding.large
-    color: Colours.palette.m3surfaceContainer
+    color: Qt.alpha(Colours.palette.m3onSurface, 0.06)
     opacity: re.alpha
     transform: Translate {
         y: re.dy
@@ -124,7 +124,7 @@ StyledRect {
                                 text: rec.board?.name ?? ""
                                 elide: Text.ElideRight
                                 font.pointSize: Appearance.font.size.small
-                                color: Colours.palette.m3outline
+                                color: Colours.palette.m3outlineText
                             }
                         }
                     }

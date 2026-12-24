@@ -23,14 +23,14 @@ ColumnLayout {
         IconButton {
             icon: "close"
             type: IconButton.Text
-            onClicked: Bridge.closePanel()
+            onClicked: Bridge.dismissPanel()
         }
     }
     StyledText {
         Layout.fillWidth: true
         text: qsTr("Sélectionne, annote et partage ce qui compte.")
         font.pointSize: Appearance.font.size.normal
-        color: Colours.palette.m3outline
+        color: Colours.palette.m3onSurfaceVariant
         wrapMode: Text.Wrap
     }
     Repeater {
@@ -66,7 +66,7 @@ ColumnLayout {
             Layout.fillWidth: true
             implicitHeight: Appearance.px(95)
             radius: Appearance.rounding.large
-            color: Colours.palette.m3surfaceContainer
+            color: Qt.alpha(Colours.palette.m3onSurface, 0.06)
             StateLayer {
                 function onClicked() {
                     if (card.modelData.mode === "resume")
@@ -96,7 +96,7 @@ ColumnLayout {
                         text: card.modelData.detail
                         font.pointSize: Appearance.font.size.small
                         wrapMode: Text.Wrap
-                        color: Colours.palette.m3outline
+                        color: Colours.palette.m3onSurfaceVariant
                     }
                 }
                 MaterialIcon {
@@ -110,6 +110,6 @@ ColumnLayout {
     StyledText {
         text: qsTr("Ctrl + F3 · capture rapide d’une zone")
         font.pointSize: Appearance.font.size.small
-        color: Colours.palette.m3outline
+        color: Colours.palette.m3onSurfaceVariant
     }
 }

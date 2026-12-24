@@ -36,7 +36,9 @@ Loader {
         })
     readonly property string kind: spec && typeof spec.type === "string" ? spec.type : ""
     readonly property bool shown: !!spec && (!spec.visibleWhen || Bridge.winjets.condition(spec.visibleWhen, ctx))
-    readonly property real weight: spec && spec.grow > 0 ? Number(spec.grow) : (kind === "spacer" ? 1 : 0)
+    // Une grille de mois prend la hauteur libre (le schéma ne lui donne pas de `grow`) ; dans une ligne, elle garde sa largeur.
+    readonly property real weight: spec && spec.grow > 0 ? Number(spec.grow)
+        : (kind === "spacer" || (kind === "calendar" && spec.variant === "month" && parentKind !== "row") ? 1 : 0)
     readonly property string align: spec && spec.align && kind !== "text" ? spec.align : parentAlign
     readonly property bool stretch: align === "" || align === "stretch"
 

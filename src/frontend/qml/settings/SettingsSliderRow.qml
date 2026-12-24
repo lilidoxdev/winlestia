@@ -58,6 +58,8 @@ SettingsRow {
     StyledSlider {
         id: sl
 
+        accessibleName: row.title
+        focusRing.visible: false
         Layout.fillWidth: true
         implicitHeight: 20
         from: row.from

@@ -2,6 +2,7 @@
 # : le backend incrémente wallpaperRevision, on re-résout une fois (temporisé).
 import json, subprocess, sys
 from pathlib import Path
+import os
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from PySide6.QtCore import QObject, QTimer, Signal
@@ -45,6 +46,10 @@ def _palette(request):
             return _in_process(request)
         raise RuntimeError('palette child failed: ' + done.stderr.decode('utf-8', 'replace').strip()[-300:])
     return json.loads(done.stdout.decode('utf-8'))
+
+
+def first_image(images):
+    return str(images[0]) if images and images[0] else ''
 
 
 def generate_palette(path='', background='#182025'):
@@ -186,9 +191,21 @@ class WallpaperTheme(QObject):
                             self.cache[key] = self.analyze(images, background, source, name)
                         except Exception:
                             self.cache[key] = generate_palette('', background)
+                        self.cache[key] = {**self.cache[key], 'image': first_image(images)}
+                    cached = self.cache[key].get('image')
+                    if cached is None or (cached and not os.path.isfile(cached)):
+                        # Cache sans ce champ, ou image extraite disparue : une seule nouvelle extraction.
+                        images = wallpaper_sources.representative_images(source)
+                        self.cache[key] = {**self.cache[key], 'image': first_image(images)}
                     self.cache.move_to_end(key)
                     entry = dict(self.cache[key])
                     entry['provider'] = source.provider
+                    # Image réellement posée, pour le verre (bridge_glass) ; une capture est déjà composée à l'écran.
+                    entry['imageStamp'] = source.modified
+                    entry['imageFit'] = (
+                        'stretch' if source.needs_capture and source.images
+                        else 'windows' if source.provider in ('Windows', 'Slideshow', 'Spotlight') else 'fill'
+                    )
                     if source.provider not in ('Windows', 'Slideshow', 'Spotlight'):
                         entry['source'] = source.label
                     results[name] = entry

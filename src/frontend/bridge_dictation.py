@@ -28,7 +28,7 @@ class DictationMixin:
             except ValueError:
                 return
             self._state.setdefault('settings', {})['dictationKey'] = vk
-            self.changed.emit()
+            self.notify('settingsChanged')
             self.dictationKeyCaptured.emit(vk)
             return
         if event == 'dictation:keycancel':
@@ -57,6 +57,8 @@ class DictationMixin:
             'lang': str(data.get('lang') or ''),
             'text': str(data.get('text') or ''),
             'error': str(data.get('error') or ''),
+            'download': max(-1.0, min(1.0, float(data.get('download', -1)))),
+            'downloadMb': int(data.get('downloadMb') or 0),
         }
         self.dictationChanged.emit()
         if state in ('done', 'error') or (state == 'idle' and self._dict_stopped):

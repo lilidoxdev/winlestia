@@ -125,7 +125,8 @@ Item {
         x: 0
         y: 0
         width: block.gutter - 4
-        text: block.valueFormat ? Bridge.winjets.fmt(block.hi, block.valueFormat) : Number(block.hi).toLocaleString(Qt.locale(), "f", 0)
+        text: block.valueFormat ? Bridge.winjets.fmt(block.hi, block.valueFormat, Bridge.language)
+            : Number(block.hi).toLocaleString(Qt.locale(Bridge.language || "en"), "f", 0)
         color: WinjetTheme.textSecondary
         font.pointSize: (Appearance.font.size.small) * block.sc
         horizontalAlignment: Text.AlignRight
@@ -136,7 +137,8 @@ Item {
         x: 0
         y: block.plotH - implicitHeight
         width: block.gutter - 4
-        text: block.valueFormat ? Bridge.winjets.fmt(block.lo, block.valueFormat) : Number(block.lo).toLocaleString(Qt.locale(), "f", 0)
+        text: block.valueFormat ? Bridge.winjets.fmt(block.lo, block.valueFormat, Bridge.language)
+            : Number(block.lo).toLocaleString(Qt.locale(Bridge.language || "en"), "f", 0)
         color: WinjetTheme.textSecondary
         font.pointSize: (Appearance.font.size.small) * block.sc
         horizontalAlignment: Text.AlignRight

@@ -85,7 +85,7 @@ SettingsSection {
                     Layout.alignment: Qt.AlignVCenter
                     text: String(studio.draft[role.modelData.key]).toUpperCase()
                     font.pointSize: Appearance.font.size.small
-                    color: role.current ? Colours.palette.m3primary : Colours.palette.m3outline
+                    color: role.current ? Colours.palette.m3primary : Colours.palette.m3outlineText
                 }
             }
         }

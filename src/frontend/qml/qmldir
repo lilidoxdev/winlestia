@@ -2,6 +2,7 @@ ClipboardPane ClipboardPane.qml
 Dock Dock.qml
 DesktopIndicator DesktopIndicator.qml
 PeripheralBatteryPill PeripheralBatteryPill.qml
+DockClockPanel DockClockPanel.qml
 DockTray DockTray.qml
 DockTrayIcon DockTrayIcon.qml
 EdgeRail EdgeRail.qml
@@ -12,7 +13,6 @@ PalettePane PalettePane.qml
 ShellPreferences ShellPreferences.qml
 ShellToolTip ShellToolTip.qml
 WindowsControls WindowsControls.qml
-WifiPane WifiPane.qml
 WorkspaceBrowser WorkspaceBrowser.qml
 DictationKeyButton DictationKeyButton.qml
 WorkspaceSpring WorkspaceSpring.qml
@@ -38,3 +38,5 @@ DiscordLogo DiscordLogo.qml
 KeyCap KeyCap.qml
 TutorialCard TutorialCard.qml
 Tutorial Tutorial.qml
+GlassSurface GlassSurface.qml
+GlassPane GlassPane.qml

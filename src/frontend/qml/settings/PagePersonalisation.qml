@@ -5,6 +5,7 @@ import qs.components.controls
 import qs.services
 import qs.config
 import "."
+import ".."
 
 // Personnalisation : couleurs, mouvement, contours et cadre, bureau, ouverture du panneau.
 // Chaque réglage montre un aperçu en direct (OptionPreview) de ce qu'il change.
@@ -69,9 +70,12 @@ ColumnLayout {
                 Layout.fillWidth: true
                 spacing: Appearance.spacing.normal
 
-                RowLayout {
+                GridLayout {
                     Layout.fillWidth: true
-                    spacing: Appearance.spacing.small
+                    // Fenêtre étroite : deux lignes de deux, sinon « Personnalisé » est coupé.
+                    columns: width >= Appearance.font.size.smaller * 40 ? 4 : 2
+                    columnSpacing: Appearance.spacing.small
+                    rowSpacing: Appearance.spacing.small
 
                     Repeater {
                         model: [
@@ -158,7 +162,8 @@ ColumnLayout {
                                 horizontalAlignment: Text.AlignHCenter
                                 elide: Text.ElideRight
                                 text: theme.modelData.label
-                                color: theme.current ? Colours.palette.m3primary : Colours.palette.m3onSurface
+                                color: Colours.palette.m3onSurface
+                                font.weight: theme.current ? Font.DemiBold : Font.Normal
                                 font.pointSize: Appearance.font.size.smaller
                             }
 
@@ -197,7 +202,7 @@ ColumnLayout {
                         Layout.fillWidth: true
                         text: qsTr("Couleurs tirées de ton fond d’écran")
                         font.pointSize: Appearance.font.size.small
-                        color: Colours.palette.m3outline
+                        color: Colours.palette.m3outlineText
                     }
                 }
             }
@@ -242,6 +247,60 @@ ColumnLayout {
                     key: page.mode === "custom" ? "customGlassOpacity" : "glassOpacity",
                     value: 1 - v / 100
                 })
+        }
+
+        SettingsRow {
+            rowId: "glassStyle"
+            below: true
+            dim: !page.glassOk
+            // Aperçu : le vrai verre, posé sur la partie du fond d'écran qui se trouve derrière la fenêtre.
+            preview: Component {
+                Item {
+                    implicitWidth: 150
+                    implicitHeight: 64
+
+                    GlassSurface {
+                        anchors.fill: parent
+                        radius: 14
+                        level: "card"
+                    }
+
+                    StyledText {
+                        anchors.centerIn: parent
+                        text: "Aa 12:34"
+                        color: Colours.palette.m3onSurface
+                    }
+                }
+            }
+
+            SettingsChips {
+                Layout.fillWidth: true
+                namePrefix: "glassStyle-"
+                enabled: page.glassOk
+                model: [
+                    {
+                        label: qsTr("Clair"),
+                        value: "clair"
+                    },
+                    {
+                        label: qsTr("Givré"),
+                        value: "givre"
+                    },
+                    {
+                        label: qsTr("Profond"),
+                        value: "profond"
+                    },
+                    {
+                        label: qsTr("Classique"),
+                        value: "actuel"
+                    }
+                ]
+                current: Bridge.glassStyle ?? "actuel"
+                onChosen: v => Bridge.action("preference", {
+                        key: "glassStyle",
+                        value: v
+                    })
+            }
         }
     }
 
@@ -505,7 +564,7 @@ ColumnLayout {
                         icon: "block"
                     }
                 ]
-                current: Bridge.settings.winKeyTarget ?? "dashboard"
+                current: Bridge.settings.winKeyTarget ?? "palette"
                 onChosen: v => Bridge.action("preference", {
                         key: "winKeyTarget",
                         value: v

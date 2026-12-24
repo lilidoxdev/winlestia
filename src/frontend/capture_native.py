@@ -89,7 +89,8 @@ def release_cursor():
 def is_black(image):
     """Image uniformément noire (échantillon 32x18) : un jeu qui n'expose pas son image."""
     small = image.scaled(32, 18, Qt.IgnoreAspectRatio, Qt.FastTransformation).convertToFormat(QImage.Format_RGB32)
-    return all(max(c.red(), c.green(), c.blue()) <= 2 for c in (small.pixelColor(x, y) for y in range(small.height()) for x in range(small.width())))
+    return all(max(c.red(), c.green(), c.blue()) <= 2 for c in (small.pixelColor(x, y) for y in range(small.height())
+        for x in range(small.width())))
 
 
 class CaptureProvider(QQuickImageProvider):
@@ -178,7 +179,8 @@ class CaptureController(QObject):
         self._watched = None
         self.watchdog = True
 
-    logical = property(lambda s: (s.frozen.w, s.frozen.h) if s.frozen else (max(1, s.provider.image.width()), max(1, s.provider.image.height())))
+    logical = property(lambda s: (s.frozen.w, s.frozen.h) if s.frozen else (max(1, s.provider.image.width()),
+        max(1, s.provider.image.height())))
     visible = Property(bool, lambda s: s.active, notify=changed)
     busy = Property(bool, lambda s: s.active or s.pending, notify=changed)
     source = Property(str, lambda s: f'image://capture/{s.revision}', notify=changed)
@@ -310,7 +312,8 @@ class CaptureController(QObject):
         image = image.convertToFormat(QImage.Format_RGB32)
         image.setDevicePixelRatio(1)
         if frozen.name in getattr(self.bridge, 'fullscreen_names', ()) and is_black(image):
-            raise CaptureError('Ce jeu n’expose pas son image à la capture (écran noir). Passe-le en plein écran fenêtré (sans bordure), puis relance.')
+            raise CaptureError('Ce jeu n’expose pas son image à la capture (écran noir).'
+                               ' Passe-le en plein écran fenêtré (sans bordure), puis relance.')
         backend = getattr(getattr(self.bridge, 'args', None), 'backend_pid', 0)
         found = capture_windows.collect(frozen.name, (frozen.x, frozen.y, frozen.w, frozen.h), frozen.dpr, {backend} if backend else ())
         last = self._last_region
@@ -405,7 +408,8 @@ class CaptureController(QObject):
             return
         screen, self._watched = self._watched[0], None
         app = QGuiApplication.instance()
-        for source in (lambda: app.screenRemoved, lambda: app.primaryScreenChanged, lambda: screen.geometryChanged if screen is not None else None):
+        for source in (lambda: app.screenRemoved, lambda: app.primaryScreenChanged,
+            lambda: screen.geometryChanged if screen is not None else None):
             try:  # l'écran peut déjà être détruit : même l'accès au signal peut lever
                 signal = source()
                 if signal is not None:
@@ -560,7 +564,8 @@ class CaptureController(QObject):
         else:
             self.exporting = True
             token = self.revision
-            capture_clipboard.copy_with_retry(QGuiApplication.clipboard(), output, lambda ok: self._copied(ok, token), api=self.clipboard_api)
+            capture_clipboard.copy_with_retry(QGuiApplication.clipboard(), output, lambda ok: self._copied(ok, token),
+                api=self.clipboard_api)
 
     def _copied(self, ok, token):
         if token != self.revision:
@@ -575,7 +580,8 @@ class CaptureController(QObject):
     def _save(self, output, gen=None):
         folder = QStandardPaths.writableLocation(QStandardPaths.PicturesLocation)
         name = f'{folder}/Capture {time.strftime("%Y-%m-%d %H-%M-%S")}.png'
-        path, _ = QFileDialog.getSaveFileName(None, QCoreApplication.translate('', 'Enregistrer la capture'), name, QCoreApplication.translate('', 'Image PNG (*.png)'))
+        path, _ = QFileDialog.getSaveFileName(None, QCoreApplication.translate('', 'Enregistrer la capture'), name,
+            QCoreApplication.translate('', 'Image PNG (*.png)'))
         if gen is not None and gen != self._gen:
             return  # fermée pendant la boîte de dialogue : cancel() a déjà tout remis à zéro
         if not path:

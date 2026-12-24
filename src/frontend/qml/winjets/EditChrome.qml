@@ -209,13 +209,13 @@ Item {
                 width: 28
                 height: 28
                 radius: Appearance.rounding.full
-                color: modelData === "close" ? Colours.palette.m3errorContainer : Colours.palette.m3secondaryContainer
+                color: modelData === "close" ? Colours.palette.m3error : Colours.palette.m3secondaryContainer
 
                 MaterialIcon {
                     anchors.centerIn: parent
                     text: button.modelData
                     font.pointSize: Appearance.font.size.normal
-                    color: button.modelData === "close" ? Colours.palette.m3onErrorContainer : Colours.palette.m3onSecondaryContainer
+                    color: button.modelData === "close" ? Colours.palette.m3onError : Colours.palette.m3onSecondaryContainer
                 }
                 MouseArea {
                     anchors.fill: parent

@@ -13,7 +13,7 @@ StyledRect {
     Layout.fillWidth: true
     implicitHeight: Appearance.px(56)
     radius: Appearance.rounding.large
-    color: Colours.palette.m3surfaceContainer
+    color: Qt.alpha(Colours.palette.m3onSurface, 0.06)
     opacity: qe.alpha
     transform: Translate {
         y: qe.dy

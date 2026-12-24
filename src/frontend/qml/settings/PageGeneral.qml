@@ -24,6 +24,7 @@ ColumnLayout {
     readonly property string updateStatus: update.status ?? "idle"
     readonly property string updateVersion: update.version ?? ""
     readonly property bool updateInstalling: update.installing ?? false
+    readonly property bool updateSigned: update.signedReleases ?? false
     property bool updateConfirming: false
     readonly property string updateHint: {
         if (updateInstalling)
@@ -34,8 +35,20 @@ ColumnLayout {
         case "upToDate":
             return qsTr("Winlestia est à jour");
         case "available":
-            return qsTr("Version %1 disponible").arg(updateVersion);
+            return updateSigned ? qsTr("Version %1 disponible").arg(updateVersion)
+                : qsTr("Version %1 disponible : téléchargez l'installateur sur la page officielle").arg(updateVersion);
         case "error":
+            switch (update.reason ?? "") {
+            case "unsigned":
+                return qsTr(
+                    "Installateur non signé : Winlestia ne l'a pas lancé. La page de la version permet de le télécharger vous-même.");
+            case "signature":
+                return qsTr("Signature de l'installateur refusée : il n'a pas été lancé.");
+            case "digest":
+                return qsTr("Fichier téléchargé différent de celui publié : il n'a pas été lancé.");
+            case "download":
+                return qsTr("Téléchargement ou lancement de l'installateur impossible.");
+            }
             return qsTr("Mise à jour impossible : vérifiez la connexion");
         }
         return SettingsIndex.desc("update");
@@ -83,7 +96,7 @@ ColumnLayout {
             return Colours.palette.m3error;
         if (sensorsResult === "ok" || (sensorsResult === "" && sensorsState === "active"))
             return Colours.palette.m3primary;
-        return Colours.palette.m3outline;
+        return Colours.palette.m3outlineText;
     }
 
     spacing: Appearance.spacing.larger
@@ -356,20 +369,35 @@ ColumnLayout {
                 }
             }
             hint: page.updateHint
-            hintColor: page.updateStatus === "error" ? Colours.palette.m3error : page.updateStatus === "available" ? Colours.palette.m3primary : Colours.palette.m3outline
+            hintColor: page.updateStatus === "error" ? Colours.palette.m3error : page.updateStatus === "available"
+                ? Colours.palette.m3primary : Colours.palette.m3outlineText
 
             IconTextButton {
                 objectName: "updateCheckButton"
                 enabled: page.updateStatus !== "checking" && !page.updateInstalling
-                text: page.updateStatus === "available" ? qsTr("Version %1 disponible — Télécharger et installer").arg(page.updateVersion) : qsTr("Rechercher des mises à jour")
-                icon: page.updateStatus === "available" ? "download" : "refresh"
+                text: page.updateStatus !== "available" ? qsTr("Rechercher des mises à jour") : page.updateSigned
+                    ? qsTr("Version %1 disponible — Télécharger et installer").arg(page.updateVersion)
+                    : qsTr("Version %1 disponible — Ouvrir la page officielle").arg(page.updateVersion)
+                icon: page.updateStatus !== "available" ? "refresh" : page.updateSigned ? "download" : "open_in_new"
                 type: IconTextButton.Tonal
                 onClicked: {
-                    if (page.updateStatus === "available")
+                    if (page.updateStatus !== "available")
+                        Bridge.action("checkUpdate", {});
+                    else if (page.updateSigned)
                         page.updateConfirming = true;
                     else
-                        Bridge.action("checkUpdate", {});
+                        Bridge.action("installUpdate", {});
                 }
+            }
+
+            // Installation refusée ou échouée (reason renseigné) : la page des versions reste le chemin manuel.
+            IconTextButton {
+                objectName: "updateReleaseButton"
+                visible: page.updateStatus === "error" && (page.update.reason ?? "") !== ""
+                text: qsTr("Ouvrir la page")
+                icon: "open_in_new"
+                type: IconTextButton.Tonal
+                onClicked: Qt.openUrlExternally("https://github.com/lilidoxdev/winlestia/releases/latest")
             }
         }
 
@@ -381,7 +409,9 @@ ColumnLayout {
                 }
             }
             title: qsTr("Installer la mise à jour ?")
-            hint: qsTr("Winlestia va télécharger l'installateur de la version %1 depuis GitHub, puis le lancer. Windows vous demandera une autorisation.").arg(page.updateVersion)
+            hint: qsTr(
+                "Winlestia va télécharger l'installateur de la version %1 depuis GitHub, puis le lancer. Windows vous demandera une "
+                + "autorisation.").arg(page.updateVersion)
             below: true
             shown: page.updateConfirming && page.updateStatus === "available" && !page.updateInstalling
 

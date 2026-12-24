@@ -129,7 +129,7 @@ SettingsSection {
                 text: qsTr("Du sombre au lumineux")
                 elide: Text.ElideRight
                 font.pointSize: Appearance.font.size.small
-                color: Colours.palette.m3outline
+                color: Colours.palette.m3outlineText
             }
 
             StyledText {

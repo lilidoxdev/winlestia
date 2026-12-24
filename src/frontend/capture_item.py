@@ -11,7 +11,8 @@ from capture_theme import set_theme
 
 
 def _guard(default=None):
-    """Une exception dans un gestionnaire d'événement est journalisée (frontend.log) au lieu de remonter à Qt ; la capture reste utilisable."""
+    """Une exception dans un gestionnaire d'événement est journalisée (frontend.log) au lieu de remonter à Qt ; la capture reste
+    utilisable."""
     def wrap(fn):
         @functools.wraps(fn)
         def run(self, *args):

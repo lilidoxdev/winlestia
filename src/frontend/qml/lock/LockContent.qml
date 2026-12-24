@@ -10,9 +10,12 @@ RowLayout {
     property real screenHeight: 1440
     property real screenWidth: 2560
     readonly property real centerWidthBase: 600
-    // Proportionnelle à l'écran (Bridge.uiScale) ; les valeurs issues d'Appearance sont déjà mises à l'échelle, seuls les littéraux l'utilisent.
+    // Proportionnelle à l'écran (Bridge.uiScale) ; les valeurs issues d'Appearance sont déjà mises à l'échelle, seuls les littéraux
+    // l'utilisent.
     // Une fenêtre de verrouillage par écran : échelle de SON écran (littéraux uniquement ; Appearance reste celle de l'écran du curseur).
     readonly property real centerScale: (Bridge.uiScale, Bridge.scaleForSize(screenWidth, screenHeight))
+
+    readonly property real neededHeight: center.neededHeight
 
     function focusInput(): void {
         center.focusInput();
@@ -38,7 +41,8 @@ RowLayout {
             property: "stage"
             to: 3
             duration: Appearance.anim.durations.expressiveEffects * 2
-            easing.type: Easing.OutCubic
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Appearance.anim.curves.standardDecel
         }
     }
 

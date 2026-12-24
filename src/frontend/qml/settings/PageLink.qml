@@ -21,14 +21,6 @@ ColumnLayout {
 
     readonly property string pcName: deviceName !== "" ? deviceName : "Winlestia"
 
-    function isTrusted(id: string): bool {
-        const t = link.trusted ?? [];
-        for (let i = 0; i < t.length; i++)
-            if (t[i].id === id)
-                return true;
-        return false;
-    }
-
     function setPref(key: string, value: string): void {
         Bridge.action("preference", {
             key: key,
@@ -88,7 +80,7 @@ ColumnLayout {
                     Layout.fillWidth: true
                     text: page.link.enabled ? qsTr("Visible sur le réseau sous « %1 »").arg(page.pcName) : qsTr("Masqué")
                     font.pointSize: Appearance.font.size.small
-                    color: Colours.palette.m3outline
+                    color: Colours.palette.m3outlineText
                     wrapMode: Text.WordWrap
                 }
             }
@@ -120,7 +112,9 @@ ColumnLayout {
 
         StyledText {
             Layout.fillWidth: true
-            text: qsTr("Le téléphone ne peut pas joindre le PC : le Wi-Fi est en réseau public ou le pare-feu bloque Winlestia. Passez le réseau en « Privé » dans Paramètres Windows › Réseau, puis autorisez Winlestia.")
+            text: qsTr(
+                "Le téléphone ne peut pas joindre le PC : le Wi-Fi est en réseau public ou le pare-feu bloque Winlestia. Passez le "
+                + "réseau en « Privé » dans Paramètres Windows › Réseau, puis autorisez Winlestia.")
             font.pointSize: Appearance.font.size.small
             color: Colours.palette.m3onSurfaceVariant
             wrapMode: Text.WordWrap
@@ -175,7 +169,6 @@ ColumnLayout {
                 id: entry
 
                 required property var modelData
-                readonly property bool trusted: page.isTrusted(modelData.id)
 
                 Layout.fillWidth: true
                 Layout.margins: Appearance.padding.normal
@@ -218,46 +211,11 @@ ColumnLayout {
 
                         StyledText {
                             Layout.fillWidth: true
-                            text: entry.modelData.protocolLabel + " · " + (entry.modelData.reachable ? qsTr("Joignable") : qsTr("Hors ligne"))
+                            text: entry.modelData.protocolLabel + " · " + (entry.modelData.reachable ? qsTr("Joignable")
+                                : qsTr("Hors ligne"))
                             font.pointSize: Appearance.font.size.small
-                            color: Colours.palette.m3outline
+                            color: Colours.palette.m3outlineText
                             elide: Text.ElideRight
-                        }
-                    }
-                }
-
-                StyledRect {
-                    objectName: "linkTrustedChip-" + entry.modelData.id
-                    visible: entry.trusted
-                    implicitWidth: chipRow.implicitWidth + Appearance.padding.normal * 2
-                    implicitHeight: chipRow.implicitHeight + Appearance.padding.small * 2
-                    radius: height / 2
-                    color: Colours.palette.m3secondaryContainer
-
-                    RowLayout {
-                        id: chipRow
-
-                        anchors.centerIn: parent
-                        spacing: Appearance.spacing.small
-
-                        StyledText {
-                            text: qsTr("Confiance")
-                            font.pointSize: Appearance.font.size.small
-                            color: Colours.palette.m3onSecondaryContainer
-                        }
-
-                        MaterialIcon {
-                            text: "close"
-                            color: Colours.palette.m3onSecondaryContainer
-                            font.pointSize: Appearance.font.size.small
-
-                            MouseArea {
-                                objectName: "linkTrustedRemove-" + entry.modelData.id
-                                anchors.fill: parent
-                                anchors.margins: -Appearance.padding.small
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: Bridge.linkTools.removeTrusted(entry.modelData.id)
-                            }
                         }
                     }
                 }
@@ -280,9 +238,10 @@ ColumnLayout {
             Layout.fillWidth: true
             Layout.margins: Appearance.padding.normal
             visible: page.link.devices.length === 0
-            text: qsTr("Aucun appareil pour le moment. Ouvre LocalSend sur le téléphone, sur le même Wi-Fi, puis choisis « %1 ».").arg(page.pcName)
+            text: qsTr("Aucun appareil pour le moment. Ouvre LocalSend sur le téléphone, sur le même Wi-Fi, puis choisis « %1 ».").arg(
+                page.pcName)
             font.pointSize: Appearance.font.size.small
-            color: Colours.palette.m3outline
+            color: Colours.palette.m3outlineText
             wrapMode: Text.WordWrap
         }
     }

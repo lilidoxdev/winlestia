@@ -45,7 +45,10 @@ class PointerMixin:
         )
         self._file_drag_down = down
         screen = QApplication.screenAt(point)
-        near = bool(active and screen and point.y() <= screen.geometry().top() + 150)
+        # En plein écran, un tir maintenu vers le haut n'est pas un glisser de fichier.
+        near = bool(
+            active and screen and point.y() <= screen.geometry().top() + 150 and not self.game_guard(screen.name())
+        )
         changed = active != getattr(self, '_file_drag_active', False) or near != getattr(self, '_file_drag_near', False)
         self._file_drag_active = active
         self._file_drag_near = near
@@ -56,6 +59,15 @@ class PointerMixin:
         # Dock et chrome de bord sont coupés uniquement sur un écran en plein écran (par écran), ou partout quand le
         # mode silencieux est forcé.
         return self.quiet_on and (self.quiet_forced == 'on' or screen.name() in self.fullscreen_names)
+
+    def game_guard(self, name):
+        # Gestes de bord coupés sur un écran en plein écran, sauf si l'utilisateur a désactivé le mode discret.
+        settings = getattr(self, '_state', {}).get('settings', {})
+        return (
+            name in getattr(self, 'fullscreen_names', ())
+            and settings.get('quietFullscreen', True)
+            and getattr(self, 'quiet_forced', 'auto') != 'off'
+        )
 
     peek_screen = ''  # écran dont le dock est révélé par un appui isolé sur Win pendant un plein écran
 
@@ -78,9 +90,13 @@ class PointerMixin:
             if now - getattr(self, '_peek_toggled_at', 0) < self.PEEK_DEBOUNCE:
                 return 'ignored'
             self._peek_toggled_at = now
+            if getattr(self, 'foreground', None):
+                self.foreground.restore()
             self.dock_peek_clear()
             return 'off'
         self._peek_toggled_at = now
+        if getattr(self, 'foreground', None):
+            self.foreground.remember()
         self.peek_screen = name
         self.frameChanged.emit()
         return 'on'
@@ -111,15 +127,16 @@ class PointerMixin:
             return
         point = QCursor.pos()
         screen = QApplication.screenAt(point)
-        if screen is not None and self.top_band(point, screen.geometry(), 1):
+        if screen is not None and not self.game_guard(screen.name()) and self.top_band(point, screen.geometry(), 1):
             self.shellEvent.emit('peek')
 
     def dock_peek_clear(self):
         if not self.peek_screen:
-            return
+            return False
         self.peek_screen = ''
         self.frameChanged.emit()
         self.shellEvent.emit('dockHide')
+        return True
 
     def dock_peek_sync(self):
         # Le plein écran de l'écran révélé a disparu : la révélation s'arrête.
@@ -245,6 +262,13 @@ class PointerMixin:
                 self.shellEvent.emit(event[1])
                 setattr(self, attr, 0)
 
+    def set_session_locked(self, locked):
+        # Session Windows verrouillée : aucun bord à surveiller, le suivi du pointeur s'arrête.
+        if locked:
+            self.pointer.stop()
+        else:
+            self.pointer.start()
+
     def poll_pointer(self):
         try:
             self._poll_pointer()
@@ -297,7 +321,8 @@ class PointerMixin:
             self.fullscreen_names = fullscreen_names
             self.frameChanged.emit()
             self.dock_peek_sync()
-        if self.quiet_slow() and not self.top_shown():  # silencieux partout et aucun panneau ouvert : pas de suivi de bord, pas d'apparition, pas de rail
+        # silencieux partout et aucun panneau ouvert : pas de suivi de bord, pas d'apparition, pas de rail
+        if self.quiet_slow() and not self.top_shown():
             self.edge_policy.away_since = 0
             self.away_top = self.away_social = self.away_bookmarks = 0
             # Seuls restent le maintien de 0,5 s sur la bande du bord haut et, pendant une révélation Win, le bord haut direct.
@@ -342,7 +367,7 @@ class PointerMixin:
         )
         if self.fileDragNearTop:
             if self.top_shown():
-                self.navigate('close')
+                self.dismissPanel()
             self.away_top = 0
         elif top_edge and (not full or self.peek_screen == screen.name()):
             if not self.winjets_editing():
@@ -361,7 +386,7 @@ class PointerMixin:
                 self.away_top = now
             # Panneau déployé : délai de grâce court ; simple aperçu du bord : 0,55 s historique.
             if now - self.away_top > (0.55 if panel_height < 95 else 0.35) and not self.args.preview:
-                self.navigate('close')
+                self.dismissPanel()
         else:
             self.away_top = 0  # panneau retenu (saisie, bouton enfoncé...) : le délai de grâce repart à zéro
         if self.social_win and self.socialRailVisible:

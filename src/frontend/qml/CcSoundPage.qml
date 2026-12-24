@@ -43,8 +43,8 @@ Item {
         first: index === 0
         last: index === count - 1
         selected: chosen
-        headerHeight: 56
-        implicitHeight: 56 + (chosen && microphone ? 44 + 12 : 0)
+        headerHeight: Appearance.px(56)
+        implicitHeight: headerHeight + (chosen && microphone ? Appearance.px(44) + Appearance.px(12) : 0)
         clip: true
         onClicked: Bridge.action("deviceSelect", {
             id: modelData.id
@@ -57,8 +57,9 @@ Item {
         }
         Rectangle {
             id: chip
-            x: 12
-            y: 10
+            objectName: "ccRowChip"
+            x: Appearance.px(12)
+            y: (row.headerHeight - height) / 2
             width: Appearance.px(36)
             height: Appearance.px(36)
             radius: Appearance.px(18)
@@ -75,7 +76,8 @@ Item {
             anchors.leftMargin: Appearance.spacing.normal
             anchors.right: tick.left
             anchors.rightMargin: Appearance.spacing.normal
-            y: 28 - height / 2
+            objectName: "ccRowText"
+            y: (row.headerHeight - height) / 2
             text: row.modelData.name
             elide: Text.ElideRight
             font.pointSize: Appearance.font.size.normal
@@ -85,7 +87,7 @@ Item {
             objectName: "soundTick"
             anchors.right: parent.right
             anchors.rightMargin: Appearance.px(16)
-            y: 28 - height / 2
+            y: (row.headerHeight - height) / 2
             text: "check"
             color: Colours.palette.m3primary
             opacity: row.chosen ? 1 : 0
@@ -96,10 +98,11 @@ Item {
             }
         }
         CcSlider {
+            accessibleName: row.modelData.name
             visible: row.chosen && row.microphone
-            x: 12
-            y: 56
-            width: row.width - 24
+            x: Appearance.px(12)
+            y: row.headerHeight
+            width: row.width - 2 * x
             height: Appearance.px(44)
             icon: row.modelData.muted ? "mic_off" : "mic"
             source: row.modelData.volume ?? 0
@@ -141,6 +144,7 @@ Item {
                     text: qsTr("Sortie audio")
                 }
                 CcSlider {
+                    accessibleName: qsTr("Volume général")
                     objectName: "soundMaster"
                     Layout.fillWidth: true
                     Layout.bottomMargin: Appearance.spacing.small
@@ -166,7 +170,7 @@ Item {
                     Layout.leftMargin: Appearance.px(4)
                     text: Bridge.audioReady ? qsTr("Aucune sortie audio détectée") : qsTr("Recherche des périphériques…")
                     font.pointSize: Appearance.font.size.small
-                    color: Colours.palette.m3outline
+                    color: Colours.palette.m3outlineText
                 }
                 Section {
                     Layout.topMargin: Appearance.spacing.normal
@@ -186,7 +190,7 @@ Item {
                     Layout.leftMargin: Appearance.px(4)
                     text: Bridge.audioReady ? qsTr("Aucun microphone connecté") : qsTr("Recherche des périphériques…")
                     font.pointSize: Appearance.font.size.small
-                    color: Colours.palette.m3outline
+                    color: Colours.palette.m3outlineText
                 }
                 Section {
                     Layout.topMargin: Appearance.spacing.normal
@@ -203,8 +207,9 @@ Item {
                         interactive: false
                         first: index === 0
                         last: index === appRep.count - 1
-                        implicitHeight: Appearance.px(96)
+                        implicitHeight: appBody.implicitHeight + 2 * Appearance.px(12)
                         ColumnLayout {
+                            id: appBody
                             anchors.fill: parent
                             anchors.margins: Appearance.px(12)
                             spacing: Appearance.spacing.smaller
@@ -234,6 +239,7 @@ Item {
                                 }
                             }
                             CcSlider {
+                                accessibleName: app.modelData.name
                                 Layout.fillWidth: true
                                 icon: app.modelData.muted ? "volume_off" : "volume_up"
                                 source: app.modelData.volume ?? 0
@@ -255,7 +261,7 @@ Item {
                     Layout.leftMargin: Appearance.px(4)
                     text: Bridge.audioReady ? qsTr("Aucune application ne joue de son") : qsTr("Recherche des sessions audio…")
                     font.pointSize: Appearance.font.size.small
-                    color: Colours.palette.m3outline
+                    color: Colours.palette.m3outlineText
                 }
             }
         }

@@ -11,6 +11,7 @@ import qs.modules.dashboard as Dashboard
 import "winjets"
 import "lock"
 import "fx"
+import "NoticeText.js" as NoticeText
 
 Window {
     id: window
@@ -20,14 +21,16 @@ Window {
         // Passe de rendu à blanc : fenêtre ni activable ni cible de la souris tant qu'elle est garée hors écran.
         | (warmParked ? (Qt.WindowDoesNotAcceptFocus | Qt.WindowTransparentForInput) : 0)
     property bool peek: Bridge.preview
-    readonly property bool winjetsEditing: !!Bridge.winjets && Bridge.winjets.editMode === true  // édition des Winjets : le panneau ne s'ouvre pas
+    // édition des Winjets : le panneau ne s'ouvre pas
+    readonly property bool winjetsEditing: !!Bridge.winjets && Bridge.winjets.editMode === true
     property bool edgePeek: false  // peek né d'un maintien sur le bord haut (événement shell), seul autorisé en plein écran
     property string pageMode: "dashboard"
     property bool extraOpen: false
     // Panneau réellement ouvert (tableau de bord ou onglet), distinct de l'aperçu au survol qui montre aussi la fenêtre.
     readonly property bool panelOpen: pageMode === "dashboard" ? vis.dashboard : extraOpen
     // Retient le panneau ouvert malgré la sortie du pointeur (lue par le sondeur de pointeur) : dialogue, réglages, saisie de texte.
-    readonly property bool holdOpen: sessionDialog.open || pageMode === "settings" || !!(browser.item && (browser.item.dialogOpen || browser.item.menuOpen)) ||
+    readonly property bool holdOpen: sessionDialog.open || pageMode === "settings"
+        || !!(browser.item && (browser.item.dialogOpen || browser.item.menuOpen)) ||
         (!!activeFocusItem && activeFocusItem.cursorPosition !== undefined && String(activeFocusItem.text ?? "").length > 0)
     // Page affichée dans le Centre de contrôle : "main", "wifi", "bluetooth" ou "sound".
     property string controlsPage: "main"
@@ -48,13 +51,15 @@ Window {
         const paletteBody = paletteOpenTarget > 0 && pageMode === "palette";
         return (paletteBody ? paletteOpenTarget : extraBody.implicitHeight) + 36;
     }
-    // Échelle proportionnelle à l'écran (1.0 sur l'écran de référence) ; les marges de silhouette (40/20 px, voir panel_path) restent fixes.
+    // Échelle proportionnelle à l'écran (1.0 sur l'écran de référence) ; les marges de silhouette (40/20 px, voir panel_path) restent
+    // fixes.
     readonly property real ui: Bridge.uiScale ?? 1
     function px(value) {
         return Math.round(value * ui);
     }
     // Plafonnée à la largeur de l'écran (moins la marge de silhouette) quelle que soit la page.
-    property real contentWidth: Math.min(Math.max(px(300), Bridge.screenWidth - 80), pageMode === "workspace" ? Math.min(px(1220), Bridge.screenWidth - 80) :
+    property real contentWidth: Math.min(Math.max(px(300), Bridge.screenWidth - 80),
+        pageMode === "workspace" ? Math.min(px(1220), Bridge.screenWidth - 80) :
         pageMode === "palette" ?
             (palette.item && palette.item.wide ? Math.min(px(1320), Bridge.screenWidth - 80) : px(660)) :
         pageMode === "settings" ? Math.min(px(900), Bridge.screenWidth - 80) :
@@ -127,14 +132,14 @@ Window {
         enabled: !Appearance.reducedEffects && !window.railMoving
         Anim {
             onRunningChanged: window.widthAnimRunning = running
-            duration: Math.round(250 * (Bridge.settings.motionScale ?? 1))
+            duration: Math.max(1, Math.round(Appearance.anim.durations.expressiveEffects * (Bridge.settings.motionScale ?? 1)))
             easing.bezierCurve: Appearance.anim.curves.emphasizedDecel
         }
     }
     Behavior on panelHeight {
         enabled: !Appearance.reducedEffects
         Anim {
-            duration: Math.round(window.heightDuration * (Bridge.settings.motionScale ?? 1))
+            duration: Math.max(1, Math.round(window.heightDuration * (Bridge.settings.motionScale ?? 1)))
             easing.bezierCurve: window.heightCurve
             onRunningChanged: {
                 window.heightAnimRunning = running;
@@ -198,7 +203,8 @@ Window {
     // Centré sur l'écran, décalé vers la gauche du recouvrement réel avec le rail social.
     x: warmParked ? warmParkX : Bridge.screenX + (Bridge.screenWidth - width) / 2 - dashboardShift
     y: Bridge.screenY + Math.max(Bridge.workInsetTop ?? 0, Config.border.thickness)
-    // En plein écran, l'aperçu ne s'affiche qu'après un temps d'arrêt sur le bord haut (bridge_pointer) ; une ouverture voulue s'affiche par-dessus le jeu.
+    // En plein écran, l'aperçu ne s'affiche qu'après un temps d'arrêt sur le bord haut (bridge_pointer) ; une ouverture voulue s'affiche
+    // par-dessus le jeu.
     visible: (panelHeight > 1 && (!Bridge.screenFullscreen || pageMode !== "dashboard" || vis.dashboard || window.edgePeek)) || warmExpose
     // Passe de rendu à blanc, unique (WINLESTIA_NO_WARMRENDER=1 la coupe) : la fenêtre est exposée une fois, garée hors écran, non
     // activable et transparente aux entrées ; chaque surface lourde y rend une vraie image (attente de frameSwapped, jamais de
@@ -210,14 +216,17 @@ Window {
     property bool warmDone: false
     property int warmStep: 0
     property int warmSavedTab: 0
-    property int warmWrote: -1  // dernier onglet écrit par la passe : seule une valeur encore égale est restaurée (sinon l'utilisateur l'a changée)
+    // dernier onglet écrit par la passe : seule une valeur encore égale est restaurée (sinon l'utilisateur l'a changée)
+    property int warmWrote: -1
     property int warmAttempts: 0
     property int warmParkX: 0
     property real warmParkDpr: 1
     property string warmParkScreen: ""
     readonly property bool warmExpose: warmRunning && warmParked
-    // panelAnimating ignoré pendant la passe (elle peut elle-même animer la largeur) ; les vraies ouvertures sont couvertes par les autres signaux.
-    readonly property bool warmBusy: (!warmRunning && Bridge.panelAnimating === true) || Bridge.screenFullscreen === true || peek || extraOpen ||
+    // panelAnimating ignoré pendant la passe (elle peut elle-même animer la largeur) ; les vraies ouvertures sont couvertes par les autres
+    // signaux.
+    readonly property bool warmBusy: (!warmRunning && Bridge.panelAnimating === true) || Bridge.screenFullscreen === true || peek
+        || extraOpen ||
         vis.dashboard || pageMode !== "dashboard" || panelHeight > 1 || sessionDialog.open
     readonly property bool warmChainDone: warmStepTimer.begun && warmStepTimer.next >= warmStepTimer.loaders.length
     function warmBegin() {
@@ -243,7 +252,8 @@ Window {
     }
     function warmLog(label) {
         if (profiling)
-            pmark("warm-" + label + " x=" + x + " y=" + y + " w=" + width + " h=" + height + " dpr=" + (window.screen ? window.screen.devicePixelRatio : 0) +
+            pmark("warm-" + label + " x=" + x + " y=" + y + " w=" + width + " h=" + height + " dpr=" + (window.screen
+                ? window.screen.devicePixelRatio : 0) +
                 " screen=" + (window.screen ? window.screen.name : ""));
     }
     // Écran ou échelle changés depuis le début de la passe : le garage a déclenché un changement de DPI, on abandonne pour de bon.
@@ -368,6 +378,12 @@ Window {
                 Bridge.trace("shock skipped reason=locked");
             return;
         }
+        // En jeu : pas de capture d'écran ni d'effet au-dessus du plein écran.
+        if (Bridge.screenFullscreen) {
+            if (tracing)
+                Bridge.trace("shock skipped reason=fullscreen");
+            return;
+        }
         const wide = palette.item && palette.item.wide;
         const panelW = Math.ceil((wide ? Math.min(px(1320), Bridge.screenWidth - paletteMargin) : paletteWidth) + 40);
         const paletteH = palette.item ? palette.item.implicitHeight : paletteHeightEstimate;
@@ -389,7 +405,7 @@ Window {
                 traceFrame = false;
                 Bridge.trace("close");
             }
-            Bridge.closePanel();
+            Bridge.dismissPanel();
             return;
         }
         if (tracing) {
@@ -411,7 +427,7 @@ Window {
         }
         if (mode === "toggle") {
             if (visible && pageMode === "dashboard" && vis.dashboard) {
-                openMode("close");
+                Bridge.dismissPanel();
                 return;
             }
             mode = "dashboard";
@@ -503,7 +519,7 @@ Window {
             if (window.pageMode === "controls" && window.controlsPage !== "main")
                 window.controlsPage = "main";
             else
-                Bridge.closePanel();
+                Bridge.dismissPanel();
         }
     }
     Shortcut {
@@ -551,7 +567,7 @@ Window {
         height: window.panelHeight
         bottomLeftRadius: Math.min(25, height / 2)
         bottomRightRadius: Math.min(25, height / 2)
-        color: Colours.panelBacking
+        color: Colours.panelBacking(Screen.name)
         visible: height > 1 && color.a > 0
     }
     Dashboard.Wrapper {
@@ -571,6 +587,40 @@ Window {
         strip: true
         state: drawer.dashState
         visible: window.pageMode === "dashboard" && window.peek && !vis.dashboard
+    }
+    // Voile de confirmation de session : la silhouette du panneau (corps et arrondi bas), pas seulement son contenu.
+    Item {
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: Math.max(0, window.panelWidth - 40)
+        height: window.panelHeight
+        z: 100
+            ConfirmDialog {
+                id: sessionDialog
+                cardWidth: window.px(340)
+                scrimRadius: Math.min(25, parent.height / 2)
+                destructive: true
+                property string choice: ""
+                function label(id) {
+                    return id === "lock" ? qsTr("Verrouiller") :
+                        id === "logout" ? qsTr("Se déconnecter") :
+                        id === "sleep" ? qsTr("Mettre en veille") :
+                        id === "hibernate" ? qsTr("Hibernation") :
+                        id === "restart" ? qsTr("Redémarrer") :
+                        id === "shutdown" ? qsTr("Éteindre") : "";
+                }
+                title: qsTr("%1 ?").arg(label(choice))
+                message: choice === "lock" ? qsTr("Ta session sera verrouillée.")
+                    : qsTr("Les modifications non enregistrées seront perdues.")
+                confirmText: label(choice)
+                onConfirmed: {
+                    const id = choice;
+                    Bridge.closePanel();
+                    Bridge.action("systemAction", {
+                        id: id,
+                        confirmed: true
+                    });
+                }
+            }
     }
     Item {
         id: extraBody
@@ -599,7 +649,7 @@ Window {
         }
         WindowsControls {
             id: controls
-            width: window.px(410)
+            width: parent.width
             visible: window.pageMode === "controls"
             page: window.controlsPage
             onRequestPage: name => window.controlsPage = name
@@ -672,7 +722,7 @@ Window {
             asynchronous: !want
             sourceComponent: MixerPane {
                 standalone: true
-                onDismiss: Bridge.closePanel()
+                onDismiss: Bridge.dismissPanel()
             }
         }
         PaneLoader {
@@ -719,31 +769,6 @@ Window {
             want: window.pageMode === "clipboard"
             asynchronous: !want
             sourceComponent: ClipboardPane {}
-        }
-        ConfirmDialog {
-            id: sessionDialog
-            cardWidth: window.px(340)
-            destructive: true
-            property string choice: ""
-            function label(id) {
-                return id === "lock" ? qsTr("Verrouiller") :
-                    id === "logout" ? qsTr("Se déconnecter") :
-                    id === "sleep" ? qsTr("Mettre en veille") :
-                    id === "hibernate" ? qsTr("Hibernation") :
-                    id === "restart" ? qsTr("Redémarrer") :
-                    id === "shutdown" ? qsTr("Éteindre") : "";
-            }
-            title: qsTr("%1 ?").arg(label(choice))
-            message: choice === "lock" ? qsTr("Ta session sera verrouillée.") : qsTr("Les modifications non enregistrées seront perdues.")
-            confirmText: label(choice)
-            onConfirmed: {
-                const id = choice;
-                Bridge.closePanel();
-                Bridge.action("systemAction", {
-                    id: id,
-                    confirmed: true
-                });
-            }
         }
         Connections {
             target: Bridge
@@ -802,6 +827,42 @@ Window {
         function onNoticeChanged() {
             noticeTimer.restart();
         }
+        // Panneau fermé : l'avis du moteur (échec d'une action) passe par une petite fenêtre à part.
+        function onEngineNotice(text) {
+            if (window.panelOpen)
+                return;
+            if (!window.noticeBlocked) {
+                window.showNotice(text);
+            } else if (NoticeText.important(text)) {
+                window.heldNotice = text;
+                window.heldAt = Date.now();
+            }
+        }
+    }
+    // Jeu ou plein écran : rien par-dessus. Le dernier avis important attend la sortie, trois minutes au plus, sans minuteur.
+    readonly property bool noticeBlocked: Bridge.screenFullscreen === true || Bridge.quiet === true
+    property string heldNotice: ""
+    property real heldAt: 0
+    function showNotice(text) {
+        noticeOsdLoader.active = true;
+        noticeOsdLoader.item.show(text);
+    }
+    onNoticeBlockedChanged: {
+        if (noticeBlocked) {
+            const osd = noticeOsdLoader.item;
+            // Un avis important coupé par l'arrivée du jeu est gardé pour la sortie.
+            if (osd && osd.visible && NoticeText.important(osd.lastText)) {
+                heldNotice = osd.lastText;
+                heldAt = osd.lastAt;
+            }
+            if (osd)
+                osd.hide();
+            return;
+        }
+        const text = heldNotice;
+        heldNotice = "";
+        if (text && !panelOpen && Date.now() - heldAt < 180000)
+            showNotice(text);
     }
     Timer {
         id: noticeTimer
@@ -829,7 +890,7 @@ Window {
             id: noticeLabel
             anchors.centerIn: parent
             width: parent.width - 26
-            text: qsTr(Bridge.notice)
+            text: NoticeText.localized(Bridge.notice)
             wrapMode: Text.Wrap
             font.pointSize: Appearance.font.size.small
         }
@@ -909,7 +970,15 @@ Window {
     Loader {
         id: osdLoader
         active: (Bridge.settings.osd ?? true) && !window.pillShown
-        sourceComponent: Osd {}
+        sourceComponent: Osd {
+            // Le dock social déployé occupe le bord droit : le curseur se range à côté.
+            sideInset: socialRail.visible ? socialRail.inset + socialRail.contentBump - socialRail.offset + 10 : 0
+        }
+    }
+    Loader {
+        id: noticeOsdLoader
+        active: false
+        sourceComponent: NoticeOsd {}
     }
     Loader {
         id: livePillLoader
@@ -927,7 +996,7 @@ Window {
     }
     // Carte Winlestia Link : fenêtre chargée seulement tant qu'une demande attend une réponse ou qu'une réception est affichée.
     Loader {
-        active: (Bridge.link.pendingPair !== null && Bridge.link.pendingPair !== undefined) || Bridge.link.hasIncoming === true
+        active: Bridge.link.hasIncoming === true
         sourceComponent: LinkPairPrompt {}
     }
     SocialRail {

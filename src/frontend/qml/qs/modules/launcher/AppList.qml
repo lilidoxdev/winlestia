@@ -31,12 +31,24 @@ StyledListView {
     highlightFollowsCurrentItem: false
     highlight: StyledRect {
         radius: Appearance.rounding.normal
-        color: Colours.palette.m3onSurface
-        opacity: 0.08
+        color: Qt.alpha(Colours.palette.m3primary, 0.17)
+        border.width: 1
+        border.color: Colours.palette.m3primary
 
         y: root.currentItem?.y ?? 0
         implicitWidth: root.width
         implicitHeight: root.currentItem?.implicitHeight ?? 0
+
+        // Repère de sélection qui ne dépend pas de la couleur seule.
+        StyledRect {
+            anchors.left: parent.left
+            anchors.leftMargin: Appearance.px(3)
+            anchors.verticalCenter: parent.verticalCenter
+            implicitWidth: Appearance.px(3)
+            implicitHeight: parent.height * 0.45
+            radius: width / 2
+            color: Colours.palette.m3primary
+        }
 
         Behavior on y {
             Anim {

@@ -104,7 +104,8 @@ def paint_hover_window(painter, ed, pal):
     painter.setBrush(Qt.NoBrush)
     painter.drawRect(rect)
     sx, sy = ed.scale
-    _chip(painter, QRectF(x + 8, y + 8, 0, 0), f'{title[:40]}  ·  {round(w * sx)} × {round(h * sy)}' if title else f'{round(w * sx)} × {round(h * sy)}', pal)
+    _chip(painter, QRectF(x + 8, y + 8, 0, 0), f'{title[:40]}  ·  {round(w * sx)} × {round(h * sy)}' if title
+        else f'{round(w * sx)} × {round(h * sy)}', pal)
 
 
 def paint_selection(painter, ed, pal):

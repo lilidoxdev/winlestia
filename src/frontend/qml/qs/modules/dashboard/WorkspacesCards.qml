@@ -32,7 +32,7 @@ RowLayout {
             Layout.preferredWidth: 1
             implicitHeight: Appearance.px(118)
             radius: Appearance.rounding.large
-            color: Colours.palette.m3surfaceContainer
+            color: Qt.alpha(Colours.palette.m3onSurface, 0.06)
             z: hot ? 1 : 0
             opacity: ce.alpha
             scale: ce.k * hk
@@ -95,12 +95,6 @@ RowLayout {
                     text: space.info.count
                     font.pointSize: Appearance.font.size.extraLarge + 6
                     font.weight: 600
-                }
-                StyledText {
-                    anchors.right: parent.right
-                    text: qsTr("accès")
-                    font.pointSize: Appearance.font.size.small
-                    color: Colours.palette.m3onSurfaceVariant
                 }
             }
             StyledText {

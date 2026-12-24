@@ -19,6 +19,10 @@ RowLayout {
 
     spacing: Appearance.spacing.large * 3
 
+    // Hors écran ou pour un petit écart (< 4 %), la valeur s'applique sans animation.
+    readonly property bool onScreen: (Bridge.window?.visible ?? false) && Bridge.window.pageMode === "dashboard"
+        && Bridge.window.dashboardTab === 2
+
     property bool firstDataMarked: false
     Connections {
         target: SystemUsage
@@ -109,9 +113,9 @@ RowLayout {
         readonly property real thickness: Config.dashboard.sizes.resourceProgessThickness * primaryMult
 
         property color fg1: Colours.palette.m3primary
-        property color fg2: Colours.palette.m3secondary
-        property color bg1: Colours.palette.m3primaryContainer
-        property color bg2: Colours.palette.m3secondaryContainer
+        property color fg2: Colours.palette.m3onSurfaceVariant
+        property color bg1: Qt.alpha(Colours.palette.m3onSurface, 0.18)
+        property color bg2: Qt.alpha(Colours.palette.m3onSurface, 0.18)
 
         implicitWidth: Config.dashboard.sizes.resourceSize * primaryMult
         implicitHeight: Config.dashboard.sizes.resourceSize * primaryMult
@@ -123,6 +127,7 @@ RowLayout {
                 anchors.horizontalCenter: parent.horizontalCenter
 
                 text: res.label1
+                color: Colours.palette.m3primary
                 font.pointSize: Appearance.font.size.extraLarge * res.primaryMult
             }
 
@@ -133,25 +138,13 @@ RowLayout {
                 color: Colours.palette.m3onSurfaceVariant
                 font.pointSize: Appearance.font.size.smaller * res.primaryMult
             }
-        }
 
-        Column {
-            anchors.horizontalCenter: parent.right
-            anchors.top: parent.verticalCenter
-            anchors.horizontalCenterOffset: -res.thickness / 2
-            anchors.topMargin: res.thickness / 2 + Appearance.spacing.small
-
+            // Seconde mesure sous la première, à l'intérieur du cadran : rien ne frôle l'arc.
             StyledText {
                 anchors.horizontalCenter: parent.horizontalCenter
+                topPadding: Appearance.spacing.small
 
-                text: res.label2
-                font.pointSize: Appearance.font.size.smaller * res.primaryMult
-            }
-
-            StyledText {
-                anchors.horizontalCenter: parent.horizontalCenter
-
-                text: res.sublabel2
+                text: `${res.label2} · ${res.sublabel2}`
                 color: Colours.palette.m3onSurfaceVariant
                 font.pointSize: Appearance.font.size.small * res.primaryMult
             }
@@ -234,10 +227,18 @@ RowLayout {
         }
 
         Behavior on value1 {
+            id: slide1
+
+            enabled: root.onScreen && Math.abs(slide1.targetValue - res.value1) >= 0.04
+
             Anim {}
         }
 
         Behavior on value2 {
+            id: slide2
+
+            enabled: root.onScreen && Math.abs(slide2.targetValue - res.value2) >= 0.04
+
             Anim {}
         }
 

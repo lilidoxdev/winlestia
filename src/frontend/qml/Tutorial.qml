@@ -67,27 +67,34 @@ Window {
     readonly property bool pillEnabled: Bridge.settings.peripheralBattery ?? Bridge.peripherals?.enabled ?? false
     readonly property string dockSettings: qsTr("Paramètres › Docks et panneaux")
 
-    // id, icône, titre, texte, touches, cible (tabs | dock | pill | bookmarks | social), onglet, besoin (panel | dock | bookmarks | social),
+    // id, icône, titre, texte, touches, cible (tabs | dock | pill | bookmarks | social), onglet, besoin (panel | dock | bookmarks |
+    // social),
     // placement de la carte, off/offBody (fonction désactivée), fallback (cible absente).
     readonly property var steps: [
         {
             id: "welcome",
             icon: "waving_hand",
             title: qsTr("Bienvenue dans Winlestia"),
-            body: qsTr("Winlestia remplace la barre des tâches et le menu Démarrer de Windows par une interface plus simple, dont les couleurs suivent votre fond d’écran. Cette visite dure environ une minute ; vous pouvez la passer à tout moment.")
+            body: qsTr(
+                "Winlestia remplace la barre des tâches et le menu Démarrer de Windows par une interface plus simple, dont les "
+                + "couleurs suivent votre fond d’écran. Cette visite dure environ une minute ; vous pouvez la passer à tout moment.")
         },
         {
             id: "palette",
             icon: "search",
             title: qsTr("Commande rapide"),
-            body: qsTr("Un seul champ pour lancer une application, retrouver un fichier ou une fenêtre, ouvrir un réglage, calculer ou chercher sur le web."),
+            body: qsTr(
+                "Un seul champ pour lancer une application, retrouver un fichier ou une fenêtre, ouvrir un réglage, calculer ou "
+                + "chercher sur le web."),
             combos: [combo("palette", "Ctrl+F2")]
         },
         {
             id: "dashboard",
             icon: "dashboard",
             title: qsTr("Le tableau de bord"),
-            body: qsTr("Il affiche l’heure, la météo et votre profil. Ouvrez-le avec ce raccourci, ou amenez le pointeur tout en haut de l’écran."),
+            body: qsTr(
+                "Il affiche l’heure, la météo et votre profil. Ouvrez-le avec ce raccourci, ou amenez le pointeur tout en haut de "
+                + "l’écran."),
             combos: [combo("dashboard", "Ctrl+F1")],
             target: "tabs",
             tab: -1,
@@ -121,7 +128,9 @@ Window {
             id: "workspaces",
             icon: "workspaces",
             title: qsTr("Espaces de travail"),
-            body: qsTr("Vos applications, jeux, projets et documents, chacun dans sa page. Quand le panneau est ouvert, ces touches ouvrent chaque page directement."),
+            body: qsTr(
+                "Vos applications, jeux, projets et documents, chacun dans sa page. Quand le panneau est ouvert, ces touches ouvrent "
+                + "chaque page directement."),
             combos: ["Ctrl+1", "Ctrl+2", "Ctrl+3", "Ctrl+4"],
             target: "tabs",
             tab: 3,
@@ -133,7 +142,9 @@ Window {
             id: "dock",
             icon: "dock_to_bottom",
             title: qsTr("Le dock"),
-            body: qsTr("La barre d’applications en bas de l’écran. Elle se cache toute seule : amenez le pointeur en bas pour la faire apparaître."),
+            body: qsTr(
+                "La barre d’applications en bas de l’écran. Elle se cache toute seule : amenez le pointeur en bas pour la faire "
+                + "apparaître."),
             combos: ["Win"],
             target: "dock",
             needs: "dock",
@@ -143,13 +154,16 @@ Window {
             id: "battery",
             icon: "battery_charging_full",
             title: qsTr("Batteries des appareils"),
-            body: qsTr("À côté de l’horloge, la charge de votre casque, de vos manettes, souris et clavier sans fil, et de la batterie du portable."),
+            body: qsTr(
+                "À côté de l’horloge, la charge de votre casque, de vos manettes, souris et clavier sans fil, et de la batterie du "
+                + "portable."),
             target: "pill",
             needs: "dock",
             place: "above",
             off: !pillEnabled,
             offBody: qsTr("La pastille de batterie est désactivée. Activez-la dans %1.").arg(dockSettings),
-            fallback: qsTr("Elle apparaît à côté de l’horloge du dock dès qu’un casque, une manette, une souris ou un clavier sans fil est connecté.")
+            fallback: qsTr(
+                "Elle apparaît à côté de l’horloge du dock dès qu’un casque, une manette, une souris ou un clavier sans fil est connecté.")
         },
         {
             id: "bookmarks",
@@ -166,7 +180,8 @@ Window {
             id: "notifications",
             icon: "notifications",
             title: qsTr("Notifications et messages"),
-            body: qsTr("Le bord droit de l’écran réunit l’historique des notifications et vos messageries. Amenez-y le pointeur pour l’ouvrir."),
+            body: qsTr(
+                "Le bord droit de l’écran réunit l’historique des notifications et vos messageries. Amenez-y le pointeur pour l’ouvrir."),
             target: "social",
             needs: "social",
             place: "left",
@@ -177,7 +192,9 @@ Window {
             id: "dictation",
             icon: "mic",
             title: qsTr("Dictée vocale"),
-            body: qsTr("Maintenez la touche pour parler : ce que vous dites s’écrit là où se trouve votre curseur, dans l’application active. La voix est traitée sur votre ordinateur."),
+            body: qsTr(
+                "Maintenez la touche pour parler : ce que vous dites s’écrit là où se trouve votre curseur, dans l’application active. "
+                + "La voix est traitée sur votre ordinateur."),
             combos: [dictationKeyName],
             off: !(Bridge.settings.dictationEnabled ?? false),
             offBody: qsTr("La dictée est désactivée. Activez-la dans Paramètres › Médias et audio.")
@@ -186,7 +203,8 @@ Window {
             id: "lock",
             icon: "lock",
             title: qsTr("Verrouiller l’écran"),
-            body: qsTr("Le premier raccourci verrouille votre session. En cas de problème d’affichage, le second rétablit le bureau Windows."),
+            body: qsTr(
+                "Le premier raccourci verrouille votre session. En cas de problème d’affichage, le second rétablit le bureau Windows."),
             combos: [combo("lock", "Ctrl+Alt+L"), "Ctrl+Alt+Backspace"]
         },
         {
@@ -504,7 +522,10 @@ Window {
                     path: {
                         const r = Math.max(0, Math.min(Appearance.rounding.normal, root.hw / 2, root.hh / 2));
                         const x = root.hx, y = root.hy, w = root.hw, h = root.hh;
-                        return "M0,0 H" + root.width + " V" + root.height + " H0 Z M" + (x + r) + "," + y + " H" + (x + w - r) + " A" + r + "," + r + " 0 0 1 " + (x + w) + "," + (y + r) + " V" + (y + h - r) + " A" + r + "," + r + " 0 0 1 " + (x + w - r) + "," + (y + h) + " H" + (x + r) + " A" + r + "," + r + " 0 0 1 " + x + "," + (y + h - r) + " V" + (y + r) + " A" + r + "," + r + " 0 0 1 " + (x + r) + "," + y + " Z";
+                        return "M0,0 H" + root.width + " V" + root.height + " H0 Z M" + (x + r) + "," + y + " H" + (x + w - r) + " A" + r
+                            + "," + r + " 0 0 1 " + (x + w) + "," + (y + r) + " V" + (y + h - r) + " A" + r + "," + r + " 0 0 1 "
+                            + (x + w - r) + "," + (y + h) + " H" + (x + r) + " A" + r + "," + r + " 0 0 1 " + x + "," + (y + h - r) + " V"
+                            + (y + r) + " A" + r + "," + r + " 0 0 1 " + (x + r) + "," + y + " Z";
                     }
                 }
             }
@@ -546,7 +567,9 @@ Window {
             readonly property real ph: offPanel ? Number(root.panel.panelHeight || root.panel.height) : 0
             readonly property real pl: offPanel ? root.panel.x - root.x + (root.panel.width - pw) / 2 : 0
             readonly property real pb: offPanel ? root.panel.y - root.y + ph : 0
-            readonly property string panelPlace: !offPanel ? "" : pb + gap + height + margin <= root.height ? "below" : pl + pw + gap + width + margin <= root.width ? "right" : pl - gap - width - margin >= 0 ? "left" : (root.width - (pl + pw) >= pl ? "right" : "left")
+            readonly property string panelPlace: !offPanel ? "" : pb + gap + height + margin <= root.height ? "below"
+                : pl + pw + gap + width + margin <= root.width ? "right" : pl - gap - width - margin >= 0 ? "left"
+                : (root.width - (pl + pw) >= pl ? "right" : "left")
             readonly property string place: offPanel ? panelPlace : root.hasTarget ? (root.step.place ?? "center") : "center"
 
             function clampX(v: real): real {
@@ -560,8 +583,14 @@ Window {
             readonly property real baseWidth: root.step.wide ? 620 : 480
             width: Math.min(root.width - margin * 2, Math.max(Math.round(baseWidth * root.ui), Math.min(baseWidth, 340)))
             height: implicitHeight
-            x: offPanel ? (panelPlace === "below" ? clampX(pl + pw / 2 - width / 2) : panelPlace === "right" ? clampX(pl + pw + gap) : panelPlace === "left" ? clampX(pl - width - gap) : (root.width - width) / 2) : place === "right" ? clampX(root.hx + root.hw + gap) : place === "left" ? clampX(root.hx - width - gap) : place === "center" ? (root.width - width) / 2 : clampX(root.hx + root.hw / 2 - width / 2)
-            y: offPanel ? (panelPlace === "below" ? clampY(pb + gap) : panelPlace === "bottom" ? root.height - height - margin : clampY(root.hy)) : place === "below" ? clampY(root.hy + root.hh + gap) : place === "above" ? clampY(root.hy - height - gap) : place === "center" ? (root.height - height) / 2 : clampY(root.hy + root.hh / 2 - height / 2)
+            x: offPanel ? (panelPlace === "below" ? clampX(pl + pw / 2 - width / 2) : panelPlace === "right" ? clampX(pl + pw + gap)
+                : panelPlace === "left" ? clampX(pl - width - gap) : (root.width - width) / 2) : place === "right"
+                ? clampX(root.hx + root.hw + gap) : place === "left" ? clampX(root.hx - width - gap) : place === "center"
+                ? (root.width - width) / 2 : clampX(root.hx + root.hw / 2 - width / 2)
+            y: offPanel ? (panelPlace === "below" ? clampY(pb + gap) : panelPlace === "bottom" ? root.height - height - margin
+                : clampY(root.hy)) : place === "below" ? clampY(root.hy + root.hh + gap) : place === "above"
+                ? clampY(root.hy - height - gap) : place === "center" ? (root.height - height) / 2
+                : clampY(root.hy + root.hh / 2 - height / 2)
             icon: root.step.icon
             title: root.step.title
             body: root.stepBody
@@ -648,7 +677,7 @@ Window {
                 text: qsTr("Revoir la visite : Paramètres › Général")
                 wrapMode: Text.WordWrap
                 font.pointSize: Appearance.font.size.small
-                color: Colours.palette.m3outline
+                color: Colours.palette.m3outlineText
             }
 
             // Léger rebond d'échelle au changement d'étape (la carte reste opaque).

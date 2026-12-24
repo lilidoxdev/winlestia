@@ -70,92 +70,100 @@ ListView {
     }
     section.property: "sec"
     section.criteria: ViewSection.FullString
-    section.labelPositioning: ViewSection.InlineLabels | ViewSection.CurrentLabelAtStart
+    section.labelPositioning: ViewSection.InlineLabels
+    // Titre de section léger, sans bandeau ni fond : il défile avec le contenu (survol et focus clavier seulement).
     section.delegate: Item {
         id: head
-        required property string section
-        readonly property var info: browser.secInfo[section] ?? ({
+        // « section » vient du contexte : déclarée « required property », Qt ne la met pas à jour quand il recycle l'en-tête.
+        readonly property string key: section
+        readonly property var info: browser.secInfo[key] ?? ({
                 label: "",
                 count: 0,
                 closed: false,
                 icon: ""
             })
         width: grid.width
-        height: info.count > 0 ? 42 : 0
-        visible: info.count > 0
-        Rectangle {
-            anchors.fill: parent
-            color: Qt.alpha(Colours.palette.m3surface, .94)
+        height: info.count > 0 ? Appearance.px(46) : 0
+        // Pas de « visible » lié sur la racine : ListView masque ses en-têtes en réserve, la liaison les ferait réapparaître.
+        activeFocusOnTab: headHit.enabled
+        function toggle() {
+            const wanted = key, list = grid, view = browser;
+            view.toggleSection(wanted);
+            // Le repli recrée les en-têtes : le focus clavier suit la section.
+            Qt.callLater(() => {
+                const next = Array.from(list.contentItem.children).find(c => c.visible && c.key === wanted);
+                if (next)
+                    next.forceActiveFocus(Qt.TabFocusReason);
+            });
         }
-        Rectangle {
+        Keys.onReturnPressed: toggle()
+        Keys.onEnterPressed: toggle()
+        Keys.onSpacePressed: toggle()
+        Item {
             anchors.fill: parent
-            anchors.margins: Appearance.px(2)
-            radius: Appearance.rounding.small
-            color: Colours.palette.m3onSurface
-            opacity: headHit.pressed ? .12 : headHit.containsMouse ? .07 : 0
-        }
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: Appearance.padding.normal
-            anchors.rightMargin: Appearance.padding.normal
-            spacing: Appearance.spacing.small
-            MaterialIcon {
-                text: "expand_more"
-                visible: !browser.flatMode
-                rotation: head.info.closed ? -90 : 0
-                color: Colours.palette.m3onSurfaceVariant
-                Behavior on rotation {
-                    WorkspaceSpring {}
-                }
-            }
-            MaterialIcon {
-                text: head.info.icon
-                visible: text !== ""
-                fill: 1
-                color: Colours.palette.m3primary
-                font.pointSize: Appearance.font.size.large
-            }
-            StyledText {
-                text: head.info.label
-                font.pointSize: Appearance.font.size.normal
-                font.weight: Font.Medium
-                color: Colours.palette.m3onSurface
-            }
+            visible: head.info.count > 0
             Rectangle {
-                implicitWidth: Math.max(24, cnt.implicitWidth + 14)
-                implicitHeight: Appearance.px(22)
+                // Aligné sur le bord des tuiles de la première colonne ; l'air est au-dessus.
+                x: Appearance.padding.small * .8
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: Appearance.px(4)
+                width: title.implicitWidth + Appearance.px(22)
+                height: Appearance.px(30)
                 radius: Appearance.rounding.full
-                color: Colours.palette.m3surfaceContainerHighest
-                StyledText {
-                    id: cnt
-                    anchors.centerIn: parent
-                    text: head.info.count
-                    font.pointSize: Appearance.font.size.small
-                    color: Colours.palette.m3onSurfaceVariant
+                color: "transparent"
+                border.width: head.activeFocus ? 2 : 0
+                border.color: Colours.palette.m3primary
+                Rectangle {
+                    anchors.fill: parent
+                    radius: parent.radius
+                    color: Colours.palette.m3onSurface
+                    opacity: headHit.pressed ? .12 : headHit.containsMouse ? .07 : 0
+                }
+                RowLayout {
+                    id: title
+                    x: Appearance.px(8)
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Appearance.spacing.small
+                    MaterialIcon {
+                        text: "expand_more"
+                        visible: !browser.flatMode
+                        rotation: head.info.closed ? -90 : 0
+                        color: Colours.palette.m3outlineText
+                        font.pointSize: Appearance.font.size.normal
+                        Behavior on rotation {
+                            WorkspaceSpring {}
+                        }
+                    }
+                    MaterialIcon {
+                        text: head.info.icon
+                        visible: text !== ""
+                        fill: 1
+                        color: Colours.palette.m3primary
+                        font.pointSize: Appearance.font.size.normal
+                    }
+                    StyledText {
+                        objectName: "sectionLabel"
+                        text: head.info.label
+                        font.pointSize: Appearance.font.size.normal
+                        font.weight: Font.Medium
+                        color: Colours.palette.m3onSurface
+                    }
+                    StyledText {
+                        text: head.info.count
+                        font.pointSize: Appearance.font.size.small
+                        color: Colours.palette.m3outlineText
+                    }
                 }
             }
-            Item {
-                Layout.fillWidth: true
+            MouseArea {
+                id: headHit
+                objectName: "sectionHeader"
+                anchors.fill: parent
+                hoverEnabled: true
+                enabled: !browser.flatMode && !query.text
+                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                onClicked: browser.toggleSection(head.key)
             }
-        }
-        Rectangle {
-            anchors.bottom: parent.bottom
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.leftMargin: Appearance.padding.normal
-            anchors.rightMargin: Appearance.padding.normal
-            height: 1
-            color: Colours.palette.m3outlineVariant
-            opacity: .6
-        }
-        MouseArea {
-            id: headHit
-            objectName: "sectionHeader"
-            anchors.fill: parent
-            hoverEnabled: true
-            enabled: !browser.flatMode && !query.text
-            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-            onClicked: browser.toggleSection(head.section)
         }
     }
     delegate: Item {
@@ -165,7 +173,9 @@ ListView {
         required property int first
         required property int n
         width: grid.width
-        height: n > 0 ? grid.cellHeight : 0
+        // Dans une section de catégorie, le sous-titre répéterait le titre : masqué (sauf recherche), la ligne se resserre.
+        readonly property bool plain: sec.startsWith("c:") && !query.text
+        height: n > 0 ? grid.cellHeight - (plain && !browser.listMode ? 14 : 0) : 0
         visible: n > 0
         property bool live: true
         ListView.onPooled: {
@@ -194,7 +204,7 @@ ListView {
                 readonly property bool favorite: !!e.favorite
                 x: index * grid.cellWidth
                 width: grid.cellWidth
-                height: grid.cellHeight
+                height: line.height
                 // Décalage d'entrée : seules les premières lignes ont une valeur non finale, et seulement pendant grid.reveal.
                 readonly property real rt: (grid.reveal * 880 - Math.min(line.index, 6) * 55) / 340
                 readonly property real t: rt <= 0 ? 0 : rt >= 1 ? 1 : rt
@@ -292,7 +302,7 @@ ListView {
                         StyledText {
                             id: nameText
                             x: browser.listMode ? 84 : Appearance.padding.normal
-                            y: browser.listMode ? 14 : iconWell.y + iconWell.height + 8
+                            y: browser.listMode ? (line.plain ? (parent.height - height) / 2 : 14) : iconWell.y + iconWell.height + 8
                             width: browser.listMode ? parent.width - 104 : parent.width - Appearance.padding.normal * 2
                             text: tile.name
                             horizontalAlignment: browser.listMode ? Text.AlignLeft : Text.AlignHCenter
@@ -302,13 +312,15 @@ ListView {
                         }
                         StyledText {
                             id: catText
+                            objectName: "tileCategory"
+                            visible: !line.plain
                             x: browser.listMode ? 84 : Appearance.padding.normal
                             y: browser.listMode ? 36 : iconWell.y + iconWell.height + 27
                             width: browser.listMode ? parent.width - 104 : parent.width - Appearance.padding.normal * 2
                             text: tile.category
                             horizontalAlignment: browser.listMode ? Text.AlignLeft : Text.AlignHCenter
                             font.pointSize: Appearance.font.size.small
-                            color: Colours.palette.m3outline
+                            color: Colours.palette.m3outlineText
                             elide: Text.ElideRight
                             opacity: .85
                         }

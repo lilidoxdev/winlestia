@@ -63,7 +63,7 @@ StyledRect {
                 anchors.margins: Appearance.padding.normal
 
                 text: qsTr("Sélectionner")
-                color: root.dialog.selectionValid ? Colours.palette.m3onSurface : Colours.palette.m3outline
+                color: root.dialog.selectionValid ? Colours.palette.m3onSurface : Colours.palette.m3outlineText
             }
         }
 

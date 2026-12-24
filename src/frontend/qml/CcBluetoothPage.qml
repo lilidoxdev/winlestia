@@ -93,6 +93,7 @@ Item {
             anchors.rightMargin: Appearance.px(16)
             spacing: Appearance.spacing.normal
             Rectangle {
+                objectName: "ccRowChip"
                 Layout.preferredWidth: Appearance.px(36)
                 Layout.preferredHeight: Appearance.px(36)
                 radius: Appearance.px(18)
@@ -105,6 +106,7 @@ Item {
                 }
             }
             ColumnLayout {
+                objectName: "ccRowText"
                 Layout.fillWidth: true
                 spacing: 0
                 StyledText {
@@ -118,7 +120,7 @@ Item {
                     Layout.fillWidth: true
                     elide: Text.ElideRight
                     font.pointSize: Appearance.font.size.small
-                    color: Colours.palette.m3outline
+                    color: Colours.palette.m3outlineText
                     text: row.busy ? qsTr("Connexion…") : row.connected ?
                         (row.percent >= 0 ? qsTr("Connecté") + " • " + row.percent + " %" : qsTr("Connecté")) : qsTr("Appairé")
                 }
@@ -171,7 +173,7 @@ Item {
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.Wrap
                         text: !root.radioOn ? qsTr("Le Bluetooth est désactivé.") : qsTr("Aucun appareil appairé")
-                        color: Colours.palette.m3outline
+                        color: Colours.palette.m3outlineText
                     }
                     TextButton {
                         objectName: "btEmptySettings"

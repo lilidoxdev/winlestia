@@ -436,7 +436,7 @@ Window {
             anchors.centerIn: parent
             text: qsTr("Aucun fond d’écran trouvé")
             font.pointSize: Appearance.font.size.larger
-            color: Colours.palette.m3onSurface
+            color: Colours.onVeil(Colours.palette.m3onSurface)
         }
 
         Column {
@@ -462,7 +462,7 @@ Window {
                 clip: false
                 interactive: false
                 highlightRangeMode: ListView.StrictlyEnforceRange
-                highlightMoveDuration: root.reduced ? 0 : 250
+                highlightMoveDuration: root.reduced ? 0 : Appearance.anim.durations.expressiveEffects
                 preferredHighlightBegin: (width - root.selectedHeight * root.ratio) / 2
                 preferredHighlightEnd: (width + root.selectedHeight * root.ratio) / 2
                 delegate: Item {
@@ -521,7 +521,7 @@ Window {
                 StyledText {
                     text: root.currentName
                     font.pointSize: Appearance.font.size.normal
-                    color: Colours.palette.m3onSurface
+                    color: Colours.onVeil(Colours.palette.m3onSurface)
                     elide: Text.ElideRight
                     width: Math.min(implicitWidth, root.width * .6)
                 }
@@ -529,7 +529,7 @@ Window {
                     visible: items.count > 0
                     text: (root.current + 1) + " / " + items.count
                     font.pointSize: Appearance.font.size.small
-                    color: Colours.palette.m3onSurfaceVariant
+                    color: Colours.onVeil(Colours.palette.m3onSurfaceVariant, .85)
                 }
             }
             StyledText {
@@ -537,7 +537,7 @@ Window {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: qsTr("%1 masque le fond choisi tant qu’il tourne").arg(root.animated.join(", "))
                 font.pointSize: Appearance.font.size.small
-                color: Colours.palette.m3tertiary
+                color: Colours.onVeil(Colours.palette.m3tertiary)
             }
             Row {
                 visible: root.multi
@@ -547,12 +547,14 @@ Window {
                     anchors.verticalCenter: parent.verticalCenter
                     text: qsTr("Tab changer d’écran")
                     font.pointSize: Appearance.font.size.small
-                    color: Colours.palette.m3outline
+                    color: Colours.onVeil(Colours.palette.m3outlineText, .75)
                 }
                 IconTextButton {
                     text: qsTr("Tous les écrans")
                     icon: "desktop_windows"
                     type: root.target === 0 ? IconTextButton.Tonal : IconTextButton.Text
+                    inactiveOnColour: type === IconTextButton.Text ? Colours.onVeil(Colours.palette.m3onSecondaryContainer)
+                        : Colours.palette.m3onSecondaryContainer
                     onClicked: root.target = 0
                 }
                 Repeater {
@@ -562,6 +564,8 @@ Window {
                         text: root.displayLabel(modelData)
                         icon: "monitor"
                         type: root.target === modelData.id ? IconTextButton.Tonal : IconTextButton.Text
+                        inactiveOnColour: type === IconTextButton.Text ? Colours.onVeil(Colours.palette.m3onSecondaryContainer)
+                            : Colours.palette.m3onSecondaryContainer
                         onClicked: root.target = modelData.id
                     }
                 }
@@ -580,12 +584,14 @@ Window {
                     text: qsTr("Restaurer les fonds par défaut")
                     icon: "restore"
                     type: IconTextButton.Text
+                    inactiveOnColour: Colours.onVeil(Colours.palette.m3onSecondaryContainer)
                     onClicked: root.restoreHidden()
                 }
                 IconTextButton {
                     text: qsTr("Ouvrir le dossier")
                     icon: "folder_open"
                     type: IconTextButton.Text
+                    inactiveOnColour: Colours.onVeil(Colours.palette.m3onSecondaryContainer)
                     onClicked: Bridge.openWallpaperFolder()
                 }
             }
@@ -593,7 +599,7 @@ Window {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: qsTr("← → choisir · Entrée appliquer · Ctrl+O ajouter · Suppr retirer · Échap fermer")
                 font.pointSize: Appearance.font.size.small
-                color: Colours.palette.m3outline
+                color: Colours.onVeil(Colours.palette.m3outlineText, .75)
             }
         }
     }

@@ -8,6 +8,15 @@ StyledSwitch {
 
     property bool value: false
 
+    // La ligne de réglage porte déjà le contour et le titre.
+    focusRing.visible: false
+    accessibleName: {
+        let item = parent;
+        while (item && item.rowId === undefined)
+            item = item.parent;
+        return item?.title ?? "";
+    }
+
     Binding {
         target: sw
         property: "checked"

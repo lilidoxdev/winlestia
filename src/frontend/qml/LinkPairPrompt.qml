@@ -1,6 +1,7 @@
-// Carte Winlestia Link (haut droit de l'écran) : demande d'appairage / d'envoi entrant, puis réception, fin ou erreur.
-// Chargée par Main.qml seulement tant que `Bridge.link.pendingPair` ou `Bridge.link.incoming` existe, sans prendre le focus.
-// Aucune animation au repos ; un seul minuteur à tir unique, démarré à l'arrivée dans l'état « terminé » et arrêté dès que la carte se ferme.
+// Carte Winlestia Link (haut droit de l'écran) : demande d'envoi entrant, puis réception, fin, annulation ou erreur.
+// Chargée par Main.qml seulement tant que `Bridge.link.incoming` existe, sans prendre le focus.
+// Aucune animation au repos ; un seul minuteur à tir unique, démarré à l'arrivée dans l'état « terminé » et arrêté dès que la carte se
+// ferme.
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Window
@@ -18,19 +19,25 @@ Window {
     color: "transparent"
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint | Qt.WindowDoesNotAcceptFocus
 
-    readonly property var pending: Bridge.link.pendingPair
     readonly property var incoming: Bridge.link.incoming
-    readonly property bool hasPending: pending !== null && pending !== undefined
-    // prompt | receiving | done | error | "" (carte fermée)
-    readonly property string mode: hasPending ? "prompt" : (incoming ? incoming.state : "")
-    readonly property bool isLocalSend: hasPending && (pending?.protocol ?? "") === "localsend"
-    readonly property bool lsPrompt: mode === "prompt" && isLocalSend
-    readonly property bool kdePrompt: mode === "prompt" && !isLocalSend
-    property bool always: false
+    // request | accepted | receiving | done | cancelled | failed | "" (carte fermée) : l'état vient tel quel du backend.
+    readonly property string mode: incoming ? incoming.state : ""
+    readonly property bool active: mode === "accepted" || mode === "receiving"
+    readonly property bool stopped: mode === "failed" || mode === "cancelled"
 
-    readonly property var info: mode === "prompt" ? pending : incoming
-    readonly property int fileCount: mode === "prompt" ? (pending?.files ?? 0) : (incoming?.fileCount ?? 0)
-    readonly property var fileList: pending?.fileList ?? []
+    // « Accepter » ne répond qu'un court instant après l'apparition d'une nouvelle demande : un clic visant la précédente est ignoré.
+    readonly property string requestId: mode === "request" ? (incoming?.requestId ?? "") : ""
+    property bool armed: false
+    onRequestIdChanged: arm()
+    Component.onCompleted: arm()
+    function arm() {
+        armed = false;
+        if (requestId !== "")
+            armDelay.restart();
+    }
+
+    readonly property int fileCount: incoming?.fileCount ?? 0
+    readonly property var fileList: incoming?.fileList ?? []
     readonly property var shownFiles: fileList.slice(0, 3)
     readonly property int extraFiles: Math.max(0, fileCount - shownFiles.length)
 
@@ -43,27 +50,26 @@ Window {
             "other": "description"
         })
     readonly property string deviceIcon: {
-        const t = String(info?.deviceType ?? "phone");
+        const t = String(incoming?.deviceType ?? "phone");
         return t === "tablet" ? "tablet" : t === "computer" ? "computer" : "smartphone";
     }
     readonly property string errorText: {
         const e = incoming?.error ?? "";
-        return e === "disk_full" ? qsTr("Espace disque insuffisant") : e === "checksum" ? qsTr("Fichier corrompu (somme de contrôle)") : qsTr("Le transfert a été interrompu");
+        return e === "disk_full" ? qsTr("Espace disque insuffisant") : e === "checksum" ? qsTr("Fichier corrompu (somme de contrôle)")
+            : qsTr("Le transfert a été interrompu");
     }
     readonly property string cardTitle: {
-        if (mode === "receiving")
+        if (active)
             return qsTr("Réception en cours");
         if (mode === "done")
             return qsTr("Reçu dans %1").arg(incoming?.folderName ?? "");
-        if (mode === "error")
+        if (mode === "failed")
             return errorText;
-        return info?.name ?? "";
+        if (mode === "cancelled")
+            return qsTr("Envoi annulé");
+        return incoming?.name ?? "";
     }
-    readonly property string subtitle: {
-        if (mode === "prompt")
-            return isLocalSend ? countPhrase() : qsTr("veut s’appairer avec ce PC");
-        return info?.name ?? "";
-    }
+    readonly property string subtitle: mode === "request" ? countPhrase() : (incoming?.name ?? "")
 
     function countText(n) {
         return n === 1 ? qsTr("1 fichier") : qsTr("%1 fichiers").arg(n);
@@ -93,23 +99,21 @@ Window {
         return rate + " · " + (eta < 60 ? qsTr("encore %1 s").arg(eta) : qsTr("encore %1 min").arg(Math.ceil(eta / 60)));
     }
     function reject() {
-        root.always = false;
         Bridge.action("linkPairReject", {
-            deviceId: root.pending?.deviceId ?? ""
+            requestId: root.incoming?.requestId ?? ""
         });
     }
     function accept() {
-        const always = root.lsPrompt && root.always;
-        root.always = false;
+        if (!root.armed)
+            return;
         Bridge.action("linkPairAccept", {
-            deviceId: root.pending?.deviceId ?? "",
-            always: always
+            requestId: root.requestId
         });
     }
     function closeCard() {
-        if (mode === "prompt")
+        if (mode === "request")
             reject();
-        else if (mode === "receiving")
+        else if (active)
             Bridge.action("linkTransferCancel", {});
         else
             Bridge.action("linkTransferDismiss", {});
@@ -138,7 +142,9 @@ Window {
     height: Math.round(shownHeight)
     x: Bridge.screenX + Bridge.screenWidth - width - Appearance.padding.large
     y: Bridge.screenY + Appearance.padding.large
-    visible: mode !== ""
+    // Mode silencieux : la demande attend la fin du jeu (le moteur suspend son délai), puis le bouton se réarme.
+    visible: mode !== "" && !(mode === "request" && Bridge.quiet)
+    onVisibleChanged: if (visible) arm()
 
     property real reveal: visible ? 1 : 0
     Behavior on reveal {
@@ -147,6 +153,13 @@ Window {
             duration: Appearance.anim.durations.small
             easing.bezierCurve: Appearance.anim.curves.emphasizedDecel
         }
+    }
+
+    Timer {
+        id: armDelay
+        interval: 500
+        repeat: false
+        onTriggered: root.armed = true
     }
 
     // Tir unique : seulement tant que la carte « terminé » est affichée.
@@ -164,19 +177,21 @@ Window {
         opacity: root.reveal
         scale: Appearance.reducedEffects ? 1 : 0.94 + 0.06 * root.reveal
 
-        Elevation {
-            anchors.fill: parent
-            radius: card.radius
-            level: 3
-        }
-
         StyledRect {
             id: card
             anchors.fill: parent
             implicitHeight: column.implicitHeight + Appearance.padding.large * 2
             radius: Appearance.rounding.large
-            color: Colours.palette.m3surfaceContainer
+            color: "transparent"
             clip: true
+
+            // Même verre que les menus ; repli opaque de GlassSurface quand le verre est coupé.
+            GlassSurface {
+                objectName: "linkBackground"
+                anchors.fill: parent
+                radius: card.radius
+                level: "menu"
+            }
 
             ColumnLayout {
                 id: column
@@ -227,12 +242,13 @@ Window {
                         implicitWidth: Appearance.px(40)
                         implicitHeight: implicitWidth
                         radius: implicitWidth / 2
-                        color: root.mode === "error" ? Colours.palette.m3surfaceContainerHigh : Colours.palette.m3primaryContainer
+                        color: root.stopped ? Colours.palette.m3surfaceContainerHigh : Colours.palette.m3primaryContainer
 
                         MaterialIcon {
                             anchors.centerIn: parent
-                            text: root.mode === "done" ? "check" : root.mode === "error" ? "error" : root.deviceIcon
-                            color: root.mode === "error" ? Colours.palette.m3error : Colours.palette.m3onPrimaryContainer
+                            text: root.mode === "done" ? "check" : root.mode === "failed" ? "error" : root.mode === "cancelled" ? "block"
+                                : root.deviceIcon
+                            color: root.stopped ? Colours.palette.m3error : Colours.palette.m3onPrimaryContainer
                             font.pointSize: Appearance.font.size.larger
                         }
                     }
@@ -262,10 +278,10 @@ Window {
                     }
                 }
 
-                // ---- Envoi LocalSend en attente : fichiers, « toujours accepter » ----
+                // ---- Envoi en attente : fichiers ----
                 StyledRect {
                     objectName: "linkFilesPanel"
-                    visible: root.lsPrompt && root.shownFiles.length > 0
+                    visible: root.mode === "request" && root.shownFiles.length > 0
                     Layout.fillWidth: true
                     implicitHeight: filesColumn.implicitHeight + Appearance.padding.normal * 2
                     radius: Appearance.rounding.normal
@@ -323,13 +339,14 @@ Window {
 
                             StyledText {
                                 Layout.fillWidth: true
-                                text: root.extraFiles === 1 ? qsTr("+1 autre") : root.extraFiles > 1 ? qsTr("+%1 autres").arg(root.extraFiles) : ""
+                                text: root.extraFiles === 1 ? qsTr("+1 autre") : root.extraFiles > 1
+                                    ? qsTr("+%1 autres").arg(root.extraFiles) : ""
                                 font.pointSize: Appearance.font.size.small
                                 color: Colours.palette.m3primary
                             }
 
                             StyledText {
-                                text: qsTr("%1 · %2").arg(root.countText(root.fileCount)).arg(root.sizeText(root.pending?.size ?? 0))
+                                text: qsTr("%1 · %2").arg(root.countText(root.fileCount)).arg(root.sizeText(root.incoming?.total ?? 0))
                                 font.pointSize: Appearance.font.size.small
                                 color: Colours.palette.m3onSurfaceVariant
                             }
@@ -338,68 +355,7 @@ Window {
                 }
 
                 RowLayout {
-                    visible: root.lsPrompt
-                    Layout.fillWidth: true
-                    spacing: Appearance.spacing.normal
-
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 0
-
-                        StyledText {
-                            Layout.fillWidth: true
-                            text: qsTr("Toujours accepter de cet appareil")
-                            color: Colours.palette.m3onSurface
-                            elide: Text.ElideRight
-                        }
-
-                        StyledText {
-                            Layout.fillWidth: true
-                            text: qsTr("Les prochains envois arriveront sans confirmation")
-                            font.pointSize: Appearance.font.size.small
-                            color: Colours.palette.m3onSurfaceVariant
-                            wrapMode: Text.WordWrap
-                        }
-                    }
-
-                    StyledSwitch {
-                        objectName: "linkAlwaysAccept"
-                        checked: root.always
-                        onToggled: root.always = checked
-                    }
-                }
-
-                // ---- Appairage KDE Connect : code en monospace ----
-                StyledRect {
-                    visible: root.kdePrompt
-                    Layout.fillWidth: true
-                    implicitHeight: codeText.implicitHeight + Appearance.padding.large * 2
-                    radius: Appearance.rounding.normal
-                    color: Colours.palette.m3secondaryContainer
-
-                    StyledText {
-                        id: codeText
-                        objectName: "linkPairCode"
-                        anchors.centerIn: parent
-                        text: root.pending?.code ?? ""
-                        font.family: Appearance.font.family.mono
-                        font.pointSize: Appearance.font.size.title
-                        font.letterSpacing: 4
-                        color: Colours.palette.m3onSecondaryContainer
-                    }
-                }
-
-                StyledText {
-                    visible: root.kdePrompt
-                    Layout.fillWidth: true
-                    text: qsTr("Accepte seulement si le même code s’affiche sur le téléphone.")
-                    font.pointSize: Appearance.font.size.small
-                    color: Colours.palette.m3onSurfaceVariant
-                    wrapMode: Text.WordWrap
-                }
-
-                RowLayout {
-                    visible: root.mode === "prompt"
+                    visible: root.mode === "request"
                     Layout.fillWidth: true
                     spacing: Appearance.spacing.small
 
@@ -415,6 +371,8 @@ Window {
 
                     TextButton {
                         objectName: "linkPairAccept"
+                        enabled: root.armed
+                        opacity: root.armed ? 1 : 0.5
                         Layout.fillWidth: true
                         Layout.preferredWidth: 1
                         type: TextButton.Filled
@@ -427,7 +385,7 @@ Window {
                 // ---- Réception en cours ----
                 ColumnLayout {
                     objectName: "linkReceiving"
-                    visible: root.mode === "receiving"
+                    visible: root.active
                     Layout.fillWidth: true
                     spacing: Appearance.spacing.small
 
@@ -435,7 +393,7 @@ Window {
                         Layout.fillWidth: true
                         implicitHeight: Appearance.px(6)
                         radius: Appearance.rounding.full
-                        color: Colours.palette.m3surfaceContainerHighest
+                        color: Qt.alpha(Colours.palette.m3onSurface, 0.18)
 
                         StyledRect {
                             objectName: "linkProgressFill"
@@ -531,10 +489,10 @@ Window {
                     }
                 }
 
-                // ---- Erreur ----
+                // ---- Erreur ou annulation ----
                 TextButton {
                     objectName: "linkErrorClose"
-                    visible: root.mode === "error"
+                    visible: root.stopped
                     Layout.fillWidth: true
                     type: TextButton.Tonal
                     text: qsTr("Fermer")

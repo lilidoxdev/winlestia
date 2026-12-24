@@ -10,8 +10,11 @@ import qs.config
 Item {
     id: root
     property bool microphone: false
-    implicitHeight: Math.min(Appearance.px(640), Bridge.screenHeight - Appearance.px(90))
+    // Hauteur du contenu, plafonnée à l'ancienne hauteur fixe.
+    implicitHeight: Math.min(Appearance.px(640), Bridge.screenHeight - Appearance.px(90),
+        Math.max(Appearance.px(360), column.implicitHeight))
     ColumnLayout {
+        id: column
         anchors.fill: parent
         spacing: Appearance.spacing.large
         RowLayout {
@@ -32,16 +35,17 @@ Item {
                     text: root.microphone ? qsTr("Choisis ton entrée et règle sa sensibilité")
                         : qsTr("Choisis où écouter tes applications")
                     font.pointSize: Appearance.font.size.small
-                    color: Colours.palette.m3outline
+                    color: Colours.palette.m3onSurfaceVariant
                 }
             }
             Item {
                 Layout.fillWidth: true
             }
             IconButton {
+                accessibleName: qsTr("Fermer le panneau")
                 icon: "close"
                 type: IconButton.Text
-                onClicked: Bridge.closePanel()
+                onClicked: Bridge.dismissPanel()
             }
         }
         RowLayout {
@@ -74,6 +78,8 @@ Item {
             id: list
             Layout.fillWidth: true
             Layout.fillHeight: true
+            // Lignes de hauteur fixe : calculé sur leur nombre, sans dépendre de la hauteur de la liste.
+            Layout.preferredHeight: count > 0 ? count * Appearance.px(126) + (count - 1) * spacing : Appearance.px(200)
             clip: true
             spacing: Appearance.spacing.smaller
             model: root.microphone ? Bridge.audioInputs : Bridge.audioOutputs
@@ -83,7 +89,9 @@ Item {
                 width: list.width
                 implicitHeight: Appearance.px(126)
                 radius: Appearance.rounding.large
-                color: row.modelData.selected ? Colours.palette.m3secondaryContainer : Colours.palette.m3surfaceContainer
+                color: row.modelData.selected ? Qt.alpha(Colours.palette.m3primary, 0.18) : Qt.alpha(Colours.palette.m3onSurface, 0.06)
+                border.width: row.modelData.selected ? 1 : 0
+                border.color: Colours.palette.m3primary
                 ColumnLayout {
                     anchors.fill: parent
                     anchors.margins: Appearance.padding.large
@@ -92,6 +100,7 @@ Item {
                         Layout.fillWidth: true
                         spacing: Appearance.px(12)
                         IconButton {
+                            accessibleName: row.modelData.name
                             icon: row.modelData.selected ? "check_circle" : root.microphone ? "mic" : "speaker"
                             type: IconButton.Text
                             onClicked: Bridge.action("deviceSelect", {
@@ -110,7 +119,7 @@ Item {
                             StyledText {
                                 text: row.modelData.selected ? qsTr("Périphérique par défaut") : qsTr("Cliquer pour utiliser")
                                 font.pointSize: Appearance.font.size.small
-                                color: Colours.palette.m3outline
+                                color: Colours.palette.m3onSurfaceVariant
                             }
                         }
                         IconTextButton {
@@ -125,6 +134,7 @@ Item {
                         Layout.fillWidth: true
                         spacing: Appearance.px(12)
                         IconButton {
+                            accessibleName: row.modelData.muted ? qsTr("Rétablir le son") : qsTr("Couper le son")
                             icon: row.modelData.muted ? (root.microphone ? "mic_off" : "volume_off") : (root.microphone ? "mic"
                                 : "volume_up")
                             type: IconButton.Text
@@ -134,7 +144,9 @@ Item {
                             })
                         }
                         StyledSlider {
+                            accessibleName: row.modelData.name
                             id: gain
+                            // Piste visible sur les voiles translucides, derrière le remplissage du curseur.
                             Layout.fillWidth: true
                             implicitHeight: Appearance.px(30)
                             from: 0
@@ -179,7 +191,7 @@ Item {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
                 font.pointSize: Appearance.font.size.small
-                color: Colours.palette.m3outline
+                color: Colours.palette.m3onSurfaceVariant
             }
             IconTextButton {
                 text: qsTr("Retour")

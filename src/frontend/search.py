@@ -2,6 +2,8 @@
 import ast, json, math, operator, os, re, shutil, threading, time, unicodedata
 from pathlib import Path
 from atomicfile import write_text as atomic_write_text
+import run_targets
+from typo_match import typo_cost
 
 
 def tr(text, language='fr'):
@@ -189,7 +191,8 @@ SESSION_KEYWORDS = {
 
 
 def settings_uri_known(uri):
-    return uri in SETTINGS_URIS
+    # Pages autorisées, plus le chemin, l'adresse ou la commande que la dernière recherche vient de proposer.
+    return uri in SETTINGS_URIS or run_targets.offered(uri)
 
 
 def settings_results(words, language='fr', limit=4):
@@ -510,11 +513,35 @@ def app_score(needle, words, entry, count=0):
     return None if score is None else score + usage_bonus(count, entry.get('recent', -1))
 
 
+def typo_apps(words, entries, counts):
+    # Applications approchées, limitées au plus petit nombre de fautes trouvé.
+    hits = []
+    for entry in entries:
+        name = fold(entry['name'])
+        cost = typo_cost(words, name)
+        if cost is not None:
+            bonus = usage_bonus(counts.get(entry['id'], 0), entry.get('recent', -1))
+            hits.append((cost, -bonus, len(name), name, entry))
+    hits.sort(key=lambda v: v[:4])
+    return [v[4] for v in hits if int(v[0]) == int(hits[0][0])]
+
+
+def app_result(entry):
+    return {
+        **entry,
+        'comment': entry.get('category', '') + ' · ' + entry.get('board', ''),
+        'kind': 'app',
+        'icon': 'apps',
+    }
+
+
 def palette_search(query, state, language='fr', windows=None):
     raw = query.strip()
     needle = fold(raw.lstrip('>'))
     words = needle.split()
     results = []
+    good_app = word_app = approximated = False
+    entries, counts = [], {}
     result = calculate(raw, language)
     if result is not None:
         results.append(
@@ -549,15 +576,11 @@ def palette_search(query, state, language='fr', windows=None):
             score = app_score(needle, words, entry, counts.get(entry['id'], 0))
             if score is not None:
                 ranked.append((-score, fold(entry['name']), entry))
-        for _, _, entry in sorted(ranked, key=lambda v: v[:2])[:8]:
-            results.append(
-                {
-                    **entry,
-                    'comment': entry.get('category', '') + ' · ' + entry.get('board', ''),
-                    'kind': 'app',
-                    'icon': 'apps',
-                }
-            )
+                # Un résultat « bon » (nom contenant la saisie, ou catégorie) écarte les approximations.
+                base = name_score(needle, words, fold(entry['name']))
+                good_app = good_app or base is None or base >= TIER_SUBSTRING - TIER_MAX_PENALTY[TIER_SUBSTRING]
+                word_app = word_app or (base is not None and base >= TIER_WORD - TIER_MAX_PENALTY[TIER_WORD])
+        results.extend(app_result(entry) for _, _, entry in sorted(ranked, key=lambda v: v[:2])[:8])
         for entry in state.get('websites', []):
             if all(w in fold(entry['name']) for w in words):
                 results.append(
@@ -578,7 +601,24 @@ def palette_search(query, state, language='fr', windows=None):
         )
     if raw and not raw.startswith('>'):
         results.extend(settings_results(words, language))
-    if raw and not results:
+    target = run_targets.detect(raw, language) if raw and not raw.startswith('>') else None
+    if not good_app and not target and needle and not raw.startswith('>') and all(r['kind'] == 'app' for r in results):
+        near = typo_apps(words, entries, counts)[:8]
+        if near:
+            approximated = True
+            ids = {entry['id'] for entry in near}
+            results = ([app_result(entry) for entry in near] + [r for r in results if r['id'] not in ids])[:8]
+    if target:
+        builtin = any(r['kind'] in ('navigate', 'command', 'session', 'quickTab', 'autocomplete') for r in results)
+        # En tête, sauf quand une application porte ce nom ou, pour une commande, quand le lanceur en a déjà une.
+        command = target['icon'] == 'terminal'
+        if word_app or (command and builtin):
+            last = max(i for i, r in enumerate(results) if r['kind'] != 'setting')
+            results.insert(min(last + 1, 11), target)
+        else:
+            results.insert(0, target)
+    run_targets.offer(target['id'] if target else None)
+    if raw and (not results or approximated):
         results.append(
             {
                 'id': raw,

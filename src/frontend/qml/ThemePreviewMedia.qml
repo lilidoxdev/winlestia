@@ -97,7 +97,7 @@ Rectangle {
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
             text: qsTr("Album")
-            color: mock.p.m3outline
+            color: mock.p.m3outlineText
             font.pointSize: Appearance.font.size.small
         }
 

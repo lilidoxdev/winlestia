@@ -3,6 +3,7 @@ import QtQuick.Shapes
 import qs.components
 import qs.config
 import qs.services
+import "qs/services/PaletteBlend.js" as Blend
 
 // Maquette statique, non interactive, du tableau de bord (qml/qs/modules/dashboard) peinte avec une palette personnalisée en cours
 // d'édition.
@@ -53,7 +54,7 @@ Item {
     function derive(c: var): var {
         const bg = c.background ?? "#fff8f6", tx = c.text ?? "#261916", pr = c.primary ?? "#895143", se = c.secondary
             ?? "#775b52", te = c.tertiary ?? "#68613c";
-        return {
+        const p = {
             m3surface: bg,
             m3onSurface: tx,
             m3primary: pr,
@@ -64,8 +65,12 @@ Item {
             m3outline: blend(bg, tx, 0.54),
             m3outlineVariant: blend(bg, tx, 0.2),
             m3surfaceContainer: blend(bg, tx, 0.06),
-            m3surfaceContainerHigh: blend(bg, tx, 0.10)
+            m3surfaceContainerHigh: blend(bg, tx, 0.10),
+            m3surfaceContainerHighest: blend(bg, tx, 0.14),
+            m3secondaryContainer: blend(bg, se, 0.2)
         };
+        p.m3outlineText = Blend.quiet(p);
+        return p;
     }
 
     function monthCells(): var {

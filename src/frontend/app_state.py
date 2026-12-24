@@ -41,6 +41,12 @@ def rotate_log(path=None):
                 return
             shutil.copyfile(path, path.with_name(path.name + '.1'))
             os.truncate(path, 0)
+            # Garde les dernières lignes de lancement : installer/Deploy-Core.ps1 y reconnaît le shell en cours, même si
+            # une autre commande (--verify, second lancement) a écrit la sienne après lui.
+            start = [line for line in path.with_name(path.name + '.1').read_bytes().splitlines() if b'frontend pid=' in line]
+            if start:
+                with path.open('ab') as stream:
+                    stream.write(b'\n'.join(start[-5:]) + b'\n')
     except Exception:
         pass
 

@@ -1,3 +1,4 @@
+singleton LockActivity LockActivity.qml
 LockScreen LockScreen.qml
 LockContent LockContent.qml
 LockCenter LockCenter.qml

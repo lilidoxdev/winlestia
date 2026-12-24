@@ -14,7 +14,7 @@ from PySide6.QtCore import Property, QCoreApplication, QObject, QPointF, QTimer,
 from PySide6.QtGui import QCursor, QGuiApplication
 
 import winjet_expr
-from winjet_feeds import WinjetFeeds
+from winjet_feeds import WinjetFeeds, is_builtin_package
 
 GRID = 8  # pas d'aimantage
 CELL = 168  # côté d'une cellule : 4 × 2 cellules = 720 × 352 px
@@ -35,6 +35,11 @@ def _translated(text):
 
 
 # --- Écrans et géométrie -------------------------------------------------------------------------------------------
+
+
+def package_label(package_id, name):
+    """Nom affiché d'un paquet : traduit pour un paquet intégré seulement, jamais celui d'un paquet de l'utilisateur."""
+    return _translated(name) if is_builtin_package(package_id) else name
 
 
 def screen_key(name, width, height):
@@ -218,7 +223,8 @@ def snap_move(rect, others, work, threshold=THRESHOLD, snap=True, origin=(MARGIN
     return round(x, 2), round(y, 2), guides
 
 
-def snap_resize(rect, handle, others, work, minimum=(MIN_SIDE, MIN_SIDE), maximum=(MAX_W, MAX_H), threshold=THRESHOLD, snap=True, origin=(MARGIN, MARGIN)):
+def snap_resize(rect, handle, others, work, minimum=(MIN_SIDE, MIN_SIDE), maximum=(MAX_W, MAX_H), threshold=THRESHOLD, snap=True,
+    origin=(MARGIN, MARGIN)):
     """Redimensionnement par une poignée (n s e w ne nw se sw) : seuls les bords déplacés s'aimantent.
 
     Renvoie (x, y, w, h, repères) en respectant min/max et la zone de travail.
@@ -585,7 +591,8 @@ class WinjetsBridge(QObject):
         return grid_layout(screen['w'], screen['h']) if screen else {}
 
     @Slot(str, str, float, result='QVariantMap')
-    def clockInfo(self, timezone, pattern, now_ms):
+    @Slot(str, str, float, str, result='QVariantMap')
+    def clockInfo(self, timezone, pattern, now_ms, language=''):
         """Heure d'un fuseau IANA (repli : heure locale) : composantes pour l'analogique + texte formaté."""
         moment = datetime.fromtimestamp(now_ms / 1000).astimezone() if now_ms else datetime.now().astimezone()
         if timezone:
@@ -597,7 +604,7 @@ class WinjetsBridge(QObject):
                 pass  # fuseau inconnu ou tzdata absent : heure locale
         return {
             'hour': moment.hour, 'minute': moment.minute, 'second': moment.second,
-            'text': winjet_expr.format_date(moment, pattern or 'HH:mm'),
+            'text': winjet_expr.format_date(moment, pattern or 'HH:mm', language or self._language()),
         }
 
     @Slot(str, result='QVariantMap')
@@ -617,7 +624,7 @@ class WinjetsBridge(QObject):
         out = {
             'id': instance_id,
             'packageId': inst.get('packageId', ''),
-            'packageName': package.get('name', inst.get('packageId', '')),
+            'packageName': package_label(inst.get('packageId'), package.get('name', inst.get('packageId', ''))),
             'packageOk': bool(package),
             'hidden': bool(inst.get('hidden')),
             'opacity': opacity_of(inst.get('opacity')),
@@ -662,24 +669,34 @@ class WinjetsBridge(QObject):
         return winjet_expr.render(value, self._ctx(ctx)) if isinstance(value, str) else value
 
     @Slot('QVariant', str, result=str)
-    def fmt(self, value, kind):
+    @Slot('QVariant', str, str, result=str)
+    def fmt(self, value, kind, language=''):
         """Format d'affichage (currency, percent, number), le même que `fmt(x, 'kind')` des gabarits."""
         value = value.toVariant() if hasattr(value, 'toVariant') else value
-        return winjet_expr.fmt(value, kind) or ''
+        return winjet_expr.fmt(value, kind, language or self._language()) or ''
+
+    @Slot('QVariant', 'QVariant', str, result='QVariantMap')
+    def localizedData(self, data, now, language):
+        """`data.*` d'une carte, libellés d'agenda dans la langue de l'application."""
+        data = data.toVariant() if hasattr(data, 'toVariant') else data
+        now = now.toVariant() if hasattr(now, 'toVariant') else now
+        return winjet_expr.localize_agenda(data, now, language)
 
     @Slot('QVariant', 'QVariant', result=bool)
     def condition(self, expression, ctx):
         return winjet_expr.condition(expression, self._ctx(ctx))
 
-    @staticmethod
-    def _ctx(ctx):
+    def _language(self):
+        return str(getattr(self.bridge, 'language', '') or 'fr')
+
+    def _ctx(self, ctx):
         ctx = ctx.toVariant() if hasattr(ctx, 'toVariant') else ctx
         if not isinstance(ctx, dict):
             return {}
         if not isinstance(ctx.get('now'), datetime):
             moment = winjet_expr._as_datetime(ctx.get('now'))
             ctx = {**ctx, 'now': moment or datetime.now().astimezone()}
-        return ctx
+        return ctx if ctx.get('language') else {**ctx, 'language': self._language()}
 
     @Slot('QVariant', float, float, result=int)
     def layoutIndex(self, layouts, width, height):
@@ -852,6 +869,7 @@ class WinjetsBridge(QObject):
 
     @Slot(str, str, 'QVariant')
     def setState(self, instance_id, key, value):
+        value = value.toVariant() if hasattr(value, 'toVariant') else value
         self.bridge.action('winjets.setState', {'instanceId': instance_id, 'key': key, 'value': value})
 
     @Slot(str)

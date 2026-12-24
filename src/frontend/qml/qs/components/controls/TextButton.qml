@@ -2,6 +2,7 @@ import ".."
 import qs.services
 import qs.config
 import QtQuick
+import "keys.js" as KeyNav
 
 StyledRect {
     id: root
@@ -45,6 +46,19 @@ StyledRect {
 
     signal clicked
 
+    function activate(): void {
+        if (enabled && !stateLayer.disabled)
+            stateLayer.onClicked();
+    }
+
+    activeFocusOnTab: !stateLayer.disabled
+    Keys.onPressed: event => KeyNav.activate(event, activate)
+    Accessible.role: Accessible.Button
+    Accessible.name: label.text
+    Accessible.checkable: toggle
+    Accessible.checked: internalChecked
+    Accessible.onPressAction: activate()
+
     onCheckedChanged: internalChecked = checked
 
     radius: internalChecked ? Appearance.rounding.small : implicitHeight / 2
@@ -74,5 +88,9 @@ StyledRect {
 
     Behavior on radius {
         Anim {}
+    }
+
+    FocusRing {
+        target: root
     }
 }

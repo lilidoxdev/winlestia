@@ -18,9 +18,10 @@ Item {
     property bool strip: false
     required property real nonAnimWidth
     required property PersistentProperties state
+    property real separatorOverhang: 0
     readonly property alias count: bar.count
     // ~260 ms ; suit l'échelle des animations (effets allégés = quasi instantané).
-    readonly property int switchDuration: Math.round(260 * Appearance.anim.durations.scale)
+    readonly property int switchDuration: Appearance.anim.durations.expressiveEffects
 
     implicitHeight: bar.implicitHeight + indicator.implicitHeight + indicator.anchors.topMargin + separator.implicitHeight
 
@@ -93,14 +94,16 @@ Item {
         Behavior on x {
             Anim {
                 duration: root.switchDuration
-                easing.type: Easing.OutCubic
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Appearance.anim.curves.standardDecel
             }
         }
 
         Behavior on implicitWidth {
             Anim {
                 duration: root.switchDuration
-                easing.type: Easing.OutCubic
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Appearance.anim.curves.standardDecel
             }
         }
     }
@@ -111,6 +114,8 @@ Item {
         anchors.top: indicator.bottom
         anchors.left: parent.left
         anchors.right: parent.right
+        // Le trait court jusqu'au bord du tableau de bord, sous la roue des réglages.
+        anchors.rightMargin: -root.separatorOverhang
 
         implicitHeight: 1
         color: Colours.palette.m3outlineVariant
@@ -152,7 +157,8 @@ Item {
                 target: Bridge
 
                 function onPanelAnimatingChanged(): void {
-                    if (Bridge.panelAnimating === true || !hoverHandler.hovered || hoverIntent.running || !(Bridge.settings.hoverTabs ?? true))
+                    if (Bridge.panelAnimating === true || !hoverHandler.hovered || hoverIntent.running
+                        || !(Bridge.settings.hoverTabs ?? true))
                         return;
                     if (root.strip || (hoverHandler.moved && root.state.currentTab !== tab.TabBar.index))
                         hoverIntent.start();
@@ -181,7 +187,8 @@ Item {
                     if (dx * dx + dy * dy <= 4)
                         return;
                     moved = true;
-                    if (!hoverIntent.running && Bridge.panelAnimating !== true && (root.strip || root.state.currentTab !== tab.TabBar.index))
+                    if (!hoverIntent.running && Bridge.panelAnimating !== true
+                        && (root.strip || root.state.currentTab !== tab.TabBar.index))
                         hoverIntent.start();
                 }
             }

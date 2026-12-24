@@ -42,7 +42,7 @@ Flow {
         visible: caps.parts.length === 0
         text: caps.emptyText
         font.pointSize: Appearance.font.size.small
-        color: Colours.palette.m3outline
+        color: Colours.palette.m3outlineText
     }
 
     Repeater {

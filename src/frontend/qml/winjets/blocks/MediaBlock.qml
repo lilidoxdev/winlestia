@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import Qt5Compat.GraphicalEffects
 import qs.components
 import qs.services
 import qs.config
@@ -100,8 +101,9 @@ Item {
         property: "artMix"
         from: 0
         to: 1
-        duration: WinjetTheme.motionSlow || 450
-        easing.type: Easing.OutCubic
+        duration: WinjetTheme.motionSlow
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: Appearance.anim.curves.standardDecel
     }
     ParallelAnimation {
         id: textSwap
@@ -111,16 +113,18 @@ Item {
             property: "opacity"
             from: 0
             to: 1
-            duration: WinjetTheme.motionMedium || 220
-            easing.type: Easing.OutCubic
+            duration: WinjetTheme.motionMedium
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Appearance.anim.curves.standardDecel
         }
         NumberAnimation {
             target: headShift
             property: "y"
             from: 4 * block.fs
             to: 0
-            duration: WinjetTheme.motionMedium || 220
-            easing.type: Easing.OutCubic
+            duration: WinjetTheme.motionMedium
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Appearance.anim.curves.standardDecel
         }
     }
 
@@ -150,14 +154,23 @@ Item {
         radius: WinjetTheme.radiusFor(width, height)
         color: "transparent"
         opacity: block.backdropOn ? 1 : 0
-        // Rectangle simple : un masque (ClippingRectangle, MultiEffect) fait disparaître l'image ; les coins du fond ne sont donc pas
-        // arrondis.
+        // Un Rectangle arrondi ne découpe pas ses enfants : les coins sont masqués sur le GPU. Le rendu logiciel n'a pas d'effets
+        // (le masque y ferait disparaître la pochette) : le fond y reste à angles droits.
+        layer.enabled: visible && GraphicsInfo.api !== GraphicsInfo.Software
+        layer.effect: OpacityMask {
+            maskSource: Rectangle {
+                width: backdrop.width
+                height: backdrop.height
+                radius: backdrop.radius
+            }
+        }
 
         Behavior on opacity {
             enabled: block.motionOk
             NumberAnimation {
-                duration: WinjetTheme.motionSlow || 450
-                easing.type: Easing.OutCubic
+                duration: WinjetTheme.motionSlow
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Appearance.anim.curves.standardDecel
             }
         }
 
@@ -321,22 +334,30 @@ Item {
                     Behavior on height {
                         enabled: block.motionOk
                         NumberAnimation {
-                            duration: WinjetTheme.motionFast || 160
-                            easing.type: Easing.OutCubic
+                            duration: WinjetTheme.motionFast
+                            easing.type: Easing.BezierSpline
+                            easing.bezierCurve: Appearance.anim.curves.standardDecel
                         }
                     }
 
                     Rectangle {
+                        id: progressFill
+
                         width: parent.width * block.progress
                         height: parent.height
                         radius: parent.radius
                         color: WinjetTheme.accent
 
+                        // La lecture avance par petits pas : seul un saut (>= 4 %) est animé.
                         Behavior on width {
-                            enabled: block.motionOk
+                            id: fillSlide
+
+                            enabled: block.motionOk && Math.abs(fillSlide.targetValue - progressFill.width) >= progressFill.parent
+                                .width * 0.04
                             NumberAnimation {
-                                duration: WinjetTheme.motionSlow || 450
-                                easing.type: Easing.OutCubic
+                                duration: WinjetTheme.motionSlow
+                                easing.type: Easing.BezierSpline
+                                easing.bezierCurve: Appearance.anim.curves.standardDecel
                             }
                         }
                     }
@@ -420,14 +441,17 @@ Item {
                         Behavior on opacity {
                             enabled: block.motionOk
                             NumberAnimation {
-                                duration: 140
+                                duration: Appearance.anim.durations.expressiveFastEffects
+                                easing.type: Easing.BezierSpline
+                                easing.bezierCurve: Appearance.anim.curves.expressiveFastEffects
                             }
                         }
                         Behavior on scale {
                             enabled: block.motionOk
                             NumberAnimation {
-                                duration: 140
-                                easing.type: Easing.OutCubic
+                                duration: Appearance.anim.durations.expressiveFastEffects
+                                easing.type: Easing.BezierSpline
+                                easing.bezierCurve: Appearance.anim.curves.standardDecel
                             }
                         }
                     }
@@ -442,14 +466,17 @@ Item {
                         Behavior on opacity {
                             enabled: block.motionOk
                             NumberAnimation {
-                                duration: 140
+                                duration: Appearance.anim.durations.expressiveFastEffects
+                                easing.type: Easing.BezierSpline
+                                easing.bezierCurve: Appearance.anim.curves.expressiveFastEffects
                             }
                         }
                         Behavior on scale {
                             enabled: block.motionOk
                             NumberAnimation {
-                                duration: 140
-                                easing.type: Easing.OutCubic
+                                duration: Appearance.anim.durations.expressiveFastEffects
+                                easing.type: Easing.BezierSpline
+                                easing.bezierCurve: Appearance.anim.curves.standardDecel
                             }
                         }
                     }
@@ -487,8 +514,9 @@ Item {
         Behavior on scale {
             enabled: ctl.motion
             NumberAnimation {
-                duration: 90
-                easing.type: Easing.OutCubic
+                duration: Appearance.anim.durations.expressiveFastEffects
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Appearance.anim.curves.standardDecel
             }
         }
 
@@ -500,7 +528,9 @@ Item {
             Behavior on color {
                 enabled: ctl.motion
                 ColorAnimation {
-                    duration: WinjetTheme.motionFast || 160
+                    duration: WinjetTheme.motionFast
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: Appearance.anim.curves.expressiveFastEffects
                 }
             }
         }

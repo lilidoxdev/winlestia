@@ -7,7 +7,8 @@ import ".."
 
 // Aperçu décoratif (≈ 120×72) des pages Applications, Fichiers, Général, Winjets et Verrouillage.
 // Même vocabulaire que OptionPreview : mini-écran arrondi, mini-fenêtres, tout en palette, rien ne tourne au repos.
-// kind : bookmarksBrowser | bookmarksIconSize | bookmarksUnhide | socialBackground | socialNetworks | socialMute | socialSound | socialVolume
+// kind : bookmarksBrowser | bookmarksIconSize | bookmarksUnhide | socialBackground | socialNetworks | socialMute | socialSound |
+// socialVolume
 //        | clipboardHistory | clipboardImages | clipboardLimit
 //        | explorerTheme | explorerFolders | filesDefaultHandler | filesPreload
 //        | language | autostart | weatherCity | refreshCatalogue | sensors | sensorsConsent | restoreTaskbar | about | tutorial | discord
@@ -204,7 +205,8 @@ Item {
                 radius: 5.5
                 color: root.tone(root.pal.m3onSurface, 0.22)
                 border.width: 1
-                border.color: face.fieldState === "bad" ? root.pal.m3error : face.fieldState === "good" ? root.pal.m3primary : Qt.alpha(root.pal.m3outline, 0.6)
+                border.color: face.fieldState === "bad" ? root.pal.m3error : face.fieldState === "good" ? root.pal.m3primary
+                    : Qt.alpha(root.pal.m3outline, 0.6)
 
                 Row {
                     anchors.centerIn: parent
@@ -590,7 +592,8 @@ Item {
                             width: 5
                             height: 6 + index * 4.5
                             radius: 2
-                            color: root.num >= (index + 1) * 100 / 6 - 8 && root.num > 0 ? root.pal.m3primary : root.tone(root.pal.m3onSurface, 0.2)
+                            color: root.num >= (index + 1) * 100 / 6 - 8
+                                && root.num > 0 ? root.pal.m3primary : root.tone(root.pal.m3onSurface, 0.2)
                         }
                     }
                 }
@@ -909,7 +912,8 @@ Item {
                             fillMode: Image.PreserveAspectCrop
                             sourceSize.width: 56
                             sourceSize.height: 56
-                            source: root.kind === "language" ? Bridge.localUrl(Bridge.assetRoot + "/flags/" + (root.value === "auto" ? "windows" : root.value) + ".svg") : ""
+                            source: root.kind === "language" ? Bridge.localUrl(Bridge.assetRoot + "/flags/" + (root.value === "auto"
+                                ? "windows" : root.value) + ".svg") : ""
                         }
                         MaterialIcon {
                             anchors.centerIn: parent
@@ -925,7 +929,8 @@ Item {
                         spacing: 3
 
                         StyledText {
-                            text: root.value === "fr" ? "Bonjour" : root.value === "es" ? "Hola" : root.value === "en" ? "Hello" : root.value === "ru" ? "Привет" : "Windows"
+                            text: root.value === "fr" ? "Bonjour" : root.value === "es" ? "Hola" : root.value === "en" ? "Hello"
+                                : root.value === "ru" ? "Привет" : "Windows"
                             font.pointSize: Appearance.font.size.normal
                             font.weight: Font.Medium
                             color: root.pal.m3onSurface
@@ -1074,7 +1079,7 @@ Item {
                         text: root.value === "active" ? "58 °C" : "-- °C"
                         font.pointSize: Appearance.font.size.normal
                         font.weight: Font.Medium
-                        color: root.value === "active" ? root.pal.m3primary : root.pal.m3outline
+                        color: root.value === "active" ? root.pal.m3primary : root.pal.m3outlineText
                     }
                 }
             }

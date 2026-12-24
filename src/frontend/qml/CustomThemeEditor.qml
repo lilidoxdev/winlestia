@@ -152,7 +152,7 @@ Window {
                     StyledText {
                         text: qsTr("Cinq couleurs, tout ton espace")
                         font.pointSize: Appearance.font.size.small
-                        color: Colours.palette.m3outline
+                        color: Colours.palette.m3outlineText
                     }
                 }
 
@@ -186,7 +186,7 @@ Window {
                         text: qsTr("Aperçu en direct")
                         font.pointSize: Appearance.font.size.small
                         font.weight: Font.Medium
-                        color: Colours.palette.m3outline
+                        color: Colours.palette.m3outlineText
                     }
 
                     // Fond neutre (formes QML simples, sans image) pour juger la palette équitablement.
@@ -362,7 +362,7 @@ Window {
                     StyledText {
                         text: qsTr("Échap · annuler")
                         font.pointSize: Appearance.font.size.small
-                        color: Colours.palette.m3outline
+                        color: Colours.palette.m3outlineText
                     }
                 }
             }

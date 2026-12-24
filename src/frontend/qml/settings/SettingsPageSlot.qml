@@ -143,7 +143,8 @@ Item {
             property: "opacity"
             to: 0
             duration: Appearance.anim.durations.small / 2
-            easing.type: Easing.OutCubic
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Appearance.anim.curves.standardDecel
         }
         ScriptAction {
             script: {
@@ -157,14 +158,16 @@ Item {
                 property: "opacity"
                 to: 1
                 duration: Appearance.anim.durations.small
-                easing.type: Easing.OutCubic
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Appearance.anim.curves.standardDecel
             }
             NumberAnimation {
                 target: content
                 property: "shift"
                 to: 0
                 duration: Appearance.anim.durations.small
-                easing.type: Easing.OutCubic
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Appearance.anim.curves.standardDecel
             }
         }
         ScriptAction {
@@ -214,7 +217,7 @@ Item {
                     wrapMode: Text.WordWrap
                     text: slot.meta.subtitle
                     font.pointSize: Appearance.font.size.small
-                    color: Colours.palette.m3outline
+                    color: Colours.palette.m3outlineText
                 }
             }
 

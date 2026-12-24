@@ -9,6 +9,13 @@ Switch {
     id: root
 
     property int cLayer: 1
+    property string accessibleName: text
+    property alias focusRing: ring
+
+    activeFocusOnTab: true
+    Keys.onReturnPressed: click()
+    Keys.onEnterPressed: click()
+    Accessible.name: accessibleName
 
     implicitWidth: implicitIndicatorWidth
     implicitHeight: implicitIndicatorHeight
@@ -16,6 +23,9 @@ Switch {
     indicator: StyledRect {
         radius: Appearance.rounding.full
         color: root.checked ? Colours.palette.m3primary : Colours.layer(Colours.palette.m3surfaceContainerHighest, root.cLayer)
+        // Contour Material 3 à l'état éteint : en mode verre la piste est quasi transparente.
+        border.width: root.checked ? 0 : Math.max(1, Appearance.px(2))
+        border.color: Colours.palette.m3outline
 
         implicitWidth: implicitHeight * 1.7
         implicitHeight: Appearance.font.size.normal + Appearance.padding.smaller * 2
@@ -142,6 +152,13 @@ Switch {
         anchors.fill: parent
         cursorShape: Qt.PointingHandCursor
         enabled: false
+    }
+
+    FocusRing {
+        id: ring
+
+        target: root
+        radius: height / 2
     }
 
     component PropAnim: PropertyAnimation {

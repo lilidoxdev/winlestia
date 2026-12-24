@@ -15,7 +15,8 @@ Item {
     MouseArea {
         anchors.fill: parent
         cursorShape: Qt.PointingHandCursor
-        onClicked: Bridge.chooseCity()
+        // Après un échec, le texte propose de réessayer : le clic réessaie au lieu d'ouvrir le choix de la ville.
+        onClicked: Bridge.weather.failed ? Weather.reload() : Bridge.chooseCity()
     }
 
     MaterialIcon {
@@ -26,7 +27,8 @@ Item {
 
         animate: true
         text: Weather.icon
-        color: Colours.palette.m3secondary
+        color: Colours.palette.m3primary
+        fill: 1
         font.pointSize: Appearance.font.size.extraLarge * 2
     }
 
@@ -44,7 +46,7 @@ Item {
 
             animate: true
             text: Weather.temp
-            color: Colours.palette.m3primary
+            color: Colours.palette.m3onSurface
             font.pointSize: Appearance.font.size.extraLarge
             font.weight: 500
         }
@@ -54,6 +56,7 @@ Item {
 
             animate: true
             text: Weather.description
+            color: Colours.palette.m3onSurfaceVariant
 
             elide: Text.ElideRight
             width: Math.min(implicitWidth, root.parent.width - icon.implicitWidth - info.anchors.leftMargin - Appearance.padding.large * 2)

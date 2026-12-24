@@ -5,14 +5,15 @@ from PySide6.QtCore import QMetaObject, QObject, QTimer, QUrl, Qt, qInstallMessa
 from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import QApplication
 from PySide6.QtQml import QQmlApplicationEngine
-from PySide6.QtQuick import QQuickGraphicsConfiguration
 from localization import Translator
 from native_glass import NativeGlass
+from session_watch import SessionWatch
 from surface_geometry import SurfaceScene
 from win_native import user32
 from app_state import ROOT, CONFIG, QML_ISSUES
 import app_state
 import startup_profile
+import idle_profile
 from bridge import Bridge
 from shock_shot import ShockShot
 
@@ -135,16 +136,7 @@ def main():
         return 1
     root = engine.rootObjects()[0]
     startup_profile.hook_window(root)
-    try:
-        # Cache de pipelines RHI persistant (chargement tolérant : fichier absent ou corrompu = ignoré par Qt, régénéré à la sortie).
-        graphics = QQuickGraphicsConfiguration()
-        rhi_cache = CONFIG / 'cache' / 'rhi-pipeline.bin'
-        graphics.setPipelineCacheLoadFile(str(rhi_cache))
-        graphics.setPipelineCacheSaveFile(str(rhi_cache))
-        if not root.isVisible():
-            root.setGraphicsConfiguration(graphics)
-    except Exception:
-        pass
+    idle_profile.install(app, engine, bridge)
     bridge.top = root
     # Un panneau masqué sans changement de mode (aperçu de bord) doit dégeler l'échelle automatique.
     root.visibleChanged.connect(lambda _visible: bridge.refresh_ui_scale())
@@ -172,6 +164,9 @@ def main():
     bridge.changed.connect(bridge.apply_surface_visibility)
     bridge.apply_surface_visibility()
     bridge.glass = NativeGlass(bridge)
+    bridge.session = SessionWatch(bridge.top, bridge)
+    bridge.session.lockedChanged.connect(bridge.glass.set_session_locked)
+    bridge.session.lockedChanged.connect(bridge.set_session_locked)
     if os.environ.get('PANNEAUX_PROOF91') == '1':
 
         def proof91():

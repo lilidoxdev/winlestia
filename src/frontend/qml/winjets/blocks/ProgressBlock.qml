@@ -5,7 +5,7 @@ import qs.config
 import ".."
 
 // Bloc `progress` : value 0..1, variant ring|bar, label, from (début de plage 0..1 pour la barre), thickness (épaisseur de l'anneau),
-// big (grand nombre centré). Les valeurs s'animent en 450 ms (OutCubic) ; sans effets, elles sautent.
+// big (grand nombre centré). Les grands écarts s'animent ; les petits, et tout sans effets, sautent.
 Item {
     id: block
 
@@ -16,7 +16,7 @@ Item {
 
     readonly property real ratio: {
         const v = spec ? Number(Bridge.winjets.resolve(spec.value, ctx)) : 0;
-        return isFinite(v) ? Math.max(0, Math.min(1, v)) : 0;
+        return isFinite(v) ? Math.round(Math.max(0, Math.min(1, v)) * 1000) / 1000 : 0;
     }
     readonly property bool ring: spec ? Bridge.winjets.resolve(spec.variant, ctx) !== "bar" : true
     readonly property string caption: spec && spec.label ? Bridge.winjets.renderText(spec.label, ctx) : ""
@@ -28,20 +28,28 @@ Item {
     readonly property int ringPx: Math.max(10, Math.round((big ? Math.min(34 * sc, diameter * 0.26) : 12 * sc)))
     readonly property real strokePx: Math.max(1, (spec && spec.thickness >= 1 ? Number(spec.thickness) : 6) * sc)
     readonly property bool big: spec ? Bridge.winjets.resolve(spec.big, ctx) === true : false
+    // Carte masquée ou suspendue, ou petit écart (< 4 %) : la jauge saute, sans animation.
+    readonly property bool motionOk: !Bridge.reducedEffects && visible && (!host || host.live)
     property real shown: ratio
     property real shownFrom: fromRatio
     Behavior on shown {
-        enabled: !Bridge.reducedEffects
+        id: shownSlide
+
+        enabled: block.motionOk && Math.abs(shownSlide.targetValue - block.shown) >= 0.04
         NumberAnimation {
-            duration: WinjetTheme.motionSlow || 450
-            easing.type: Easing.OutCubic
+            duration: WinjetTheme.motionSlow
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Appearance.anim.curves.standardDecel
         }
     }
     Behavior on shownFrom {
-        enabled: !Bridge.reducedEffects
+        id: shownFromSlide
+
+        enabled: block.motionOk && Math.abs(shownFromSlide.targetValue - block.shownFrom) >= 0.04
         NumberAnimation {
-            duration: WinjetTheme.motionSlow || 450
-            easing.type: Easing.OutCubic
+            duration: WinjetTheme.motionSlow
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Appearance.anim.curves.standardDecel
         }
     }
     readonly property real diameter: Math.min(width, height)
@@ -90,7 +98,7 @@ Item {
         anchors.centerIn: parent
         width: block.diameter - 20 * block.sc
         horizontalAlignment: Text.AlignHCenter
-        text: block.caption !== "" ? block.caption : Math.round(block.ratio * 100) + " %"
+        text: block.caption !== "" ? block.caption : Math.round(block.ratio * 100) + (Bridge.language === "en" ? "%" : " %")
         color: WinjetTheme.textPrimary
         font.pointSize: (block.ringPx) * 0.75
         font.weight: block.big ? Font.Light : Font.DemiBold
@@ -100,7 +108,9 @@ Item {
 
     Column {
         visible: !block.ring
-        anchors.fill: parent
+        width: parent.width
+        // Jauge sans libellé : centrée en hauteur, au niveau du texte de sa ligne.
+        y: block.caption === "" ? Math.round((parent.height - height) / 2) : 0
         spacing: Math.round(4 * block.sc)
 
         StyledText {

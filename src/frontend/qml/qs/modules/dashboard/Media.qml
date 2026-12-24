@@ -52,7 +52,13 @@ Item {
     implicitHeight: Math.max(cover.implicitHeight + Config.dashboard.sizes.mediaVisualiserSize * 2, details.implicitHeight,
         bongocat.implicitHeight) + Appearance.padding.large * 2
 
+    // Avance normale de la lecture : sans animation ; seul un saut (>= 4 %) à l'écran est animé.
     Behavior on playerProgress {
+        id: progressSlide
+
+        enabled: (Bridge.window?.visible ?? false) && Bridge.window.pageMode === "dashboard"
+            && Bridge.window.dashboardTab === 1 && Math.abs(progressSlide.targetValue - root.playerProgress) >= 0.04
+
         Anim {
             duration: Appearance.anim.durations.large
         }
@@ -135,7 +141,9 @@ Item {
 
         anchors.verticalCenter: parent.verticalCenter
         anchors.left: parent.left
-        anchors.leftMargin: Appearance.padding.large + Config.dashboard.sizes.mediaVisualiserSize
+        // Les trois colonnes forment un groupe centré dans le volet.
+        anchors.leftMargin: Math.max(0, (root.width - root.implicitWidth) / 2) + Appearance.padding.large
+            + Config.dashboard.sizes.mediaVisualiserSize
 
         implicitWidth: Config.dashboard.sizes.mediaCoverArtSize
         implicitHeight: Config.dashboard.sizes.mediaCoverArtSize
@@ -159,7 +167,7 @@ Item {
                 to: 360
                 duration: 16000
                 loops: Animation.Infinite
-                running: root.spinning && !Appearance.reducedEffects
+                running: root.spinning && !Appearance.reducedEffects && !Appearance.reducedMotion
             }
 
             anchors.fill: parent
@@ -223,7 +231,7 @@ Item {
             animate: true
             horizontalAlignment: Text.AlignHCenter
             text: (Players.active?.trackArtist ?? qsTr("Play some music for stuff to show up here!")) || qsTr("Unknown artist")
-            color: Players.active ? Colours.palette.m3primary : Colours.palette.m3outline
+            color: Players.active ? Colours.palette.m3primary : Colours.palette.m3outlineText
             font.pointSize: Appearance.font.size.normal
             font.weight: Font.Medium
             elide: Text.ElideRight
@@ -240,6 +248,7 @@ Item {
             spacing: Appearance.spacing.small
 
             PlayerControl {
+                accessibleName: qsTr("Précédent")
                 type: IconButton.Text
                 icon: "skip_previous"
                 font.pointSize: Math.round(Appearance.font.size.large * 1.5)
@@ -248,6 +257,7 @@ Item {
             }
 
             PlayerControl {
+                accessibleName: Players.active?.isPlaying ? qsTr("Pause") : qsTr("Lecture")
                 icon: Players.active?.isPlaying ? "pause" : "play_arrow"
                 label.animate: true
                 toggle: true
@@ -259,6 +269,7 @@ Item {
             }
 
             PlayerControl {
+                accessibleName: qsTr("Suivant")
                 type: IconButton.Text
                 icon: "skip_next"
                 font.pointSize: Math.round(Appearance.font.size.large * 1.5)
@@ -268,8 +279,9 @@ Item {
         }
 
         StyledSlider {
+            accessibleName: qsTr("Position")
             id: slider
-
+            // Piste visible sur les voiles translucides, derrière le remplissage du curseur.
             enabled: !!Players.active
             implicitWidth: Appearance.px(280)
             implicitHeight: Appearance.padding.normal * 3
@@ -335,6 +347,7 @@ Item {
             spacing: Appearance.spacing.small
 
             PlayerControl {
+                accessibleName: qsTr("Volume")
                 type: IconButton.Text
                 icon: "volume_up"
                 inactiveOnColour: Colours.palette.m3secondary
@@ -347,7 +360,9 @@ Item {
             }
 
             StyledSlider {
+                accessibleName: qsTr("Volume")
                 id: mediaVolume
+                // Piste visible sur les voiles translucides, derrière le remplissage du curseur.
                 visible: false
                 from: 0
                 to: 100
@@ -376,7 +391,7 @@ Item {
                 fallbackIcon: "music_off"
                 fallbackText: qsTr("No players")
 
-                label.Layout.maximumWidth: slider.implicitWidth * 0.28
+                label.Layout.maximumWidth: slider.implicitWidth * (mediaVolume.visible ? 0.28 : 0.55)
                 label.elide: Text.ElideRight
 
                 stateLayer.disabled: true
@@ -399,6 +414,7 @@ Item {
 
             PlayerControl {
                 type: IconButton.Text
+                accessibleName: qsTr("Fermer")
                 icon: "delete"
                 inactiveOnColour: Colours.palette.m3error
                 padding: Appearance.padding.small
@@ -426,7 +442,8 @@ Item {
             width: visualiser.width * 0.75
             height: visualiser.height * 0.75
 
-            playing: (Bridge.window?.visible ?? false) && Bridge.window.pageMode === "dashboard" && Bridge.window.dashboardTab === 1
+            playing: visible && !Appearance.reducedEffects && (Bridge.window?.visible ?? false)
+                && Bridge.window.pageMode === "dashboard" && Bridge.window.dashboardTab === 1
                 && (Players.active?.isPlaying ?? false)
             speed: Audio.beatTracker.bpm / 300
             source: Paths.absolutePath(Config.paths.mediaGif)
@@ -436,7 +453,10 @@ Item {
 
         // Paroles : titre discret puis la vue complète, ligne en cours ancrée vers le centre.
         Item {
-            anchors.fill: parent
+            // Sans lignes à dérouler, le bloc se resserre : « Paroles » reste contre son message.
+            anchors.centerIn: parent
+            width: parent.width
+            height: root.lyricsPhase === "synced" || root.lyricsPhase === "plain" ? parent.height : Appearance.px(120)
             opacity: root.lyricsSlot ? 1 : 0
 
             Behavior on opacity {
@@ -450,10 +470,9 @@ Item {
                 id: lyricsCaption
 
                 anchors.top: parent.top
-                anchors.left: parent.left
-                anchors.leftMargin: Appearance.padding.small
+                anchors.horizontalCenter: parent.horizontalCenter
                 text: qsTr("Paroles")
-                color: Colours.palette.m3outline
+                color: Colours.palette.m3onSurfaceVariant
                 font.pointSize: Appearance.font.size.small
                 font.weight: Font.Medium
             }

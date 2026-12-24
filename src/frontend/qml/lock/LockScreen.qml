@@ -17,6 +17,7 @@ Window {
     readonly property real dimAmount: 0.35
     readonly property int focusRetryMs: 700
     property int screenIndex: 0
+    readonly property var activity: LockActivity
     readonly property real cardRadius: Appearance.rounding.large * 1.5
     readonly property int tileSize: lockIcon.implicitHeight + Appearance.padding.large * 4
 
@@ -35,12 +36,13 @@ Window {
 
     property bool acknowledged: false
 
+    // Seul l'écran principal porte la saisie : si les autres réclamaient aussi le focus, ils se le reprendraient sans fin.
     function takeFocus(): void {
-        if (primary)
-            Bridge.focusLockWindow(root);
+        if (!primary)
+            return;
+        Bridge.focusLockWindow(root);
         requestActivate();
-        if (primary)
-            content.focusInput();
+        content.focusInput();
     }
 
     // Une seule fois par verrou : le backend relâche le verrou s'il ne reçoit pas cet accusé.
@@ -58,6 +60,7 @@ Window {
     onVisibleChanged: acknowledge()
     Component.onCompleted: {
         Bridge.registerLockWindow(root);
+        LockActivity.poke();
         initAnim.start();
         takeFocus();
         acknowledge();
@@ -277,9 +280,18 @@ Window {
         LockContent {
             id: content
 
+            // Petits écrans : la colonne centrale ne rétrécit pas, on réduit donc tout le contenu pour qu'il tienne dans la carte.
+            readonly property real fit: Math.min(1, (root.height * root.heightMult - Appearance.padding.large * 2) / neededHeight)
+
             anchors.centerIn: parent
-            width: lockContent.implicitWidth - Appearance.padding.large * 2
-            height: lockContent.implicitHeight - Appearance.padding.large * 2
+            width: (lockContent.implicitWidth - Appearance.padding.large * 2) / fit
+            height: (lockContent.implicitHeight - Appearance.padding.large * 2) / fit
+            transform: Scale {
+                origin.x: content.width / 2
+                origin.y: content.height / 2
+                xScale: content.fit
+                yScale: content.fit
+            }
             screenHeight: root.height
             screenWidth: root.width
             opacity: 0

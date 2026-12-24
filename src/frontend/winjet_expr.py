@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import math
 import re
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime, timezone
 
 MAX_EXPR = 400  # longueur maximale d'une expression : au-delà, ignorée
@@ -20,10 +22,55 @@ _TEMPLATE = re.compile(r'\{\{((?:(?!\{\{|\}\}).)*)\}\}', re.S)  # jamais d'accol
 _PATH = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z0-9_-]+|\[[^\[\]]{1,80}\])*$')
 _SEGMENT = re.compile(r'\.([A-Za-z0-9_-]+)|\[([^\[\]]{1,80})\]|^([A-Za-z_][A-Za-z0-9_]*)')
 
-MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre']
-JOURS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche']
+MOIS = {
+    'fr': ('janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'),
+    'en': ('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'),
+    'es': ('enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'),
+    'ru': ('январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'),
+}
+# Russe : génitif dès que le motif porte aussi le jour du mois (« 24 декабря »).
+MOIS_GENITIF = ('января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря')
+JOURS = {
+    'fr': ('lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'),
+    'en': ('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'),
+    'es': ('lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'),
+    'ru': ('понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота', 'воскресенье'),
+}
+MOIS_COURTS = {
+    'fr': ('janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'),
+    'en': tuple(m[:3] for m in MOIS['en']),
+    'es': ('ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic'),
+    'ru': ('янв.', 'февр.', 'мар.', 'апр.', 'мая', 'июн.', 'июл.', 'авг.', 'сент.', 'окт.', 'нояб.', 'дек.'),
+}
+# Russe sans jour du mois : forme autonome (« март », « май »).
+MOIS_COURTS_AUTONOMES_RU = ('янв.', 'февр.', 'март', 'апр.', 'май', 'июнь', 'июль', 'авг.', 'сент.', 'окт.', 'нояб.', 'дек.')
+JOURS_COURTS = {
+    'fr': tuple(j[:3] + '.' for j in JOURS['fr']),
+    'en': tuple(j[:3] for j in JOURS['en']),
+    'es': ('lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'),
+    'ru': ('пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'),
+}
 DEVISES = {'EUR': '€', 'USD': '$', 'GBP': '£', 'JPY': '¥', 'CHF': 'CHF', 'CAD': 'CA$', 'AUD': 'A$'}
 NBSP = ' '
+
+
+# --- Langue --------------------------------------------------------------------------------------------------------
+
+# (milliers, décimale) ; la date courte est celle d'un filtre `date` sans motif.
+_SEPARATEURS = {'fr': (NBSP, ','), 'en': (',', '.'), 'es': ('.', ','), 'ru': (NBSP, ',')}
+_DATE_COURTE = {'fr': 'dd/MM/yyyy', 'en': 'MM/dd/yyyy', 'es': 'dd/MM/yyyy', 'ru': 'dd.MM.yyyy'}
+_BOOLEENS = {'fr': ('oui', 'non'), 'en': ('yes', 'no'), 'es': ('sí', 'no'), 'ru': ('да', 'нет')}
+# Langue du rendu en cours (ctx.language) ; le français hors de tout contexte.
+_LANGUE = ContextVar('winjet_language', default='fr')
+
+
+@contextmanager
+def _using(language):
+    token = _LANGUE.set(language if language in MOIS else _LANGUE.get())
+    try:
+        yield
+    finally:
+        _LANGUE.reset(token)
 
 
 # --- Chemins -------------------------------------------------------------------------------------------------------
@@ -112,8 +159,9 @@ def _as_datetime(value):
 
 
 def _group(number, decimals):
-    text = f'{abs(number):,.{decimals}f}'.replace(',', NBSP).replace('.', ',')
-    return ('-' if number < 0 and float(text.replace(NBSP, '').replace(',', '.')) != 0 else '') + text
+    thousands, point = _SEPARATEURS[_LANGUE.get()]
+    text = f'{abs(number):,.{decimals}f}'.translate({ord(','): thousands, ord('.'): point})
+    return ('-' if number < 0 and round(number, decimals) != 0 else '') + text
 
 
 def _f_number(value, arg):
@@ -130,7 +178,19 @@ def _f_currency(value, arg):
         return None
     code = (arg or 'EUR').strip().upper()
     symbole = DEVISES.get(code, code)
-    return f'{_group(number, 2)}{NBSP}{symbole}'
+    return _money(_group(number, 2), symbole)
+
+
+def _money(text, symbole):
+    if _LANGUE.get() != 'en':
+        return f'{text}{NBSP}{symbole}'
+    sign = '-' if text.startswith('-') else ''
+    gap = NBSP if symbole.isalpha() else ''
+    return f'{sign}{symbole}{gap}{text[len(sign):]}'
+
+
+def _percent_sign():
+    return '%' if _LANGUE.get() == 'en' else f'{NBSP}%'
 
 
 def _f_percent(value, arg):
@@ -139,14 +199,23 @@ def _f_percent(value, arg):
     if number is None:
         return None
     decimals = _as_number(arg)
-    return f'{_group(number * 100, max(0, min(6, int(decimals))) if decimals is not None else 0)}{NBSP}%'
+    return f'{_group(number * 100, max(0, min(6, int(decimals))) if decimals is not None else 0)}{_percent_sign()}'
 
 
 _DATE_TOKEN = re.compile(r'yyyy|yy|MMMM|MMM|MM|M|dddd|ddd|dd|d|HH|H|hh|h|mm|m|ss|s|AP|ap|\'[^\']*\'')
 
 
-def format_date(moment, pattern):
+def format_date(moment, pattern, language=None):
     """Motifs de type Qt : yyyy yy MMMM MMM MM M dddd ddd dd d HH H hh h mm m ss s ; 'texte' littéral."""
+
+    language = language if language in MOIS else _LANGUE.get()
+    months = MOIS[language]
+    short_months = MOIS_COURTS[language]
+    if language == 'ru':
+        if {'d', 'dd'} & set(_DATE_TOKEN.findall(pattern)):
+            months = MOIS_GENITIF
+        else:
+            short_months = MOIS_COURTS_AUTONOMES_RU
 
     def part(match):
         token = match.group(0)
@@ -154,12 +223,12 @@ def format_date(moment, pattern):
         table = {
             'yyyy': f'{moment.year:04d}',
             'yy': f'{moment.year % 100:02d}',
-            'MMMM': MOIS[moment.month - 1],
-            'MMM': MOIS[moment.month - 1][:4] + '.' if len(MOIS[moment.month - 1]) > 4 else MOIS[moment.month - 1],
+            'MMMM': months[moment.month - 1],
+            'MMM': short_months[moment.month - 1],
             'MM': f'{moment.month:02d}',
             'M': str(moment.month),
-            'dddd': JOURS[moment.weekday()],
-            'ddd': JOURS[moment.weekday()][:3] + '.',
+            'dddd': JOURS[language][moment.weekday()],
+            'ddd': JOURS_COURTS[language][moment.weekday()],
             'dd': f'{moment.day:02d}',
             'd': str(moment.day),
             'HH': f'{moment.hour:02d}',
@@ -182,7 +251,43 @@ def _f_date(value, arg):
     moment = _as_datetime(value)
     if moment is None:
         return None
-    return format_date(moment, arg or 'dd/MM/yyyy')
+    return format_date(moment, arg or _DATE_COURTE[_LANGUE.get()])
+
+
+# Aujourd'hui, demain, toute la journée (mêmes mots que WinjetCalendar.cs).
+_AGENDA = {
+    'fr': ('Aujourd’hui', 'Demain', 'Toute la journée'),
+    'en': ('Today', 'Tomorrow', 'All day'),
+    'es': ('Hoy', 'Mañana', 'Todo el día'),
+    'ru': ('Сегодня', 'Завтра', 'Весь день'),
+}
+
+
+def localize_agenda(data, now, language):
+    """Le backend écrit `dayLabel`/`timeLabel` dans la langue de Windows : ils sont recomposés ici dans celle de Winlestia, à partir
+    des champs neutres `start` et `allDay`. Toute autre donnée est rendue telle quelle."""
+    language = language if language in _AGENDA else 'en'
+    today = (_as_datetime(now) or datetime.now()).date()
+    today_word, tomorrow_word, all_day = _AGENDA[language]
+
+    def event(item):
+        if not (isinstance(item, dict) and {'start', 'allDay', 'dayLabel', 'timeLabel'} <= item.keys()):
+            return item
+        start = _as_datetime(item['start'])
+        if start is None:
+            return item
+        day = max(start.date(), today)
+        ahead = (day - today).days
+        label = today_word if ahead == 0 else tomorrow_word if ahead == 1 else JOURS[language][day.weekday()]
+        return {**item, 'dayLabel': label, 'timeLabel': all_day if item['allDay'] is True else item['timeLabel']}
+
+    if not isinstance(data, dict):
+        return {}
+    return {
+        key: {**source, 'events': [event(item) for item in source['events']]}
+        if isinstance(source, dict) and isinstance(source.get('events'), list) else source
+        for key, source in data.items()
+    }
 
 
 def _f_upper(value, arg):
@@ -225,22 +330,24 @@ def _f_delta(value, arg):
     return (last - first) / abs(first)
 
 
-def fmt(value, kind):
+def fmt(value, kind, language=None):
     """Format d'affichage commun aux gabarits (`fmt(x, 'currency')`) et aux graphiques (`valueFormat`).
 
-    currency : regroupement fr-FR et « $ », 0 décimale au-dessus de 1000, 2 en dessous ; percent : proportion signée,
+    currency : regroupement de la langue (fr par défaut) et « $ », 0 décimale au-dessus de 1000, 2 en dessous ; percent : proportion signée,
     1 décimale ; number : nombre groupé. Valeur illisible : None.
     """
-    number = _as_number(value)
-    if number is None:
-        return None
-    kind = (kind or 'number').strip().lower() if isinstance(kind, str) else 'number'
-    if kind == 'currency':
-        return f'{_group(number, 0 if abs(number) >= 1000 else 2)}{NBSP}$'
-    if kind == 'percent':
-        text = _group(number * 100, 1)
-        return f'{"+" if number > 0 and text[0] != "-" and float(text.replace(NBSP, "").replace(",", ".")) != 0 else ""}{text}{NBSP}%'
-    return _f_number(number, None)
+    with _using(language):
+        number = _as_number(value)
+        if number is None:
+            return None
+        kind = (kind or 'number').strip().lower() if isinstance(kind, str) else 'number'
+        if kind == 'currency':
+            return _money(_group(number, 0 if abs(number) >= 1000 else 2), '$')
+        if kind == 'percent':
+            text = _group(number * 100, 1)
+            sign = '+' if number > 0 and round(number * 100, 1) != 0 else ''
+            return f'{sign}{text}{_percent_sign()}'
+        return _f_number(number, None)
 
 
 FILTERS = {
@@ -385,11 +492,11 @@ def to_text(value):
     if value is None:
         return ''
     if isinstance(value, bool):
-        return 'oui' if value else 'non'
+        return _BOOLEENS[_LANGUE.get()][0 if value else 1]
     if isinstance(value, float):
-        return str(int(value)) if value == int(value) else f'{value:g}'.replace('.', ',')
+        return str(int(value)) if value == int(value) else f'{value:g}'.replace('.', _SEPARATEURS[_LANGUE.get()][1])
     if isinstance(value, datetime):
-        return format_date(value, 'dd/MM/yyyy HH:mm')
+        return format_date(value, _DATE_COURTE[_LANGUE.get()] + ' HH:mm')
     if isinstance(value, (dict, list, tuple)):
         return ''
     return str(value)
@@ -401,16 +508,18 @@ def render(text, ctx):
         return text
     if len(text) > MAX_TEMPLATE:
         return text[:MAX_TEMPLATE]
-    whole = _TEMPLATE.fullmatch(text.strip())
-    if whole:
-        return evaluate_pipeline(whole.group(1).strip(), ctx)
-    return _TEMPLATE.sub(lambda m: to_text(evaluate_pipeline(m.group(1).strip(), ctx)), text)
+    with _using(ctx.get('language')):
+        whole = _TEMPLATE.fullmatch(text.strip())
+        if whole:
+            return evaluate_pipeline(whole.group(1).strip(), ctx)
+        return _TEMPLATE.sub(lambda m: to_text(evaluate_pipeline(m.group(1).strip(), ctx)), text)
 
 
 def render_text(text, ctx):
     """Comme render mais toujours une chaîne affichable."""
     value = render(text, ctx)
-    return value if isinstance(value, str) else to_text(value)
+    with _using(ctx.get('language')):
+        return value if isinstance(value, str) else to_text(value)
 
 
 # --- Conditions ----------------------------------------------------------------------------------------------------

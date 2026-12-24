@@ -16,7 +16,7 @@ Item {
     readonly property real padPx: pad * sc
 
     // Bouton tonal : un conteneur portant une action Winlestia Link d'envoi, de sonnerie, de dossier ou d'activation est peint en pastille.
-    readonly property bool pill: !!spec && !!spec.action && ["link.send", "link.ping", "link.openInbox", "link.enable"].indexOf(spec.action.type) >= 0
+    readonly property bool pill: !!spec && !!spec.action && ["link.send", "link.openInbox", "link.enable"].indexOf(spec.action.type) >= 0
 
     implicitWidth: lay.implicitWidth + padPx * 2
     implicitHeight: lay.implicitHeight + padPx * 2

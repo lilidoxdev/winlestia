@@ -22,7 +22,9 @@ StyledRect {
     implicitHeight: Appearance.px(36)
     implicitWidth: pillRow.implicitWidth + Appearance.padding.large * 2
     radius: Appearance.rounding.full
-    color: filled ? Colours.palette.m3primaryContainer : Colours.palette.m3surfaceContainerHigh
+    color: filled ? Colours.palette.m3primaryContainer : Qt.alpha(Colours.palette.m3onSurface, 0.08)
+    border.width: filled ? 0 : 1
+    border.color: Colours.palette.m3outlineVariant
     activeFocusOnTab: true
     Accessible.role: Accessible.Button
     Accessible.name: text

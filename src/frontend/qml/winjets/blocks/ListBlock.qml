@@ -82,6 +82,32 @@ Item {
         return days < 60 ? qsTr("il y a %1 j").arg(days) : qsTr("il y a %1 mois").arg(Math.floor(days / 30));
     }
 
+    FontMetrics {
+        id: tileMetrics
+
+        font.family: Appearance.font.family.sans
+        font.pointSize: (Math.round(12 * block.sc)) * 0.75
+        font.weight: Font.DemiBold
+    }
+
+    // Largeurs des colonnes de tuiles : égales, sauf si un libellé n'y tient pas ; les colonnes qui ont de la marge en cèdent.
+    function tileWidths(n: int, room: real): var {
+        const share = room / tileCols;
+        const want = new Array(tileCols).fill(0);
+        for (let i = 0; i < n; i++)
+            want[i % tileCols] = Math.max(want[i % tileCols], tileMetrics.advanceWidth(field(items[i], spec.title)) + 6 * sc);
+        const total = want.reduce((sum, w) => sum + w, 0);
+        // Trop étroit pour tout le monde : au prorata, chaque libellé se réduit d'autant (fontSizeMode).
+        if (total > room)
+            return want.map(w => room * w / total);
+        const deficit = want.reduce((sum, w) => sum + Math.max(0, w - share), 0);
+        const spare = want.reduce((sum, w) => sum + Math.max(0, share - w), 0);
+        const give = Math.min(deficit, spare);
+        if (give <= 0)
+            return want.map(() => share);
+        return want.map(w => w > share ? share + give * (w - share) / deficit : share - give * (share - w) / spare);
+    }
+
     // Plan de pose : en-têtes de groupe et lignes (ou tuiles) qui tiennent dans la hauteur disponible.
     readonly property var plan: {
         const out = [];
@@ -90,15 +116,15 @@ Item {
             const gap = 8 * sc;
             const cols = tileCols;
             const rws = Math.max(1, Math.ceil(n / cols));
-            const w = (width - gap * (cols - 1)) / cols;
+            const ws = tileWidths(n, width - gap * (cols - 1));
             const h = Math.max(24 * sc, (height - gap * (rws - 1)) / rws);
             for (let i = 0; i < n; i++)
                 out.push({
                     head: false,
                     idx: i,
-                    x: (i % cols) * (w + gap),
+                    x: ws.slice(0, i % cols).reduce((sum, w) => sum + w + gap, 0),
                     y: Math.floor(i / cols) * (h + gap),
-                    w: w,
+                    w: ws[i % cols],
                     h: h
                 });
             return out;
@@ -232,16 +258,18 @@ Item {
                         target: cell
                         property: "opacity"
                         to: 1
-                        duration: WinjetTheme.motionMedium || 220
-                        easing.type: Easing.OutCubic
+                        duration: WinjetTheme.motionMedium
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: Appearance.anim.curves.standardDecel
                     }
                     NumberAnimation {
                         target: shift
                         property: "y"
                         from: 6 * block.sc
                         to: 0
-                        duration: WinjetTheme.motionMedium || 220
-                        easing.type: Easing.OutCubic
+                        duration: WinjetTheme.motionMedium
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: Appearance.anim.curves.standardDecel
                     }
                 }
             }
@@ -329,16 +357,22 @@ Item {
                         color: WinjetTheme.track
 
                         Rectangle {
+                            id: barFill
+
                             width: parent.width * Math.max(0, Math.min(1, Number(block.field(cell.entry, block.spec.bar)) / 100))
                             height: parent.height
                             radius: parent.radius
                             color: WinjetTheme.accent
 
                             Behavior on width {
-                                enabled: !Bridge.reducedEffects
+                                id: barSlide
+
+                                enabled: !Bridge.reducedEffects && barFill.visible && (!block.host || block.host.live)
+                                    && Math.abs(barSlide.targetValue - barFill.width) >= barFill.parent.width * 0.04
                                 NumberAnimation {
-                                    duration: WinjetTheme.motionSlow || 450
-                                    easing.type: Easing.OutCubic
+                                    duration: WinjetTheme.motionSlow
+                                    easing.type: Easing.BezierSpline
+                                    easing.bezierCurve: Appearance.anim.curves.standardDecel
                                 }
                             }
                         }
@@ -371,19 +405,23 @@ Item {
                 Behavior on color {
                     enabled: !Bridge.reducedEffects
                     ColorAnimation {
-                        duration: WinjetTheme.motionFast || 160
+                        duration: WinjetTheme.motionFast
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: Appearance.anim.curves.expressiveFastEffects
                     }
                 }
                 Behavior on border.color {
                     enabled: !Bridge.reducedEffects
                     ColorAnimation {
-                        duration: WinjetTheme.motionFast || 160
+                        duration: WinjetTheme.motionFast
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: Appearance.anim.curves.expressiveFastEffects
                     }
                 }
 
                 Column {
                     anchors.centerIn: parent
-                    width: parent.width - 8 * block.sc
+                    width: parent.width - 4 * block.sc
                     spacing: 4 * block.sc
 
                     MaterialIcon {
@@ -399,6 +437,9 @@ Item {
                         color: WinjetTheme.textPrimary
                         font.pointSize: (Math.round(12 * block.sc)) * 0.75
                         font.weight: Font.DemiBold
+                        // Libellé long : la police se réduit jusqu'à un plancher lisible avant d'être coupée.
+                        fontSizeMode: Text.HorizontalFit
+                        minimumPointSize: Math.min(9, Math.round(12 * block.sc)) * 0.75
                         elide: Text.ElideRight
                     }
                 }

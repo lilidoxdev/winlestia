@@ -50,10 +50,39 @@ EdgeRail {
     }
     // Modèle figé pendant un glissement : un état poussé par le backend (compteurs) recréerait les délégués et
     // détruirait la zone de pointeur qui tient le glissement (logo bloqué, décalé de la souris).
+    // Le Repeater suit une liste d'identifiants mise à jour sur place : un compteur qui change ne recrée aucun logo.
     property var shownNets: []
+    property var netById: ({})
+    ListModel {
+        id: netModel
+    }
     function syncNets() {
-        if (dragId === "")
-            shownNets = networks;
+        if (dragId !== "")
+            return;
+        const next = networks, map = {};
+        for (const n of next)
+            map[n.id] = n;
+        // Anciennes et nouvelles entrées le temps de retirer les lignes, pour qu'aucun délégué ne lise un réseau absent.
+        netById = Object.assign({}, netById, map);
+        for (let i = netModel.count - 1; i >= 0; i--)
+            if (!map[netModel.get(i).nid])
+                netModel.remove(i);
+        for (let i = 0; i < next.length; i++) {
+            let at = i;
+            while (at < netModel.count && netModel.get(at).nid !== next[i].id)
+                at++;
+            if (at === netModel.count)
+                netModel.insert(i, {
+                    nid: next[i].id
+                });
+            else if (at !== i)
+                netModel.move(at, i, 1);
+        }
+        // Lignes en trop (identifiant répété auparavant) : retirées.
+        while (netModel.count > next.length)
+            netModel.remove(netModel.count - 1);
+        netById = map;
+        shownNets = next;
     }
     onNetworksChanged: syncNets()
     Component.onCompleted: syncNets()
@@ -100,11 +129,14 @@ EdgeRail {
             y: (parent.height - height) / 2
             spacing: Appearance.spacing.normal
             Repeater {
-                model: rail.shownNets
+                model: netModel
                 Item {
                     id: logo
-                    required property var modelData
+                    required property string nid
                     required property int index
+                    readonly property var modelData: rail.netById[nid] ?? ({
+                            id: nid
+                        })
                     objectName: "social-" + modelData.id
                     z: rail.dragId === modelData.id ? 10 : 0
                     transform: Translate {
@@ -119,7 +151,7 @@ EdgeRail {
                     }
                     // Tremblement du logo saisi, seulement pendant le glissement et jamais en effets réduits.
                     SequentialAnimation on rotation {
-                        running: rail.dragId === logo.modelData.id && !Appearance.reducedEffects
+                        running: !Appearance.reducedMotion && rail.dragId === logo.modelData.id && !Appearance.reducedEffects
                         loops: Animation.Infinite
                         onRunningChanged: if (!running)
                             logo.rotation = 0
@@ -150,6 +182,13 @@ EdgeRail {
                         sourceSize.width: 108
                         sourceSize.height: 108
                         opacity: logo.connected && !logo.muted ? 1 : .55
+                        scale: press.pressed ? .92 : hover.hovered ? 1.08 : 1
+                        Behavior on scale {
+                            enabled: !Appearance.reducedEffects
+                            Anim {
+                                duration: Appearance.anim.durations.expressiveFastEffects
+                            }
+                        }
                         source: Bridge.localUrl(Bridge.assetRoot + "/social/" + logo.modelData.id + ".svg")
                     }
                     // Clic droit : menu rapide du logo (MouseArea séparée, la couche d'état n'accepte que le clic gauche).
@@ -181,8 +220,10 @@ EdgeRail {
                             rail.dropIndex = logo.index;
                             rail.dragDelta = 0;
                         }
-                        // Appui long (délai MouseArea par défaut, comme le dock) ou glisser vertical : saisit le logo ; un clic court garde son action.
-                        // Qt annule pressAndHold dès que le pointeur bouge pendant l'attente : le glisser démarre donc aussi au-delà du seuil.
+                        // Appui long (délai MouseArea par défaut, comme le dock) ou glisser vertical : saisit le logo ; un clic court garde
+                        // son action.
+                        // Qt annule pressAndHold dès que le pointeur bouge pendant l'attente : le glisser démarre donc aussi au-delà du
+                        // seuil.
                         // Le logo suit le pointeur, donc Qt ne voit aucun déplacement local et l'appui long tombe quand même
                         // en plein glisser : ne pas ressaisir (sinon le logo revient à sa place, décalé du pointeur).
                         onPressAndHold: if (rail.dragId === "")
@@ -196,7 +237,8 @@ EdgeRail {
                                 return;
                             const delta = mapToGlobal(mouse.x, mouse.y).y - startY;
                             rail.dragDelta = delta;
-                            rail.dropIndex = Math.max(0, Math.min(rail.shownNets.length - 1, rail.dragIndex + Math.round(delta / rail.dragStep)));
+                            rail.dropIndex = Math.max(0, Math.min(rail.shownNets.length - 1,
+                                rail.dragIndex + Math.round(delta / rail.dragStep)));
                         }
                         onReleased: if (rail.dragId === logo.modelData.id)
                             rail.commitMove()
@@ -281,6 +323,7 @@ EdgeRail {
                 Layout.alignment: Qt.AlignHCenter
                 icon: "settings"
                 type: IconButton.Text
+                inactiveOnColour: Colours.palette.m3onSurfaceVariant
                 onClicked: {
                     Bridge.action("settings", {
                         section: "social"
@@ -410,7 +453,7 @@ EdgeRail {
                 if (key === panel.dayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1).getTime()))
                     return qsTr("Hier");
                 const d = new Date(key + "T00:00:00");
-                return Qt.formatDate(d, d.getFullYear() === today.getFullYear() ? "d MMM" : "d MMM yyyy");
+                return Time.formatDate(d, d.getFullYear() === today.getFullYear() ? "d MMM" : "d MMM yyyy");
             }
             function rel(at) {
                 const d = panel.nowMs - at;
@@ -423,7 +466,7 @@ EdgeRail {
             Component.onCompleted: sync(Bridge.social.history)
             Connections {
                 target: Bridge
-                function onChanged() {
+                function onSocialChanged() {
                     panel.sync(Bridge.social.history);
                 }
             }
@@ -458,7 +501,7 @@ EdgeRail {
                 wrapMode: Text.WordWrap
                 horizontalAlignment: Text.AlignHCenter
                 text: qsTr("Aucune notification depuis l’ouverture de session")
-                color: Colours.palette.m3outline
+                color: Colours.palette.m3outlineText
                 font.pointSize: Appearance.font.size.small
             }
             ListView {
@@ -566,7 +609,7 @@ EdgeRail {
                                 anchors.right: parent.right
                                 visible: !rowHover.hovered
                                 text: panel.rel(entry.at)
-                                color: Colours.palette.m3outline
+                                color: Colours.palette.m3outlineText
                                 font.pointSize: Appearance.font.size.small
                             }
                             IconButton {
@@ -597,7 +640,7 @@ EdgeRail {
         flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint
         color: "transparent"
         width: Appearance.px(310)
-        height: body.implicitHeight + 28
+        height: body.implicitHeight + 2 * Appearance.px(8)
         property string entryId: ""
         property string entryTitle: ""
         property real anchorX: 0
@@ -676,25 +719,36 @@ EdgeRail {
             enabled: menu.visible
             onActivated: menu.visible = false
         }
-        Rectangle {
+        GlassSurface {
             anchors.fill: parent
             radius: Appearance.rounding.large
-            color: Qt.alpha(Colours.surfaceBase, .96)
-            border.width: 1
-            border.color: Colours.palette.m3outlineVariant
+            level: "menu"   // teinte la plus dense, sans ombre (coupée net au bord de la fenêtre)
             Column {
                 id: body
-                x: 14
-                y: 14
-                width: menu.width - 28
-                spacing: Appearance.px(3)
+                x: Appearance.px(8)
+                y: x
+                width: menu.width - 2 * x
+                spacing: Appearance.px(2)
                 StyledText {
-                    width: parent.width - 12
-                    x: 6
+                    width: parent.width - 2 * x
+                    x: Appearance.padding.normal
                     text: menu.entryTitle
-                    font.pointSize: Appearance.font.size.small
-                    color: Colours.palette.m3onSurfaceVariant
+                    font.pointSize: Appearance.font.size.normal
+                    font.weight: Font.Medium
                     elide: Text.ElideRight
+                    topPadding: Appearance.padding.smaller
+                    bottomPadding: Appearance.padding.smaller
+                }
+                Item {
+                    width: parent.width
+                    height: Appearance.px(9)
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        x: Appearance.padding.smaller
+                        width: parent.width - 2 * x
+                        height: 1
+                        color: Qt.alpha(Colours.palette.m3onSurface, .12)
+                    }
                 }
                 Repeater {
                     model: menu.visible ? menu.entries : []
@@ -703,8 +757,8 @@ EdgeRail {
                         required property var modelData
                         objectName: "socialMenu-" + modelData.key
                         width: body.width
-                        height: Appearance.px(38)
-                        radius: Appearance.rounding.small
+                        height: Appearance.px(34)
+                        radius: Appearance.rounding.large - Appearance.px(8)
                         color: "transparent"
                         StateLayer {
                             function onClicked() {
@@ -713,17 +767,23 @@ EdgeRail {
                         }
                         RowLayout {
                             anchors.fill: parent
-                            anchors.leftMargin: Appearance.spacing.smaller
+                            anchors.leftMargin: Appearance.padding.normal
                             anchors.rightMargin: Appearance.padding.smaller
                             spacing: Appearance.spacing.smaller
                             MaterialIcon {
                                 text: entry.modelData.icon
                                 font.pointSize: Appearance.font.size.large
-                                color: Colours.palette.m3primary
+                                color: entry.modelData.key === "closeAll"
+                                    ? Qt.tint(Colours.palette.m3error, Qt.alpha(Colours.palette.m3onSurface, .4))
+                                    : Colours.palette.m3onSurfaceVariant
                             }
                             StyledText {
                                 Layout.fillWidth: true
                                 text: entry.modelData.label
+                                font.pointSize: Appearance.font.size.small
+                                color: entry.modelData.key === "closeAll"
+                                    ? Qt.tint(Colours.palette.m3error, Qt.alpha(Colours.palette.m3onSurface, .4))
+                                    : Colours.palette.m3onSurface
                                 elide: Text.ElideRight
                             }
                         }

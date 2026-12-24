@@ -202,6 +202,13 @@ EdgeRail {
                             width: entry.size
                             height: entry.size
                             radius: width / 2
+                            scale: hover.hovered ? 1.08 : 1
+                            Behavior on scale {
+                                enabled: !Appearance.reducedEffects
+                                Anim {
+                                    duration: Appearance.anim.durations.expressiveFastEffects
+                                }
+                            }
                             color: entry.folder ? Colours.palette.m3secondaryContainer : entry.icon === "" ? rail.tint(entry.title,
                                 entry.url)[0] : Colours.palette.m3surfaceContainerHigh
                             Image {
@@ -326,6 +333,7 @@ EdgeRail {
                 Layout.alignment: Qt.AlignHCenter
                 icon: "settings"
                 type: IconButton.Text
+                inactiveOnColour: Colours.palette.m3onSurfaceVariant
                 onClicked: {
                     Bridge.action("settings", {
                         section: "bookmarks"
@@ -345,7 +353,7 @@ EdgeRail {
         flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint
         color: "transparent"
         width: Appearance.px(300)
-        height: body.implicitHeight + 28
+        height: body.implicitHeight + 2 * Appearance.px(8)
         property string entryId: ""
         property string entryTitle: ""
         property string mode: "menu"
@@ -396,7 +404,7 @@ EdgeRail {
         // confirmSync.
         Connections {
             target: Bridge
-            function onChanged() {
+            function onBookmarksChanged() {
                 if (menu.pendingId === "")
                     return;
                 if (rail.error === "sync") {
@@ -408,32 +416,43 @@ EdgeRail {
                     menu.pendingId = "";
             }
         }
-        Rectangle {
+        GlassSurface {
             anchors.fill: parent
             radius: Appearance.rounding.large
-            color: Qt.alpha(Colours.surfaceBase, .96)
-            border.width: 1
-            border.color: Colours.palette.m3outlineVariant
+            level: "menu"   // teinte la plus dense, sans ombre (coupée net au bord de la fenêtre)
             Column {
                 id: body
-                x: 14
-                y: 14
-                width: menu.width - 28
-                spacing: Appearance.px(3)
+                x: Appearance.px(8)
+                y: x
+                width: menu.width - 2 * x
+                spacing: Appearance.px(2)
                 StyledText {
-                    width: parent.width - 12
-                    x: 6
+                    width: parent.width - 2 * x
+                    x: Appearance.padding.normal
                     text: menu.entryTitle
-                    font.pointSize: Appearance.font.size.small
-                    color: Colours.palette.m3onSurfaceVariant
+                    font.pointSize: Appearance.font.size.normal
+                    font.weight: Font.Medium
                     elide: Text.ElideRight
+                    topPadding: Appearance.padding.smaller
+                    bottomPadding: Appearance.padding.smaller
+                }
+                Item {
+                    width: parent.width
+                    height: Appearance.px(9)
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        x: Appearance.padding.smaller
+                        width: parent.width - 2 * x
+                        height: 1
+                        color: Qt.alpha(Colours.palette.m3onSurface, .12)
+                    }
                 }
                 StyledRect {
                     objectName: "bookmarksMenuHide"
                     visible: menu.mode === "menu"
                     width: body.width
-                    height: Appearance.px(38)
-                    radius: Appearance.rounding.small
+                    height: Appearance.px(34)
+                    radius: Appearance.rounding.large - Appearance.px(8)
                     color: "transparent"
                     StateLayer {
                         function onClicked() {
@@ -445,17 +464,18 @@ EdgeRail {
                     }
                     RowLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: Appearance.spacing.smaller
+                        anchors.leftMargin: Appearance.padding.normal
                         anchors.rightMargin: Appearance.padding.smaller
                         spacing: Appearance.spacing.smaller
                         MaterialIcon {
                             text: "visibility_off"
                             font.pointSize: Appearance.font.size.large
-                            color: Colours.palette.m3primary
+                            color: Colours.palette.m3onSurfaceVariant
                         }
                         StyledText {
                             Layout.fillWidth: true
                             text: qsTr("Retirer de Winlestia")
+                            font.pointSize: Appearance.font.size.small
                             elide: Text.ElideRight
                         }
                     }
@@ -464,8 +484,8 @@ EdgeRail {
                     objectName: "bookmarksMenuDelete"
                     visible: menu.mode === "menu" && rail.deletable(menu.entryId)
                     width: body.width
-                    height: Appearance.px(38)
-                    radius: Appearance.rounding.small
+                    height: Appearance.px(34)
+                    radius: Appearance.rounding.large - Appearance.px(8)
                     color: "transparent"
                     StateLayer {
                         function onClicked() {
@@ -474,7 +494,7 @@ EdgeRail {
                     }
                     RowLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: Appearance.spacing.smaller
+                        anchors.leftMargin: Appearance.padding.normal
                         anchors.rightMargin: Appearance.padding.smaller
                         spacing: Appearance.spacing.smaller
                         MaterialIcon {
@@ -485,6 +505,8 @@ EdgeRail {
                         StyledText {
                             Layout.fillWidth: true
                             text: qsTr("Supprimer dans %1…").arg(rail.browserName)
+                            font.pointSize: Appearance.font.size.small
+                            color: Qt.tint(Colours.palette.m3error, Qt.alpha(Colours.palette.m3onSurface, .4))
                             elide: Text.ElideRight
                         }
                     }

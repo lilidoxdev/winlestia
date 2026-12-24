@@ -297,7 +297,7 @@ Item {
                 // Interlude : le « … » respire seulement quand c'est la ligne en cours et que la musique joue.
                 property real breath: 1
                 SequentialAnimation on breath {
-                    running: line.interlude && line.isCurrent && root.running && !root.reduced
+                    running: !Appearance.reducedMotion && line.interlude && line.isCurrent && root.running && !root.reduced
                     loops: Animation.Infinite
                     onRunningChanged: if (!running)
                         line.breath = 1
@@ -351,7 +351,7 @@ Item {
                 StyledText {
                     width: parent.width
                     text: qsTr("Paroles non synchronisées")
-                    color: Colours.palette.m3outline
+                    color: Colours.palette.m3outlineText
                     font.pointSize: Appearance.font.size.small
                 }
                 StyledText {
@@ -388,7 +388,7 @@ Item {
                 opacity: pulse
                 property real pulse: 1
                 SequentialAnimation on pulse {
-                    running: root.messageShown && root.phase === "loading" && !root.reduced
+                    running: !Appearance.reducedMotion && root.messageShown && root.phase === "loading" && !root.reduced
                     loops: Animation.Infinite
                     onRunningChanged: if (!running)
                         msgIcon.pulse = 1

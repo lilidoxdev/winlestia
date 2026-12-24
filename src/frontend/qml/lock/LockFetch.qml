@@ -62,6 +62,8 @@ LockCard {
         spacing: Appearance.spacing.normal
 
         StyledRect {
+            id: prompt
+
             anchors.verticalCenter: parent.verticalCenter
             implicitWidth: chip.implicitWidth + Appearance.padding.large * 2
             implicitHeight: chip.implicitHeight + Appearance.padding.small * 2
@@ -83,6 +85,8 @@ LockCard {
         StyledText {
             anchors.verticalCenter: parent.verticalCenter
             text: "winlestiafetch.sh"
+            width: Math.max(0, Math.min(implicitWidth, head.parent.width - prompt.width - cursor.width - head.spacing * 2))
+            elide: Text.ElideRight
             font.family: Appearance.font.family.mono
             font.pointSize: Appearance.font.size.large
         }
@@ -97,8 +101,10 @@ LockCard {
             color: Colours.palette.m3primary
 
             SequentialAnimation on opacity {
-                running: root.live
+                running: !Appearance.reducedMotion && root.live && LockActivity.awake
                 loops: Animation.Infinite
+                // Au repos : le cycle se termine, curseur plein.
+                alwaysRunToEnd: true
 
                 PauseAnimation {
                     duration: Appearance.anim.durations.large
@@ -235,8 +241,9 @@ LockCard {
 
                 // Vague douce toutes les ~6 s : chaque pastille monte de quelques pixels puis revient.
                 SequentialAnimation {
-                    running: root.typed && root.live
+                    running: !Appearance.reducedMotion && root.typed && root.live && LockActivity.awake
                     loops: Animation.Infinite
+                    alwaysRunToEnd: true
 
                     PauseAnimation {
                         duration: Appearance.anim.durations.extraLarge * 2 + dot.index * 80
@@ -246,14 +253,16 @@ LockCard {
                         property: "y"
                         to: -root.waveRise
                         duration: Appearance.anim.durations.small
-                        easing.type: Easing.OutQuad
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: Appearance.anim.curves.standardDecel
                     }
                     NumberAnimation {
                         target: lift
                         property: "y"
                         to: 0
                         duration: Appearance.anim.durations.small * 1.5
-                        easing.type: Easing.InOutQuad
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: Appearance.anim.curves.standard
                     }
                     PauseAnimation {
                         duration: Appearance.anim.durations.extraLarge * 4 - dot.index * 80 - Appearance.anim.durations.small * 2.5

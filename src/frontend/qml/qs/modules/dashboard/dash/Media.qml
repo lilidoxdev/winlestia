@@ -21,7 +21,8 @@ Item {
     readonly property bool musicBusy: musicState === "listening" || musicState === "recognizing"
     readonly property var musicTrack: musicState === "result" ? (music.track ?? null) : null
     // Second rempart après le moteur : seules les adresses https:// atteignent Image ou le navigateur.
-    function safeUrl(url) { return typeof url === "string" && url.startsWith("https://") && url.length > 8 && "/\\".indexOf(url[8]) < 0 ? url : ""; }
+    function safeUrl(url) { return typeof url === "string" && url.startsWith("https://") && url.length > 8
+        && "/\\".indexOf(url[8]) < 0 ? url : ""; }
     readonly property var musicHistory: (music.history ?? []).slice(musicTrack ? 1 : 0, (musicTrack ? 1 : 0) + 3)
     property bool musicHidden: false
     readonly property bool musicShown: (music.enabled ?? false) && musicState !== "idle" && !musicHidden
@@ -33,7 +34,13 @@ Item {
     anchors.bottom: parent.bottom
     implicitWidth: Config.dashboard.sizes.mediaWidth
 
+    // Avance normale de la lecture : sans animation ; seul un saut (>= 4 %) à l'écran est animé.
     Behavior on playerProgress {
+        id: progressSlide
+
+        enabled: (Bridge.window?.visible ?? false) && Bridge.window.pageMode === "dashboard"
+            && Bridge.window.dashboardTab === 0 && Math.abs(progressSlide.targetValue - root.playerProgress) >= 0.04
+
         Anim {
             duration: Appearance.anim.durations.large
         }
@@ -140,8 +147,9 @@ Item {
         animate: true
         horizontalAlignment: Text.AlignHCenter
         text: Players.active ? (Players.active.trackTitle || qsTr("Unknown title")) : qsTr("No media playing")
-        color: Colours.palette.m3primary
+        color: Colours.palette.m3onSurface
         font.pointSize: Appearance.font.size.normal
+        font.weight: 600
 
         width: parent.implicitWidth - Appearance.padding.large * 2
         elide: Text.ElideRight
@@ -164,7 +172,7 @@ Item {
         animate: true
         horizontalAlignment: Text.AlignHCenter
         text: (Players.active?.trackAlbum ?? "") || qsTr("Unknown album")
-        color: Colours.palette.m3outline
+        color: Colours.palette.m3onSurfaceVariant
         font.pointSize: Appearance.font.size.small
 
         width: parent.implicitWidth - Appearance.padding.large * 2
@@ -188,7 +196,7 @@ Item {
         animate: true
         horizontalAlignment: Text.AlignHCenter
         text: (Players.active?.trackArtist ?? "") || qsTr("Unknown artist")
-        color: Colours.palette.m3secondary
+        color: Colours.palette.m3onSurfaceVariant
 
         width: parent.implicitWidth - Appearance.padding.large * 2
         elide: Text.ElideRight
@@ -215,6 +223,7 @@ Item {
         Control {
             icon: Players.active?.isPlaying ? "pause" : "play_arrow"
             canUse: Players.active?.canTogglePlaying ?? false
+            emphasis: true
 
             function onClicked(): void {
                 Players.active?.togglePlaying();
@@ -287,7 +296,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
 
                 text: root.musicTrack ? qsTr("Reconnu") : (root.music.message ?? "")
-                color: root.musicState === "error" ? Colours.palette.m3error : Colours.palette.m3outline
+                color: root.musicState === "error" ? Colours.palette.m3error : Colours.palette.m3outlineText
                 font.pointSize: Appearance.font.size.small
                 elide: Text.ElideRight
             }
@@ -382,7 +391,7 @@ Item {
         StyledText {
             visible: root.musicHistory.length > 0
             text: qsTr("Récemment")
-            color: Colours.palette.m3outline
+            color: Colours.palette.m3outlineText
             font.pointSize: Appearance.font.size.smaller
         }
 
@@ -447,7 +456,8 @@ Item {
         anchors.margins: Appearance.padding.large * 2
 
         visible: !root.musicShown
-        playing: visible && (Bridge.window?.visible ?? false) && Bridge.window.pageMode === "dashboard" && Bridge.window.dashboardTab === 0
+        playing: visible && !Appearance.reducedEffects && (Bridge.window?.visible ?? false)
+            && Bridge.window.pageMode === "dashboard" && Bridge.window.dashboardTab === 0
             && (Players.active?.isPlaying ?? false)
         speed: Audio.beatTracker.bpm / 300
         source: Paths.absolutePath(Config.paths.mediaGif)
@@ -462,6 +472,9 @@ Item {
         required property bool canUse
         property bool active: false
         property bool small: false
+        property bool emphasis: false
+        color: emphasis && canUse ? Qt.alpha(Colours.palette.m3primary, 0.2) : "transparent"
+        radius: Appearance.rounding.full
         function onClicked(): void {
         }
 
@@ -484,6 +497,7 @@ Item {
             anchors.verticalCenterOffset: font.pointSize * 0.05
 
             animate: true
+            fill: 1
             text: control.icon
             color: control.active ? Colours.palette.m3primary : control.canUse ? Colours.palette.m3onSurface : Colours.palette.m3outline
             font.pointSize: control.small ? Appearance.font.size.normal : Appearance.font.size.large

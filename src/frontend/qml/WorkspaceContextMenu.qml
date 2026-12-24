@@ -22,10 +22,11 @@ Item {
     function openMenu(px, py) {
         opened = true;
         menu.expanded = true;
+        menu.active = null;
         visible = true;
         catcher.enabled = true;
         menu.x = Math.max(8, Math.min(px, browser.width - menu.width - 8));
-        menu.y = Math.max(8, Math.min(py, browser.height - menu.implicitHeight - 8));
+        menu.y = Math.max(8, Math.min(py, browser.height - menu.fullHeight - 8));
     }
     function openAt(px, py) {
         openMenu(px, py);
@@ -63,6 +64,7 @@ Item {
             })
         }
         property MenuItem miFav: MenuItem {
+            separatorAbove: true
             text: browser.selectedFavorite ? qsTr("Retirer des favoris") : qsTr("Ajouter aux favoris")
             icon: "star"
             onClicked: Bridge.action("favorite", {
@@ -85,6 +87,7 @@ Item {
             })
         }
         property MenuItem miEdit: MenuItem {
+            separatorAbove: true
             text: qsTr("Renommer et catégoriser")
             icon: "edit"
             onClicked: {
@@ -100,6 +103,7 @@ Item {
             onClicked: Bridge.chooseEntryIcon(browser.selectedId)
         }
         property MenuItem miApps: MenuItem {
+            separatorAbove: true
             text: qsTr("Ranger dans Applications")
             icon: "apps"
             onClicked: Bridge.action("move", {

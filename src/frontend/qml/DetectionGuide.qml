@@ -38,6 +38,7 @@ Window {
             text: qsTr("Zone de detection en haut") + " · " + Math.round(guide.margin) + " px"
         }
         StyledSlider {
+            accessibleName: qsTr("Zone d’ouverture")
             x: 18
             y: 48
             width: parent.width - 90
@@ -48,6 +49,7 @@ Window {
             onMoved: guide.margin = value
         }
         IconButton {
+            accessibleName: qsTr("Confirmer")
             anchors.right: parent.right
             anchors.rightMargin: 10
             y: 40

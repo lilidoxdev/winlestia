@@ -9,9 +9,43 @@ from PySide6.QtCore import Slot
 from win_native import MonitorInfo, user32
 from PySide6.QtWidgets import QApplication
 
+# Clé de l'état backend -> signal des propriétés QML qui la lisent. `audioMixer.ready` (audioReady) est traité à part ;
+# media, performance, taskbarStats, dock, catalogue et presse-papiers ont leurs signaux plus bas.
+SECTION_SIGNALS = {
+    'settings': 'settingsChanged',
+    'dark': 'settingsChanged',
+    'taskbarEnabled': 'settingsChanged',
+    'controls': 'controlsChanged',
+    'networkKind': 'controlsChanged',
+    'quick': 'quickChanged',
+    'lock': 'lockChanged',
+    'social': 'socialChanged',
+    'bookmarks': 'bookmarksChanged',
+    'link': 'linkChanged',
+    'music': 'musicChanged',
+    'peripherals': 'peripheralsChanged',
+    'virtualDesktops': 'desktopsChanged',
+    'trayMenu': 'trayMenuChanged',
+    'icons': 'iconsChanged',
+    'iconRevision': 'iconsChanged',
+}
+# Mesures du backend qui bougent à chaque sondage sans rien changer à l'écran.
+IGNORED_KEYS = ('diagnostics', 'audioReadMs')
+
 
 class StateMixin:
     """Réception des réponses du backend : fusion de l’état et dispatch des événements."""
+
+    def notify(self, *signals):
+        # Changement décidé côté frontend : abonnés Python (`changed`) puis les seules sections touchées.
+        self.changed.emit()
+        for name in dict.fromkeys(signals):
+            getattr(self, name).emit()
+
+    def notify_all(self):
+        # Langue ou écran de travail : toute propriété liée à l'état peut changer.
+        self.notify(*SECTION_SIGNALS.values(), 'weatherChanged')
+        self._player.changed.emit()
 
     @Slot(result=bool)
     def traceEnabled(self):
@@ -68,6 +102,9 @@ class StateMixin:
         return found
 
     def update_state(self, message):
+        client = getattr(self, 'client', None)
+        if client is not None:
+            client.ui_seq = getattr(client, 'ui_seq', 0) + 1  # le thread d'interface répond : le moteur peut lui confier Win
         if 'dictation' in message and isinstance(message['dictation'], dict):
             self.dictation_update(message['dictation'])
         if 'state' in message:
@@ -108,6 +145,7 @@ class StateMixin:
         if message.get('notice'):
             self._notice = message['notice']
             self.noticeChanged.emit()
+            self.engineNotice.emit(str(self._notice))
         if isinstance(message.get('audioBars'), dict):
             frame = message['audioBars']
             self.client.bars_seq = frame.get('seq', 0)
@@ -130,8 +168,16 @@ class StateMixin:
                     message['state']['controls'] = {**missing, **fresh}
         if self._theme_pending and message.get('state', {}).get('settings', {}).get('themeMode') == self._theme_pending:
             self._theme_pending = None
-        if 'state' in message and any(
-            value != self._state.get(key) for key, value in message['state'].items() if key != 'diagnostics'
+        # Les valeurs en attente d'écho (volume, luminosité) se résolvent aussi quand l'état ne bouge pas.
+        if 'state' in message and (
+            self._pending_controls
+            or self._pending_displays
+            or self._pending_audio
+            or any(
+                self._state.get(key) != message['state'].get(key)
+                for key in self._state.keys() | message['state'].keys()
+                if key not in IGNORED_KEYS
+            )
         ):
             catalog_changed = any(
                 self._state.get(key) != message['state'].get(key)
@@ -172,13 +218,26 @@ class StateMixin:
                 self._state.get(key) != message['state'].get(key) for key in ('taskbarApps', 'runningApps', 'trayIcons')
             )
             clipboard_changed = self._state.get('clipboard') != message['state'].get('clipboard')
-            media_changed = self._state.get('media') != message['state'].get('media')
-            # Les compteurs de performance changent presque à chaque sondage ; ils ont leur propre signal pour que la
-            # rafale de Bridge.changed (toutes les liaisons réévaluées) ne parte que pour de vrais changements.
-            quiet = ('diagnostics', 'performance', 'sysInfo', 'taskbarStats')
-            core_changed = any(
-                value != self._state.get(key) for key, value in message['state'].items() if key not in quiet
+            media, previous_media = message['state'].get('media') or {}, self._state.get('media') or {}
+            # La position avance à chaque sondage en lecture : seul positionUpdated (barres de progression) la suit.
+            media_changed = any(
+                media.get(key) != previous_media.get(key) for key in media.keys() | previous_media.keys() if key != 'position'
             )
+            position_changed = media.get('position') != previous_media.get('position')
+            # Les compteurs de performance changent presque à chaque sondage ; ils ont leur propre signal. `changed` et les
+            # signaux de section ne partent que pour de vrais changements.
+            quiet = ('performance', 'sysInfo', 'taskbarStats', *IGNORED_KEYS)
+            moved = {
+                key
+                for key in self._state.keys() | message['state'].keys()
+                if key not in quiet and self._state.get(key) != message['state'].get(key)
+            }
+            if 'media' in moved and not media_changed:
+                moved.discard('media')  # seule la position a avancé
+            sections = [SECTION_SIGNALS[key] for key in moved if key in SECTION_SIGNALS]
+            if (self._state.get('audioMixer') or {}).get('ready', True) != audio.get('ready', True):
+                sections.append('controlsChanged')
+            core_changed = bool(moved)
             perf_changed = any(self._state.get(key) != message['state'].get(key) for key in ('performance', 'sysInfo'))
             stats_changed = self._state.get('taskbarStats') != message['state'].get('taskbarStats')
             was_locked = bool((self._state.get('lock') or {}).get('locked'))
@@ -191,11 +250,13 @@ class StateMixin:
             self._player.data = self._state.get('media', {})
             self._player.stamp = time.monotonic()
             if core_changed:
-                self.changed.emit()
+                self.notify(*sections)
             if perf_changed:
                 self.perfChanged.emit()
             if media_changed:
                 self._player.changed.emit()
+            elif position_changed:
+                self._player.positionUpdated.emit()
             if catalog_changed:
                 self.catalogChanged.emit()
             if dock_changed:
@@ -212,10 +273,12 @@ class StateMixin:
                 self.searchPalette(self.query)
         elif 'state' in message:
             self._state = message['state']
+            self._player.data = self._state.get('media', {})
+            self._player.stamp = time.monotonic()
         if message.get('bookmarksItems'):
             self._bm_items = message['bookmarksItems'].get('items') or []
             self._bm_items_version = message['bookmarksItems'].get('version')
-            self.changed.emit()
+            self.notify('bookmarksChanged')
         bm_version = (self._state.get('bookmarks') or {}).get('version')
         if (
             bm_version is not None
@@ -242,7 +305,7 @@ class StateMixin:
             if event == 'files':
                 self.action('fileResults', {})
                 continue
-            if event in ('quick', 'lock', 'sensors', 'update', 'music'):
+            if event in ('quick', 'lock', 'sensors', 'clock', 'update', 'music'):
                 self.action('state', {})  # radios, micro, éveil : rafraîchit Bridge.quick sans attendre le prochain sondage
                 continue
             if event == 'music-open':  # raccourci de reconnaissance musicale : tableau de bord, carte Média
@@ -257,6 +320,9 @@ class StateMixin:
                 continue
             if event in ('recycled', 'recycleEmptied'):
                 self.action('state', {})  # Corbeille pleine/vide : l'icône du dock suit ; l'évènement continue vers QML
+            if event == 'dismiss':  # clic en dehors (moteur)
+                self.dismissPanel()
+                continue
             if event == 'dock':
                 self.force_dock = time.monotonic() + 3
                 if self.dock_peek_toggle() in ('off', 'ignored'):

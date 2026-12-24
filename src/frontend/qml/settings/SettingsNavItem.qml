@@ -79,6 +79,8 @@ StyledRect {
         StyledText {
             Layout.fillWidth: true
             elide: Text.ElideRight
+            wrapMode: Text.WordWrap
+            maximumLineCount: 2
             text: item.title
             font.pointSize: Appearance.font.size.normal
             font.weight: item.selected ? Font.Medium : Font.Normal

@@ -4,6 +4,7 @@ import qs.services
 import qs.config
 import QtQuick
 import QtQuick.Templates
+import "keys.js" as KeyNav
 
 Slider {
     id: root
@@ -12,11 +13,37 @@ Slider {
     property real oldValue
     property bool initialized
     property bool showValue: true
+    property string accessibleName
+    // Faux pour un curseur d'affichage seul (volet de volume) : inactif sans paraître grisé.
+    property bool dimWhenDisabled: true
+    readonly property bool dimmed: !enabled && dimWhenDisabled
+    property bool keying
+    property alias focusRing: ring
+
+    activeFocusOnTab: true
+    Keys.onPressed: event => {
+        keying = true;
+        KeyNav.slide(root, event);
+    }
+    Keys.onReleased: event => {
+        KeyNav.release(root, event);
+        if (!event.isAutoRepeat)
+            keying = false;
+    }
+    onActiveFocusChanged: if (!activeFocus && pressed)
+        pressed = false
+    Accessible.name: accessibleName
+
+    FocusRing {
+        id: ring
+
+        target: root
+    }
 
     orientation: Qt.Vertical
 
     background: StyledRect {
-        color: Colours.layer(Colours.palette.m3surfaceContainer, 2)
+        color: root.dimmed ? Qt.alpha(Colours.palette.m3onSurface, 0.12) : Colours.layer(Colours.palette.m3surfaceContainer, 2)
         radius: Appearance.rounding.full
 
         StyledRect {
@@ -26,7 +53,7 @@ Slider {
             y: root.handle.y
             implicitHeight: parent.height - y
 
-            color: Colours.palette.m3secondary
+            color: root.dimmed ? Qt.alpha(Colours.palette.m3onSurface, 0.38) : Colours.palette.m3secondary
             radius: parent.radius
         }
     }
@@ -141,6 +168,7 @@ Slider {
     }
 
     Behavior on value {
+        enabled: !root.keying
         Anim {
             duration: Appearance.anim.durations.large
         }

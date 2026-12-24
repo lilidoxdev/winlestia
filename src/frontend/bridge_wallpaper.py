@@ -53,7 +53,7 @@ class WallpaperMixin:
         folder = user_wallpaper_dir()
         try:
             folder.mkdir(parents=True, exist_ok=True)
-            os.startfile(str(folder))
+            os.startfile(os.path.join(str(folder), ''))  # séparateur final : jamais un « dossier.exe » voisin
         except OSError:
             # Ouverture du dossier facultative : le bouton reste sans effet.
             pass

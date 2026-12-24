@@ -274,13 +274,17 @@ ColumnLayout {
                         }
                     ]
 
-                    RowLayout {
+                    GridLayout {
                         required property var modelData
 
                         Layout.fillWidth: true
-                        spacing: Appearance.spacing.normal
+                        // Étroit : la description passe sous les touches.
+                        columns: width < 500 ? 1 : 2
+                        columnSpacing: Appearance.spacing.normal
+                        rowSpacing: Appearance.spacing.small / 2
 
                         SettingsKeyCaps {
+                            Layout.fillWidth: parent.columns === 1
                             Layout.preferredWidth: 300
                             Layout.alignment: Qt.AlignTop
                             combo: modelData.keys
@@ -292,7 +296,7 @@ ColumnLayout {
                             wrapMode: Text.WordWrap
                             text: modelData.label
                             font.pointSize: Appearance.font.size.small
-                            color: Colours.palette.m3outline
+                            color: Colours.palette.m3outlineText
                         }
                     }
                 }
@@ -368,29 +372,41 @@ ColumnLayout {
                 Repeater {
                     model: page.layoutRows
 
-                    RowLayout {
+                    GridLayout {
                         id: layoutRow
+
+                        // Étroit : les pastilles passent sous le nom, qui garde sa largeur.
+                        readonly property bool narrow: width < 560
 
                         required property string modelData
                         readonly property bool launcher: DockItems.isLauncher(modelData)
                         readonly property string where: DockItems.placement(page.layout.bar, page.layout.drawer, modelData)
 
                         Layout.fillWidth: true
-                        spacing: Appearance.spacing.normal
+                        columnSpacing: Appearance.spacing.normal
+                        rowSpacing: Appearance.spacing.small / 2
 
                         MaterialIcon {
+                            Layout.row: 0
+                            Layout.column: 0
                             text: DockItems.icon(layoutRow.modelData)
                             font.pointSize: Appearance.font.size.large
                             color: layoutRow.where === "hidden" ? Colours.palette.m3outline : Colours.palette.m3onSurface
                         }
 
                         StyledText {
+                            Layout.row: 0
+                            Layout.column: 1
                             Layout.fillWidth: true
                             elide: Text.ElideRight
                             text: qsTr(DockItems.label(layoutRow.modelData))
                         }
 
                         SettingsChips {
+                            Layout.row: layoutRow.narrow ? 1 : 0
+                            Layout.column: layoutRow.narrow ? 1 : 2
+                            Layout.columnSpan: layoutRow.narrow ? 4 : 1
+                            Layout.fillWidth: layoutRow.narrow
                             namePrefix: "dockPlace-" + layoutRow.modelData + "-"
                             model: {
                                 if (layoutRow.launcher)
@@ -407,6 +423,8 @@ ColumnLayout {
                         }
 
                         IconButton {
+                            Layout.row: 0
+                            Layout.column: 3
                             objectName: "dockUp-" + layoutRow.modelData
                             icon: "arrow_upward"
                             type: IconButton.Text
@@ -417,6 +435,8 @@ ColumnLayout {
                         }
 
                         IconButton {
+                            Layout.row: 0
+                            Layout.column: 4
                             objectName: "dockDown-" + layoutRow.modelData
                             icon: "arrow_downward"
                             type: IconButton.Text
@@ -510,7 +530,7 @@ ColumnLayout {
                     visible: peripheralList.paired.length === 0
                     text: qsTr("Aucun appareil appairé détecté")
                     font.pointSize: Appearance.font.size.small
-                    color: Colours.palette.m3outline
+                    color: Colours.palette.m3outlineText
                 }
 
                 Repeater {
@@ -555,7 +575,7 @@ ColumnLayout {
                                         ? Math.round(device.modelData.percent) + " %"
                                         : qsTr("non connecté")
                                     font.pointSize: Appearance.font.size.small
-                                    color: Colours.palette.m3outline
+                                    color: Colours.palette.m3outlineText
                                 }
                             }
 

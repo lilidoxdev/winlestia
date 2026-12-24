@@ -5,8 +5,10 @@ import qs.config
 import "."
 
 // Petit aperçu décoratif (≈ 120×72) des pages Dock, Raccourcis et Médias : montre en direct où à l'écran agit un réglage.
-// kind : dock | dockMode | iconSize | dockScale | peripheral | dockLayout | rail | autoTile | tiles | shortcut | osd | pill | lyrics | dictation
-// value : booléen (interrupteurs), taille en px (iconSize), échelle du dock en % (dockScale), nombre d'éléments de la barre (dockLayout), variante (tiles :
+// kind : dock | dockMode | iconSize | dockScale | peripheral | dockLayout | rail | autoTile | tiles | shortcut | osd | pill | lyrics |
+// dictation
+// value : booléen (interrupteurs), taille en px (iconSize), échelle du dock en % (dockScale), nombre d'éléments de la barre (dockLayout),
+// variante (tiles :
 //         focus | swap | float | grow | shrink | exclude), identifiant du raccourci (shortcut).
 // value2 : côté (rail : left | right), nombre d'appareils (peripheral), éléments du tiroir (dockLayout),
 //          combinaison de touches (shortcut), nom de la touche (dictation).
@@ -24,12 +26,14 @@ Item {
     readonly property bool flag: value === true
     readonly property bool animated: !Appearance.reducedEffects
     readonly property string sid: String(value ?? "")
-    readonly property string tileVariant: kind === "tiles" ? sid : (kind === "shortcut" && sid.startsWith("tile")) ? sid.substring(4).toLowerCase() : ""
+    readonly property string tileVariant: kind === "tiles" ? sid : (kind === "shortcut" && sid.startsWith("tile"))
+        ? sid.substring(4).toLowerCase() : ""
     readonly property bool tilesOn: tileVariant !== "" || kind === "autoTile"
     readonly property bool tiled: kind !== "autoTile" || flag
     readonly property real ratio: tileVariant === "grow" ? 0.62 : tileVariant === "shrink" ? 0.38 : 0.5
     readonly property bool plainShortcut: kind === "shortcut" && tileVariant === ""
-    readonly property string capText: kind === "shortcut" ? (String(value2 ?? "") !== "" ? String(value2) : qsTr("Aucun")) : kind === "dictation" ? String(value2 ?? "") : ""
+    readonly property string capText: kind === "shortcut" ? (String(value2 ?? "") !== "" ? String(value2) : qsTr("Aucun"))
+        : kind === "dictation" ? String(value2 ?? "") : ""
 
     implicitWidth: 120
     implicitHeight: 72
@@ -74,7 +78,8 @@ Item {
 
                 width: parent.width / 7
                 height: parent.height
-                color: index % 3 === 0 ? root.tone(root.pal.m3primary, 0.55) : index % 3 === 1 ? root.tone(root.pal.m3tertiary, 0.5) : root.tone(root.pal.m3secondary, 0.45)
+                color: index % 3 === 0 ? root.tone(root.pal.m3primary, 0.55) : index % 3 === 1 ? root.tone(root.pal.m3tertiary, 0.5)
+                    : root.tone(root.pal.m3secondary, 0.45)
             }
         }
     }
@@ -237,13 +242,14 @@ Item {
                 id: surf
 
                 anchors.fill: parent
-                anchors.bottomMargin: root.capText !== "" ? 18 : 0
+                anchors.bottomMargin: root.capText !== "" ? keyCap.height + 4 : 0
 
                 // ---- dock / iconSize / peripheral / dockLayout : le dock en bas de l'écran ----
                 Item {
                     id: dockView
 
-                    visible: root.kind === "dock" || root.kind === "dockMode" || root.kind === "iconSize" || root.kind === "dockScale" || root.kind === "peripheral" || root.kind === "dockLayout"
+                    visible: root.kind === "dock" || root.kind === "dockMode" || root.kind === "iconSize" || root.kind === "dockScale"
+                        || root.kind === "peripheral" || root.kind === "dockLayout"
                     anchors.fill: parent
 
                     Win {
@@ -280,7 +286,8 @@ Item {
                         visible: root.kind !== "peripheral"
                         opacity: root.kind === "dock" && !root.flag ? 0 : 1
                         count: isLayout ? root.clamp(Number(root.value), 1, 8) : 5
-                        iw: root.kind === "iconSize" ? 6 + (root.clamp(Number(root.value), 40, 80) - 40) / 40 * 7 : root.kind === "dockScale" ? 9 * root.clamp(Number(root.value), 75, 150) / 100 : isLayout ? 8 : 9
+                        iw: root.kind === "iconSize" ? 6 + (root.clamp(Number(root.value), 40, 80) - 40) / 40 * 7
+                            : root.kind === "dockScale" ? 9 * root.clamp(Number(root.value), 75, 150) / 100 : isLayout ? 8 : 9
                         x: (parent.width - width) / 2
                         y: parent.height - height - 3
 
@@ -416,9 +423,12 @@ Item {
                     }
                     Badge {
                         visible: root.tileVariant !== ""
-                        x: root.tileVariant === "swap" ? tilesView.splitX - width / 2 : root.tileVariant === "float" || root.tileVariant === "exclude" ? (parent.width - width) / 2 : tilesView.splitX / 2 - width / 2
+                        x: root.tileVariant === "swap" ? tilesView.splitX - width / 2 : root.tileVariant === "float"
+                            || root.tileVariant === "exclude" ? (parent.width - width) / 2 : tilesView.splitX / 2 - width / 2
                         y: root.tileVariant === "swap" ? parent.height / 4 - height / 2 : (parent.height - height) / 2
-                        icon: root.tileVariant === "focus" ? "arrow_forward" : root.tileVariant === "swap" ? "swap_horiz" : root.tileVariant === "grow" ? "open_in_full" : root.tileVariant === "shrink" ? "close_fullscreen" : root.tileVariant === "float" ? "open_in_new" : "block"
+                        icon: root.tileVariant === "focus" ? "arrow_forward" : root.tileVariant === "swap" ? "swap_horiz"
+                            : root.tileVariant === "grow" ? "open_in_full" : root.tileVariant === "shrink" ? "close_fullscreen"
+                            : root.tileVariant === "float" ? "open_in_new" : "block"
                         color: root.tileVariant === "exclude" ? root.pal.m3error : root.pal.m3primaryContainer
                         fg: root.tileVariant === "exclude" ? root.pal.m3onError : root.pal.m3onPrimaryContainer
                     }
@@ -661,7 +671,8 @@ Item {
                 }
                 // Raccourci inconnu : une simple fenêtre.
                 Win {
-                    visible: root.plainShortcut && ["dashboard", "dashboardFixed", "settings", "palette", "wallpaper", "capture", "pin", "dictation", "rescue"].indexOf(root.sid) < 0 && !root.sid.startsWith("local-")
+                    visible: root.plainShortcut && ["dashboard", "dashboardFixed", "settings", "palette", "wallpaper", "capture", "pin",
+                        "dictation", "rescue"].indexOf(root.sid) < 0 && !root.sid.startsWith("local-")
                     x: parent.width * 0.2
                     width: parent.width * 0.6
                     height: parent.height
@@ -825,12 +836,14 @@ Item {
 
             // Touche(s) du raccourci ou touche de dictée, dessinée comme une touche de clavier.
             Rectangle {
+                id: keyCap
+
                 visible: root.capText !== ""
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: 2
                 width: Math.min(parent.width - 8, capLabel.implicitWidth + 12)
-                height: 14
+                height: capLabel.lineCount > 1 ? capLabel.implicitHeight + 2 : 14
                 radius: Appearance.rounding.tiny * 1.5
                 color: root.tone(root.pal.m3onSurface, 0.2)
                 border.width: 1
@@ -843,7 +856,11 @@ Item {
                     width: parent.width - 8
                     horizontalAlignment: Text.AlignHCenter
                     elide: Text.ElideRight
-                    text: root.capText
+                    // Les touches arrivent en français du backend (« Flèches », « Maj ») : traduites ici, à l'affichage seulement.
+                    // Une longue combinaison passe à la ligne après un « + » au lieu d'être coupée.
+                    wrapMode: Text.Wrap
+                    maximumLineCount: 2
+                    text: root.capText.split("+").map(t => t === "" ? "" : qsTr(t)).join("+").replace(/\+(?=.)/g, "+\u200B")
                     font.pointSize: Appearance.font.size.small
                     color: root.pal.m3onSurface
                 }

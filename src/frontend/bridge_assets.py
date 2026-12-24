@@ -42,7 +42,7 @@ class AssetMixin:
         )
         if path:
             shutil.copyfile(path, CONFIG / '.face')
-            self.changed.emit()
+            self.notify_all()
         return self.localUrl(str(CONFIG / '.face')) if path else ''
 
     @Slot(str, str, result=bool)

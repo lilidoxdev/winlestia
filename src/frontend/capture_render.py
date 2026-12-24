@@ -1,4 +1,5 @@
-# Python 3.12 / capture_render.py / Rendu unique des annotations (QPainter) : utilisé par l'aperçu à l'écran ET par l'export en pixels physiques.
+# Python 3.12 / capture_render.py / Rendu unique des annotations (QPainter) : utilisé par l'aperçu à l'écran ET par l'export en pixels
+# physiques.
 import math
 from PySide6.QtCore import QPointF, QRect, QRectF, Qt
 from PySide6.QtGui import QBrush, QColor, QFont, QFontMetricsF, QGuiApplication, QImage, QPainter, QPainterPath, QPen, QPolygonF

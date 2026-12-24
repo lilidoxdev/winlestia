@@ -93,7 +93,8 @@ Window {
     readonly property bool panelOverlaps: edge === "top" && (panel?.visible ?? false)
         && panelRight + Appearance.spacing.normal > targetX && panelLeft - Appearance.spacing.normal < targetX + Math.round(targetWidth)
     // Une fenêtre maximisée garde ses boutons de légende dans le coin haut droit : seule une Pilule qui s'y trouverait se rétracte.
-    readonly property real wantedHeight: stateName === "expanded" ? expandedHeight : stateName === "compact" ? compactHeightWanted : slimHeight
+    readonly property real wantedHeight: stateName === "expanded" ? expandedHeight : stateName === "compact" ? compactHeightWanted
+        : slimHeight
     readonly property real captionZoneWidth: 170
     readonly property real captionZoneHeight: 56
     readonly property bool captionBlocked: Bridge.screenMaximized && (edge === "top"
@@ -335,7 +336,8 @@ Window {
         enabled: root.settling && !root.dragging
         NumberAnimation {
             duration: Appearance.anim.durations.small
-            easing.type: Easing.OutCubic
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Appearance.anim.curves.standardDecel
             onRunningChanged: if (!running)
                 root.settling = false
         }
@@ -344,7 +346,8 @@ Window {
         enabled: root.settling && !root.dragging
         NumberAnimation {
             duration: Appearance.anim.durations.small
-            easing.type: Easing.OutCubic
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Appearance.anim.curves.standardDecel
             onRunningChanged: if (!running)
                 root.settling = false
         }
@@ -621,7 +624,8 @@ Window {
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: Appearance.padding.normal
                 art: root.player?.trackArtUrl ?? ""
-                spinning: root.playing && root.shown === "compact" && root.visible && !root.reduced
+                spinning: !Appearance.reducedMotion && root.playing && root.shown === "compact" && root.visible && !root.reduced
+                    && !(Bridge.lock.locked ?? false)
                 scale: hover.hovered && !root.reduced ? root.hoverScale : 1
                 Behavior on scale {
                     enabled: !root.reduced
@@ -685,7 +689,7 @@ Window {
                 anchors.verticalCenter: parent.verticalCenter
                 height: root.levelBarHeight
                 radius: Appearance.rounding.full
-                color: Colours.layer(Colours.palette.m3surfaceContainerHigh, 2)
+                color: Qt.alpha(Colours.palette.m3onSurface, 0.18)   // même piste que CcSlider : on voit où est 100 %
                 StyledRect {
                     anchors.left: parent.left
                     anchors.top: parent.top
@@ -834,7 +838,7 @@ Window {
                     width: parent.width
                     height: seek.engaged ? root.progressHoverHeight : root.progressHeight
                     radius: Appearance.rounding.full
-                    color: Colours.palette.m3surfaceContainerHighest
+                    color: Qt.alpha(Colours.palette.m3onSurface, 0.18)
                     Behavior on height {
                         enabled: !root.reduced
                         Anim {

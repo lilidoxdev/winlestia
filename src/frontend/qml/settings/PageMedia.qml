@@ -100,6 +100,17 @@ ColumnLayout {
                 }
             }
             target: dictation
+            hint: Bridge.dictationDownload >= 0 ? qsTr("Téléchargement : %1 % de %2 Mo")
+                .arg(Math.floor(Bridge.dictationDownload * 100)).arg(Bridge.dictationDownloadMb)
+                : qsTr("Premier usage : télécharge un modèle d’environ 550 Mo.")
+
+            TextButton {
+                objectName: "dictationDownloadCancel"
+                visible: Bridge.dictationDownload >= 0
+                text: qsTr("Annuler")
+                type: TextButton.Tonal
+                onClicked: Bridge.action("dictationCancelDownload", {})
+            }
 
             SettingsSwitch {
                 id: dictation

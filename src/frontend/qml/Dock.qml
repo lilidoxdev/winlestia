@@ -7,6 +7,7 @@ import qs.components
 import qs.components.controls
 import qs.config
 import qs.services
+import qs.modules.dashboard
 import "DockItems.js" as DockItems
 
 Window {
@@ -16,7 +17,8 @@ Window {
     title: "Winlestia · Dock Caelestia"
     color: "transparent"
     flags: (Bridge.preview ? Qt.Window
-        : Qt.Tool) | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint | (Bridge.dockPeek ? 0 : Qt.WindowDoesNotAcceptFocus)
+        : Qt.Tool) | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint | (Bridge.dockPeek ? 0
+            : Qt.WindowDoesNotAcceptFocus)
     // Modèle mis à jour par diff (jamais recréé) : les icônes gardent leur état et les ajouts / retraits s'animent.
     ListModel {
         id: dockModel
@@ -104,6 +106,24 @@ Window {
     readonly property string layoutKey: JSON.stringify(DockItems.normalize(Bridge.settings.dockBar, Bridge.settings.dockDrawer))
     readonly property var layoutLists: JSON.parse(layoutKey)
     readonly property var barTools: layoutLists.bar.filter(id => !DockItems.isLauncher(id))
+    // Comme la barre Windows : Maj = nouvelle fenêtre, Ctrl+Maj = administrateur (l'UAC reste seul juge).
+    function activateApp(appId, modifiers) {
+        previewClose();
+        Bridge.closePanel();
+        let action = "click";
+        if (modifiers & Qt.ShiftModifier)
+            action = modifiers & Qt.ControlModifier ? "admin" : "open";
+        Bridge.action("dockApp", {
+            id: appId,
+            hwnd: appData(appId)?.hwnd ?? 0,
+            action: action
+        });
+    }
+    function appMenu(item) {
+        const data = appData(item.appId);
+        if (data)
+            showMenu("app", data, item);
+    }
     function launcherShown(id) {
         return layoutLists.bar.indexOf(id) >= 0;
     }
@@ -137,7 +157,7 @@ Window {
     }
     // Panneau de la zone de notification ouvert : compte comme un menu ouvert (le dock reste affiché sous le panneau).
     property bool trayOpen: false
-    property bool menuOpen: dockMenu.visible || trayOpen
+    property bool menuOpen: dockMenu.visible || clockPanel.visible || trayOpen
     // Réorganisation des outils de la barre (glisser-déposer) : index parmi dock.barTools, le décalage visuel est animé par les glisseurs.
     property string barDragId: ""
     property int barDragIndex: -1
@@ -230,7 +250,24 @@ Window {
     DockMenu {
         id: dockMenu
     }
+    DockClockPanel {
+        id: clockPanel
+        objectName: "dockClockPanel"
+    }
+    // Second clic sur l'horloge = fermer, même si l'appui a déjà refermé le panneau (focus perdu, clic extérieur).
+    property bool clockWasOpen: false
+    function toggleClockPanel(item, wasOpen) {
+        if (wasOpen) {
+            clockPanel.visible = false;
+            return;
+        }
+        previewClose();
+        dockMenu.visible = false;
+        const point = item.mapToGlobal(item.width / 2, 0);
+        clockPanel.openAt(point.x, dock.y + dock.offset);
+    }
     function showMenu(kind, data, item) {
+        clockPanel.visible = false;
         const point = item.mapToGlobal(item.width / 2, 0);
         dockMenu.openAt(kind, data, point.x, dock.y + dock.offset);
     }
@@ -238,7 +275,8 @@ Window {
     // Barre fixe (dockAutoHide désactivé) : pleine largeur, jamais masquée, réserve le bord bas (appbar côté backend).
     // En plein écran elle redevient le dock flottant révélé à la demande.
     readonly property bool pinned: Bridge.dockStatic && !Bridge.screenFullscreen && !Bridge.dockQuiet
-    // Option dockFloating : le dock fixe garde sa largeur de contenu, arrondi et centré, avec la marge basse du dock flottant (flat = barre pleine largeur).
+    // Option dockFloating : le dock fixe garde sa largeur de contenu, arrondi et centré, avec la marge basse du dock flottant (flat = barre
+    // pleine largeur).
     readonly property bool flat: pinned && !Bridge.dockFloating
     readonly property real bottomGap: Bridge.screenFullscreen ? 12 : Math.max(Bridge.workInsetBottom ?? 0, Config.border.thickness)
     onFlatChanged: reportBar()
@@ -268,7 +306,8 @@ Window {
     // Vrai seulement pendant une transition de masquage lancée depuis un dock visible : basculer reducedEffects
     // dock masqué anime décalage/fondu mais ne doit jamais afficher la fenêtre.
     property bool hiding: false
-    // Mise en place : tant que le premier état complet n'est pas arrivé et posé (une image plus tard), largeur et positions ne s'animent pas
+    // Mise en place : tant que le premier état complet n'est pas arrivé et posé (une image plus tard), largeur et positions ne s'animent
+    // pas
     // et le contenu reste masqué ; ensuite il apparaît d'un bloc (fondu + courte montée), sans animer la largeur de la fenêtre.
     property bool ready: false
     readonly property bool stateReady: Bridge.preview || Bridge.dockReady !== false
@@ -320,7 +359,8 @@ Window {
     property real customWidth: Bridge.settings.dockWidth ?? 0
     // Largeur voulue = contenu réel (icônes épinglées + en cours incluses) ; plafonnée à l'écran, la liste d'applis défile alors.
     readonly property real sideMargins: 2 * (Bridge.frameEnabled && !Bridge.screenFullscreen ? 34 : Appearance.spacing.large)
-    readonly property real wantedWidth: Math.max(customWidth > 0 ? Math.max(Math.round(Appearance.px(560)), customWidth) : Math.round(Appearance.px(560)), dockRow.implicitWidth + sideMargins)
+    readonly property real wantedWidth: Math.max(customWidth > 0 ? Math.max(Math.round(Appearance.px(560)), customWidth)
+        : Math.round(Appearance.px(560)), dockRow.implicitWidth + sideMargins)
     readonly property real targetWidth: flat ? Bridge.screenWidth : Math.min(Bridge.screenWidth - 24, wantedWidth)
     // La fenêtre ne s'anime jamais : elle saute à la largeur finale quand elle grandit et garde sa largeur tant que le rétrécissement
     // visuel dure. Seule la pilule (visualWidth : fond verre natif via panelWidth + rognage du contenu) s'anime, centrée dans la fenêtre.
@@ -360,16 +400,29 @@ Window {
         return Math.max(1, Math.round(Appearance.px(value) * dockScale));
     }
     height: flat ? sz(48) : sz(68)
+    // Grille des applications : tuile, pas régulier et intervalle entre épinglées et ouvertes (séparateur au milieu).
+    readonly property int appTile: sz(44)
+    readonly property int appPitch: sz(48)
+    // Les deux séparateurs ont le même vide de chaque côté.
+    readonly property int sepGap: sz(10)
+    readonly property int groupGap: 2 * sepGap + 1 - (appPitch - appTile)
     onHeightChanged: {
         Bridge.updateSurfaces();
         reportBar();
     }
     x: Bridge.screenX + (Bridge.screenWidth - windowWidth) / 2
     y: Bridge.screenY + Bridge.screenHeight - height - (flat ? 0 : bottomGap)
-    visible: (Bridge.settings.dockVisible ?? Bridge.taskbarEnabled) && shownCore && ((!Bridge.screenFullscreen && !Bridge.dockQuiet) || Bridge.dockPeek)
+    visible: (Bridge.settings.dockVisible ?? Bridge.taskbarEnabled) && shownCore
+        && ((!Bridge.screenFullscreen && !Bridge.dockQuiet) || Bridge.dockPeek)
     // Révélation en plein écran (Win seul) : le dock prend l'activation ; la perdre (retour au jeu) referme la révélation.
-    // Activation différée : les flags (WindowDoesNotAcceptFocus) sont appliqués avant ; un activeChanged(false) avant la première activation est ignoré.
+    // Activation différée : les flags (WindowDoesNotAcceptFocus) sont appliqués avant ; un activeChanged(false) avant la première
+    // activation est ignoré.
     property bool peekWasActive: false
+    Shortcut {
+        sequence: "Escape"
+        enabled: Bridge.dockPeek && !dock.menuOpen
+        onActivated: Bridge.dockDismiss()
+    }
     function peekActivate() {
         Qt.callLater(() => {
             if (dock.visible && Bridge.dockPeek) {
@@ -443,9 +496,42 @@ Window {
         Item {
             objectName: "dockContent"
             anchors.fill: parent
+            // Parcours au clavier, seulement quand le dock a déjà le focus : les flèches passent d'un bouton à l'autre.
+            focus: true
+            Keys.onPressed: event => {
+                if (event.key !== Qt.Key_Left && event.key !== Qt.Key_Right)
+                    return;
+                const next = (dock.activeFocusItem ?? this).nextItemInFocusChain(event.key === Qt.Key_Right);
+                next?.forceActiveFocus(Qt.TabFocusReason);
+                event.accepted = true;
+            }
             opacity: dock.contentOpacity
             transform: Translate {
                 y: dock.offset + (1 - dock.intro) * dock.sz(8)
+            }
+            // Capsule discrète qui groupe la zone système (tiroir, outils, notifications).
+            Rectangle {
+                id: systemCapsule
+                readonly property real from: drawer.w > .5 ? drawer.x : drawerToggle.visible ? drawerToggle.x
+                    : barRepeater.count > 0 ? barRepeater.itemAt(0)?.x ?? 0 : 0
+                readonly property real to: {
+                    let edge = 0;
+                    for (let i = 0; i < barRepeater.count; i++) {
+                        const item = barRepeater.itemAt(i);
+                        if (item?.visible)
+                            edge = Math.max(edge, item.x + item.width);
+                    }
+                    return edge;
+                }
+                visible: to > from
+                x: dockRow.x + from - Appearance.padding.smaller
+                width: to - from + Appearance.padding.smaller * 2
+                height: Math.min(dock.sz(40), dockRow.height)
+                y: dockRow.y + (dockRow.height - height) / 2
+                radius: height / 2
+                color: Qt.alpha(Colours.palette.m3onSurface, .06)
+                border.width: 1
+                border.color: Qt.alpha(Colours.palette.m3onSurface, .08)
             }
             RowLayout {
                 id: dockRow
@@ -456,7 +542,19 @@ Window {
                 anchors.rightMargin: Bridge.frameEnabled && !Bridge.screenFullscreen ? 34 : Appearance.spacing.large
                 spacing: Appearance.padding.small
                 Item {
+                    id: startButton
                     objectName: "dockStart"
+                    activeFocusOnTab: true
+                    Accessible.role: Accessible.Button
+                    Accessible.name: qsTr("Démarrer")
+                    Accessible.onPressAction: Bridge.openTab(3)
+                    Keys.onReturnPressed: Bridge.openTab(3)
+                    Keys.onEnterPressed: Bridge.openTab(3)
+                    Keys.onSpacePressed: Bridge.openTab(3)
+                    Keys.onMenuPressed: dock.showMenu("system", {}, startButton)
+                    FocusRing {
+                        target: startButton
+                    }
                     visible: dock.launcherShown("start")
                     implicitWidth: dock.sz(40)
                     implicitHeight: dock.sz(40)
@@ -474,12 +572,12 @@ Window {
                     Grid {
                         anchors.centerIn: parent
                         columns: 2
-                        spacing: dock.sz(2)
+                        spacing: dock.sz(3)
                         Repeater {
                             model: 4
                             Rectangle {
-                                width: dock.sz(8)
-                                height: dock.sz(8)
+                                width: dock.sz(10)
+                                height: dock.sz(10)
                                 color: Colours.palette.m3primary
                                 radius: Appearance.rounding.tiny / 8
                             }
@@ -488,14 +586,20 @@ Window {
                 }
                 IconButton {
                     objectName: "dockRecycle"
+                    implicitHeight: dock.sz(36)
+                    font.pointSize: dock.sz(24) * .75
                     id: recycleButton
                     visible: dock.launcherShown("recycle")
                     icon: Bridge.settings.recycleFull ? "delete_forever" : "delete"
                     type: IconButton.Text
+                    inactiveOnColour: Colours.palette.m3onSurface
                     // Retour visuel bref (accent de la palette) après un envoi à la Corbeille ; un seul Timer one-shot, rien au repos.
                     checked: recycleFlash
                     property bool recycleFlash: false
                     Accessible.name: qsTr("Corbeille")
+                    Keys.onMenuPressed: dock.showMenu("recycle", {
+                        name: qsTr("Corbeille")
+                    }, recycleButton)
                     onClicked: Bridge.action("openRecycleBin", {})
                     Timer {
                         id: recycleFlashTimer
@@ -519,7 +623,8 @@ Window {
                             name: qsTr("Corbeille")
                         }, recycleButton)
                     }
-                    // Fichiers glissés depuis l'Explorateur ou Fichiers : envoyés à la Corbeille (action recycleFiles, confirmations Windows).
+                    // Fichiers glissés depuis l'Explorateur ou Fichiers : envoyés à la Corbeille (action recycleFiles, confirmations
+                    // Windows).
                     DropArea {
                         anchors.fill: parent
                         onDropped: drop => {
@@ -546,17 +651,24 @@ Window {
                 }
                 IconButton {
                     objectName: "dockFiles"
+                    implicitHeight: dock.sz(36)
+                    font.pointSize: dock.sz(24) * .75
                     visible: dock.launcherShown("files")
                     icon: "folder"
                     type: IconButton.Text
+                    inactiveOnColour: Colours.palette.m3onSurface
                     Accessible.name: qsTr("Files")
                     onClicked: Bridge.action("openFiles", {})
                 }
                 IconButton {
                     objectName: "dockSearch"
+                    implicitHeight: dock.sz(36)
+                    font.pointSize: dock.sz(24) * .75
                     visible: dock.launcherShown("search")
                     icon: "search"
                     type: IconButton.Text
+                    inactiveOnColour: Colours.palette.m3onSurface
+                    Accessible.name: qsTr("Rechercher")
                     onClicked: Bridge.action("palette", {})
                 }
                 Rectangle {
@@ -565,10 +677,10 @@ Window {
                         || dock.launcherShown("files")
                         || dock.launcherShown("search")
                     implicitWidth: 1
-                    implicitHeight: dock.sz(23)
-                    color: Colours.palette.m3outlineVariant
-                    Layout.leftMargin: Appearance.padding.smaller
-                    Layout.rightMargin: Appearance.padding.smaller
+                    implicitHeight: dock.sz(24)
+                    color: Qt.alpha(Colours.palette.m3onSurface, .24)
+                    Layout.leftMargin: dock.sepGap - dockRow.spacing
+                    Layout.rightMargin: dock.sepGap - dockRow.spacing
                 }
                 Flickable {
                     Layout.fillWidth: true
@@ -591,13 +703,14 @@ Window {
                     }
                     Item {
                         id: appsRow
-                        width: dock.liveCount * dock.sz(46) + (dock.pinnedCount > 0 ? dock.sz(14) : 0)
+                        width: dock.liveCount * dock.appPitch + (dock.pinnedCount > 0 ? dock.groupGap : 0)
                         height: dock.sz(44)
                         Repeater {
                             model: dockModel
                             StyledRect {
                                 id: app
                                 required property string appId
+                                required property string name
                                 required property bool hasWindow
                                 required property bool pinned
                                 required property bool active
@@ -606,18 +719,21 @@ Window {
                                 required property bool leaving
                                 required property int index
                                 objectName: "dock-app-" + appId
-                                width: dock.sz(42)
-                                height: dock.sz(42)
+                                width: dock.appTile
+                                height: dock.appTile
                                 radius: Appearance.rounding.normal
-                                x: dock.visualIndex(index) * dock.sz(46) + (index >= dock.pinnedCount && dock.pinnedCount > 0 ? dock.sz(14) : 0)
+                                x: dock.visualIndex(index) * dock.appPitch + (index >= dock.pinnedCount
+                                    && dock.pinnedCount > 0 ? dock.groupGap : 0)
                                 z: dock.dragId === appId ? 10 : 0
-                                // Apparition / disparition : 0 → 1 (échelle + opacité). Valeur de départ 0 seulement si le dock est en place.
+                                // Apparition / disparition : 0 → 1 (échelle + opacité). Valeur de départ 0 seulement si le dock est en
+                                // place.
                                 property real presence: dock.ready && !dock.reduced ? 0 : 1
                                 Behavior on presence {
                                     enabled: dock.ready && !dock.reduced
                                     Anim {
                                         duration: Appearance.anim.durations.expressiveFastEffects
-                                        easing.bezierCurve: app.leaving ? Appearance.anim.curves.standardAccel : Appearance.anim.curves.emphasizedDecel
+                                        easing.bezierCurve: app.leaving ? Appearance.anim.curves.standardAccel
+                                            : Appearance.anim.curves.emphasizedDecel
                                     }
                                 }
                                 opacity: presence
@@ -645,22 +761,97 @@ Window {
                                 }
                                 transform: [
                                     Translate {
-                                        x: dock.dragId === app.appId ? dock.dragDelta + (dock.dragIndex - dock.dropIndex) * dock.sz(46) : 0
+                                        x: dock.dragId === app.appId ? dock.dragDelta + (dock.dragIndex - dock.dropIndex) * dock.appPitch
+                                            : 0
                                     },
                                     Translate {
                                         id: slide
                                     }
                                 ]
-                                color: active ? Colours.palette.m3secondaryContainer : "transparent"
-                                StateLayer {
-                                    function onClicked() {
+                                color: fileDrop.containsDrag ? Colours.palette.m3primaryContainer : active
+                                    ? Qt.alpha(Colours.palette.m3onSurface, .11) : "transparent"
+                                border.width: fileDrop.containsDrag ? 2 : 0
+                                border.color: Colours.palette.m3primary
+                                activeFocusOnTab: !leaving
+                                Accessible.role: Accessible.Button
+                                Accessible.name: name
+                                Accessible.onPressAction: dock.activateApp(appId, Qt.NoModifier)
+                                Keys.onPressed: event => {
+                                    if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && event.modifiers & Qt.ShiftModifier))
+                                        dock.appMenu(app);
+                                    else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
+                                        if (!event.isAutoRepeat)
+                                            dock.activateApp(app.appId, event.modifiers);
+                                    } else
+                                        return;
+                                    event.accepted = true;
+                                }
+                                FocusRing {
+                                    target: app
+                                    grow: 0
+                                }
+                                // Survol « verre » : voile et filet arrondis.
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: app.radius
+                                    color: Qt.alpha(Colours.palette.m3onSurface, .07)
+                                    border.width: 1
+                                    border.color: Qt.alpha(Colours.palette.m3onSurface, .16)
+                                    visible: previewHover.hovered
+                                }
+                                // Léger agrandissement au survol, enfoncement au clic.
+                                property real iconScale: appMouse.pressed ? .9 : previewHover.hovered ? 1.1 : 1
+                                Behavior on iconScale {
+                                    enabled: !dock.reduced
+                                    Anim {
+                                        duration: Appearance.anim.durations.expressiveFastEffects
+                                        easing.bezierCurve: Appearance.anim.curves.standardDecel
+                                    }
+                                }
+                                // Fichiers glissés sur l'icône : ouverts par l'application (copie, la source n'est jamais déplacée).
+                                // Rester dessus ramène sa fenêtre au premier plan, comme dans la barre Windows.
+                                DropArea {
+                                    id: fileDrop
+                                    objectName: "dockAppDrop"
+                                    anchors.fill: parent
+                                    enabled: !app.leaving
+                                    onEntered: drag => {
+                                        if (!drag.hasUrls || !Bridge.linkTools.hasLocalFiles(drag.urls)) {
+                                            drag.accepted = false;
+                                            return;
+                                        }
+                                        drag.accept(Qt.CopyAction);
                                         dock.previewClose();
-                                        Bridge.closePanel();
+                                        if (app.hasWindow)
+                                            raiseTimer.restart();
+                                    }
+                                    onPositionChanged: drag => drag.accept(Qt.CopyAction)
+                                    onExited: raiseTimer.stop()
+                                    onDropped: drop => {
+                                        raiseTimer.stop();
+                                        const paths = Bridge.linkTools.localPaths(drop.urls);
+                                        if (paths.length === 0)
+                                            return;
                                         Bridge.action("dockApp", {
                                             id: app.appId,
-                                            hwnd: dock.appData(app.appId)?.hwnd ?? 0,
-                                            action: "click"
+                                            action: "openFiles",
+                                            paths: paths
                                         });
+                                        drop.accept(Qt.CopyAction);
+                                    }
+                                }
+                                Timer {
+                                    id: raiseTimer
+                                    interval: 600
+                                    onTriggered: Bridge.action("dockApp", {
+                                        id: app.appId,
+                                        hwnd: dock.appData(app.appId)?.hwnd ?? 0,
+                                        action: "activate"
+                                    })
+                                }
+                                StateLayer {
+                                    function onClicked() {
+                                        dock.activateApp(app.appId, Qt.NoModifier);
                                     }
                                 }
                                 HoverHandler {
@@ -714,22 +905,27 @@ Window {
                                 Rectangle {
                                     visible: app.pinned && app.index === dock.pinnedCount - 1
                                     width: 1
-                                    height: dock.sz(23)
-                                    anchors.right: parent.right
+                                    height: dock.sz(24)
+                                    anchors.left: parent.right
+                                    anchors.leftMargin: dock.sepGap
                                     anchors.verticalCenter: parent.verticalCenter
-                                    color: Colours.palette.m3outlineVariant
+                                    color: Qt.alpha(Colours.palette.m3onSurface, .24)
                                 }
                                 MouseArea {
+                                    id: appMouse
                                     anchors.fill: parent
                                     acceptedButtons: Qt.LeftButton
                                     preventStealing: true
                                     property real startGlobal
                                     property bool moving: false
+                                    property bool held: false  // un appui long ne devient pas un clic au relâchement
                                     onPressed: mouse => {
                                         startGlobal = mapToGlobal(mouse.x, mouse.y).x;
                                         moving = false;
+                                        held = false;
                                     }
                                     onPressAndHold: {
+                                        held = true;
                                         if (app.pinned)
                                             beginMove();
                                     }
@@ -749,7 +945,7 @@ Window {
                                         if (moving) {
                                             dock.dragDelta = delta;
                                             dock.dropIndex = Math.max(0, Math.min(dock.pinnedCount - 1,
-                                                dock.dragIndex + Math.round(delta / dock.sz(46))));
+                                                dock.dragIndex + Math.round(delta / dock.appPitch)));
                                         }
                                     }
                                     function finish() {
@@ -760,23 +956,17 @@ Window {
                                         dock.dragDelta = 0;
                                     }
                                     onCanceled: finish()
-                                    onReleased: {
-                                        if (moving) {
+                                    onReleased: mouse => {
+                                        if (moving)
                                             dock.commitMove();
-                                        } else {
-                                            dock.previewClose();
-                                            Bridge.closePanel();
-                                            Bridge.action("dockApp", {
-                                                id: app.appId,
-                                                hwnd: dock.appData(app.appId)?.hwnd ?? 0,
-                                                action: "click"
-                                            });
-                                        }
+                                        else if (!held)
+                                            dock.activateApp(app.appId, mouse.modifiers);
                                     }
                                 }
                                 SequentialAnimation on rotation {
                                     // Pas de tremblement en effets réduits : l'échelle des durées (0.1) en ferait une vibration à ~27 Hz.
-                                    running: dock.dragId === app.appId && !(Bridge.reducedEffects || Bridge.quiet)
+                                    running: !Appearance.reducedMotion && dock.dragId === app.appId
+                                        && !(Bridge.reducedEffects || Bridge.quiet)
                                     loops: Animation.Infinite
                                     NumberAnimation {
                                         to: -3
@@ -806,13 +996,25 @@ Window {
                                         }
                                     }
                                     anchors.centerIn: parent
-                                    width: dock.sz(28)
-                                    height: dock.sz(28)
-                                    sourceSize.width: Math.ceil(28 * dock.dockScale * Screen.devicePixelRatio)
-                                    sourceSize.height: Math.ceil(28 * dock.dockScale * Screen.devicePixelRatio)
+                                    anchors.verticalCenterOffset: -dock.sz(2)
+                                    scale: app.iconScale
+                                    width: dock.sz(32)
+                                    height: dock.sz(32)
+                                    // Résolution du plus grand état (survol) : l'icône reste nette.
+                                    sourceSize.width: Math.ceil(36 * dock.dockScale * Screen.devicePixelRatio)
+                                    sourceSize.height: Math.ceil(36 * dock.dockScale * Screen.devicePixelRatio)
                                     fillMode: Image.PreserveAspectFit
                                     asynchronous: true
                                     source: Bridge.iconUrl(app.appId, Bridge.iconRevision)
+                                }
+                                // Même repli que l'onglet Espaces quand l'icône manque ou ne se charge pas.
+                                WorkspacesLetter {
+                                    objectName: "dockAppLetter"
+                                    anchors.centerIn: parent
+                                    size: dock.sz(30)
+                                    scale: app.iconScale
+                                    name: app.name
+                                    visible: appIcon.status !== Image.Ready
                                 }
                                 Rectangle {
                                     // Attention (FlashWindow) : quelques pulsations puis un fond d'accent fixe, jusqu'à l'activation.
@@ -821,22 +1023,22 @@ Window {
                                     radius: app.radius
                                     color: Colours.palette.m3tertiary
                                     visible: app.attention && !app.active
-                                    opacity: 0.35
+                                    opacity: 0.24
                                     SequentialAnimation on opacity {
-                                        running: attentionGlow.visible && !dock.reduced
+                                        running: !Appearance.reducedMotion && attentionGlow.visible && !dock.reduced
                                         SequentialAnimation {
                                             loops: 3
                                             NumberAnimation {
-                                                to: 0.75
+                                                to: 0.45
                                                 duration: Appearance.anim.durations.expressiveFastEffects
                                             }
                                             NumberAnimation {
-                                                to: 0.15
+                                                to: 0.12
                                                 duration: Appearance.anim.durations.expressiveFastEffects
                                             }
                                         }
                                         NumberAnimation {
-                                            to: 0.35
+                                            to: 0.24
                                             duration: Appearance.anim.durations.expressiveFastEffects
                                         }
                                     }
@@ -845,10 +1047,17 @@ Window {
                                     anchors.bottom: parent.bottom
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     anchors.bottomMargin: 1
-                                    width: Math.round((app.active ? 15 : 4) * dock.dockScale)
-                                    height: dock.sz(3)
-                                    radius: Appearance.rounding.tiny / 2
+                                    width: Math.round((app.active ? 18 : 6) * dock.dockScale)
+                                    height: dock.sz(4)
+                                    radius: height / 2
                                     color: Colours.palette.m3primary
+                                    Behavior on width {
+                                        enabled: dock.ready && !dock.reduced
+                                        Anim {
+                                            duration: Appearance.anim.durations.expressiveFastSpatial
+                                            easing.bezierCurve: Appearance.anim.curves.emphasizedDecel
+                                        }
+                                    }
                                     visible: app.hasWindow
                                 }
                             }
@@ -891,6 +1100,8 @@ Window {
                                 id: drawerSlot
                                 required property var modelData
                                 itemId: modelData
+                                implicitHeight: dock.sz(34)
+                                font.pointSize: dock.sz(20) * .75
                                 onMenuRequested: name => dock.showMenu(name, {}, drawerSlot)
                             }
                         }
@@ -901,8 +1112,11 @@ Window {
                     objectName: "dockDrawer"
                     visible: dock.layoutLists.drawer.length > 0
                     implicitWidth: dock.sz(24)
+                    implicitHeight: dock.sz(34)
+                    font.pointSize: dock.sz(20) * .75
                     icon: drawer.open ? "chevron_right" : "chevron_left"
                     type: IconButton.Text
+                    inactiveOnColour: Colours.palette.m3onSurfaceVariant
                     Accessible.name: drawer.open ? qsTr("Ranger") : qsTr("Afficher plus")
                     Accessible.checked: drawer.open
                     onClicked: {
@@ -952,6 +1166,8 @@ Window {
                             id: slotComponent
                             DockSlot {
                                 itemId: barSlot.modelData
+                                implicitHeight: dock.sz(34)
+                                font.pointSize: dock.sz(20) * .75
                                 onMenuRequested: name => dock.showMenu(name, {}, barSlot)
                             }
                         }
@@ -959,6 +1175,7 @@ Window {
                             id: trayComponent
                             DockTray {
                                 settled: dock.ready
+                                k: dock.dockScale
                                 onOpenChanged: dock.trayOpen = open
                                 Component.onDestruction: dock.trayOpen = false
                             }
@@ -983,25 +1200,99 @@ Window {
                                 if (!active || dock.barDragId !== barSlot.modelData)
                                     return;
                                 dock.barDragDelta = translation.x;
-                                dock.barDropIndex = DockItems.dropIndex(dock.shownTools.map(id => barRepeater.itemAt(dock.barTools.indexOf(id))?.width ?? 0), dockRow.spacing, barSlot.slot, translation.x);
+                                dock.barDropIndex = DockItems.dropIndex(
+                                    dock.shownTools.map(id => barRepeater.itemAt(dock.barTools.indexOf(id))?.width ?? 0), dockRow.spacing,
+                                    barSlot.slot, translation.x);
                             }
                         }
                     }
                 }
                 PeripheralBatteryPill {}
-                Column {
-                    Layout.leftMargin: Appearance.padding.smaller
+                StyledRect {
+                    id: clock
+                    objectName: "dockClock"
+                    Layout.leftMargin: Appearance.padding.normal
                     Layout.rightMargin: Appearance.padding.smaller
-                    StyledText {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: Time.format("hh:mm")
-                        font.pointSize: Appearance.font.size.small
+                    implicitWidth: clockColumn.implicitWidth + Appearance.padding.small
+                    implicitHeight: clockColumn.implicitHeight
+                    radius: Appearance.rounding.small
+                    color: "transparent"
+                    activeFocusOnTab: true
+                    Accessible.role: Accessible.Button
+                    Accessible.name: qsTr("Régler la date et l'heure") + " : " + Time.format("hh:mm") + ", " + Time.format("dd MMM")
+                    function toggle() {
+                        dock.toggleClockPanel(clock, clockPanel.visible);
                     }
-                    StyledText {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: Time.format("dd MMM")
-                        font.pointSize: Appearance.font.size.small
-                        color: Colours.palette.m3onSurfaceVariant
+                    Accessible.onPressAction: clock.toggle()
+                    Keys.onReturnPressed: clock.toggle()
+                    Keys.onEnterPressed: clock.toggle()
+                    Keys.onSpacePressed: clock.toggle()
+                    FocusRing {
+                        target: clock
+                    }
+                    StateLayer {
+                        onPressedChanged: if (pressed)
+                            dock.clockWasOpen = clockPanel.visible || Math.abs(Date.now() - clockPanel.closedAt) < 250
+                        function onClicked() {
+                            dock.toggleClockPanel(clock, dock.clockWasOpen);
+                        }
+                    }
+                    Column {
+                        id: clockColumn
+                        anchors.centerIn: parent
+                        StyledText {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: Time.format("hh:mm")
+                            font.pointSize: Appearance.font.size.normal * dock.dockScale
+                            font.weight: Font.Medium
+                        }
+                        StyledText {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: Time.format("dd MMM")
+                            font.pointSize: Appearance.font.size.small * dock.dockScale
+                            color: Colours.palette.m3onSurfaceVariant
+                        }
+                    }
+                }
+                // Extrémité du dock : afficher le bureau, un second appui rend les fenêtres (Win+D).
+                Item {
+                    id: showDesktop
+                    objectName: "dockShowDesktop"
+                    implicitWidth: dock.sz(10)
+                    implicitHeight: dock.sz(34)
+                    activeFocusOnTab: true
+                    function toggle() {
+                        Bridge.action("systemAction", {
+                            id: "desktop"
+                        });
+                    }
+                    Accessible.role: Accessible.Button
+                    Accessible.name: qsTr("Afficher le bureau")
+                    Accessible.onPressAction: showDesktop.toggle()
+                    Keys.onReturnPressed: showDesktop.toggle()
+                    Keys.onEnterPressed: showDesktop.toggle()
+                    Keys.onSpacePressed: showDesktop.toggle()
+                    FocusRing {
+                        target: showDesktop
+                    }
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: showDesktopHover.hovered ? dock.sz(4) : dock.sz(2)
+                        height: dock.sz(24)
+                        radius: width / 2
+                        color: showDesktopHover.hovered ? Colours.palette.m3primary : Qt.alpha(Colours.palette.m3onSurface, .24)
+                    }
+                    HoverHandler {
+                        id: showDesktopHover
+                        cursorShape: Qt.PointingHandCursor
+                    }
+                    TapHandler {
+                        onTapped: showDesktop.toggle()
+                    }
+                    ShellToolTip {
+                        visible: showDesktopHover.hovered
+                        delay: 400
+                        text: qsTr("Afficher le bureau")
                     }
                 }
             }
@@ -1034,6 +1325,7 @@ Window {
         id: linkDrop
         objectName: "dockLinkDrop"
         anchors.fill: parent
+        z: -1  // les zones plus précises (icônes, Corbeille) passent avant l'envoi au téléphone
         enabled: Bridge.link.canSend
         onEntered: drag => {
             drag.accepted = drag.hasUrls && Bridge.linkTools.hasLocalFiles(drag.urls);
@@ -1074,6 +1366,10 @@ Window {
     }
     Connections {
         target: Bridge
+        // Clic droit du lanceur : le menu d'application du dock, au pointeur.
+        function onAppMenuRequested(entry, x, y) {
+            dockMenu.openAt("app", entry, x, y);
+        }
         function onDockChanged() {
             if (!dock.dragId)
                 dock.syncDock();

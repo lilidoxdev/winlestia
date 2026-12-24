@@ -8,6 +8,7 @@ PropertyRow PropertyRow.qml
 SectionContainer SectionContainer.qml
 SectionHeader SectionHeader.qml
 StateLayer StateLayer.qml
+FocusRing FocusRing.qml
 StyledClippingRect StyledClippingRect.qml
 StyledRect StyledRect.qml
 StyledText StyledText.qml

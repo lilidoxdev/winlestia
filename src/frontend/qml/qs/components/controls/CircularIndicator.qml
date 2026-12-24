@@ -106,7 +106,7 @@ BusyIndicator {
     }
 
     SequentialAnimation {
-        running: root.shown && root.animState !== CircularIndicator.Stopped
+        running: !Appearance.reducedMotion && root.shown && root.animState !== CircularIndicator.Stopped
         loops: Animation.Infinite
 
         PropertyAction {
@@ -140,7 +140,7 @@ BusyIndicator {
     }
 
     NumberAnimation {
-        running: root.shown && root.animState !== CircularIndicator.Stopped
+        running: !Appearance.reducedMotion && root.shown && root.animState !== CircularIndicator.Stopped
         loops: Animation.Infinite
         target: cycle
         property: "spin"

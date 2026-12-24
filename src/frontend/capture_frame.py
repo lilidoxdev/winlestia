@@ -35,7 +35,8 @@ def paint_shadow(painter, inner, radius, blur):
     for i in range(SHADOW_LAYERS, 0, -1):
         spread = blur * i / SHADOW_LAYERS
         painter.setBrush(shadow(7))
-        painter.drawRoundedRect(inner.adjusted(-spread, -spread / 2, spread, spread * 1.5).translated(0, blur * 0.35), radius + spread, radius + spread)
+        painter.drawRoundedRect(inner.adjusted(-spread, -spread / 2, spread, spread * 1.5).translated(0, blur * 0.35), radius + spread,
+            radius + spread)
 
 
 def paint_ring(painter, crop, colors):

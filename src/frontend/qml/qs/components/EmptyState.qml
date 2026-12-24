@@ -48,7 +48,7 @@ ColumnLayout {
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.WordWrap
         font.pointSize: Appearance.font.size.small
-        color: Colours.palette.m3outline
+        color: Colours.palette.m3outlineText
     }
 
     IconTextButton {

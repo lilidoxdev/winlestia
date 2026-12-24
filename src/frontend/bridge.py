@@ -7,7 +7,8 @@ dans les mixins bridge_*.py.
 from __future__ import annotations
 import ctypes
 import json
-from PySide6.QtCore import Property, QObject, QPointF, QTimer, Signal, Slot
+import os
+from PySide6.QtCore import Property, QEvent, QObject, QPointF, QTimer, Signal, Slot
 from PySide6.QtGui import QCursor
 from PySide6.QtWidgets import QApplication
 import app_state
@@ -27,6 +28,7 @@ from bridge_shortcuts import ShortcutMixin
 from bridge_state import StateMixin
 from bridge_theme import ThemeMixin
 from bridge_tutorial import TutorialMixin
+from bridge_glass import GlassMixin, clarity
 from bridge_wallpaper import WallpaperMixin
 from bridge_weather import WeatherMixin
 from bridge_winjets import WinjetsBridge
@@ -34,6 +36,7 @@ from capture_native import CaptureController
 from lock_shot import LockShotProvider
 from overview_native import OverviewController
 from custom_palette import make_palette
+from foreground_memory import ForegroundMemory
 from interaction import EdgePolicy
 from live_model import LiveListModel
 from wallpaper_theme import WallpaperTheme
@@ -46,6 +49,7 @@ class Bridge(
     ThemeMixin,
     PaletteMixin,
     WallpaperMixin,
+    GlassMixin,
     ShortcutMixin,
     ActionMixin,
     AssetMixin,
@@ -57,12 +61,34 @@ class Bridge(
     TutorialMixin,
 ):
     colorPicked = Signal(str)
+    appMenuRequested = Signal('QVariant', float, float)  # lanceur -> menu d'application du dock
+
+    lockActivity = Signal()
+    LOCK_ACTIVITY = frozenset({QEvent.MouseMove, QEvent.MouseButtonPress, QEvent.TouchBegin, QEvent.KeyPress,
+                               QEvent.Wheel})
 
     surfaceChanged = Signal()
 
     panelAnimatingChanged = Signal()
 
+    # `changed` : « une section de l'état a changé », pour les abonnés Python (verre, masques, winjets, thème, visite).
+    # Aucune propriété QML ne s'y lie : chacune notifie le signal de sa section (voir SECTION_SIGNALS, bridge_state.py).
     changed = Signal()
+
+    settingsChanged = Signal()  # réglages et tout ce qui en découle (thème, palette, langue)
+    controlsChanged = Signal()
+    quickChanged = Signal()
+    lockChanged = Signal()
+    socialChanged = Signal()
+    bookmarksChanged = Signal()
+    linkChanged = Signal()
+    musicChanged = Signal()
+    peripheralsChanged = Signal()
+    desktopsChanged = Signal()
+    trayMenuChanged = Signal()
+    iconsChanged = Signal()
+    weatherChanged = Signal()
+    pickChanged = Signal()
 
     perfChanged = Signal()
 
@@ -84,6 +110,7 @@ class Bridge(
     clipboardChanged = Signal()
 
     noticeChanged = Signal()
+    engineNotice = Signal(str)
 
     sessionRequested = Signal(str)
 
@@ -113,6 +140,9 @@ class Bridge(
     dictationKeyCaptured = Signal(int)
 
     wallpapersReady = Signal()
+    glassChanged = Signal()
+    glassBuilt = Signal(str, object)
+    glassSettingChanged = Signal()
 
     wallpaperPickerChanged = Signal()
 
@@ -166,6 +196,9 @@ class Bridge(
         self.away_dock = 0
         self.force_dock = 0
         self.top_seen = False
+        self.foreground = ForegroundMemory((os.getpid(), args.backend_pid))
+        self._activation = 0
+        self._palette_fresh = False
         self._screen = QApplication.primaryScreen()
         self.client = PipeClient(args.pipe)
         self.client.received.connect(self.update_state)
@@ -198,6 +231,7 @@ class Bridge(
         self.recording_kind = None
         self.walltheme = WallpaperTheme(self)
         self.walltheme.changed.connect(self.theme_ready)
+        self.init_glass()
         self.fullscreen_names = ()
         self.maximized_names = ()
         self.quiet_on = False
@@ -209,6 +243,8 @@ class Bridge(
         self._auto_scale = self.measure_ui_scale()
         self._ui_scale = final_scale(self._auto_scale, self.ui_scale_percent())
         self._surface_scale = self._ui_scale
+        # Changement d'écran (bridge_pointer, écran retiré) : le thème suivant le fond d'écran dépend de _screen.
+        self.geometryChanged.connect(self.settingsChanged)
         self.geometryChanged.connect(self.refresh_ui_scale)
         self.screensChanged.connect(self.refresh_ui_scale)
         self.changed.connect(self.refresh_ui_scale)
@@ -232,24 +268,34 @@ class Bridge(
     winjets = Property(QObject, lambda s: s._winjets, constant=True)
 
     # Winlestia Link : état poussé `link` normalisé (bridge_link.link_state) et actions locales (sélecteurs, envoi).
-    link = Property('QVariantMap', lambda s: link_state(s._state.get('link')), notify=changed)
+    link = Property('QVariantMap', lambda s: link_state(s._state.get('link')), notify=linkChanged)
     linkTools = Property(QObject, lambda s: s._link_tools, constant=True)
     # Reconnaissance musicale : état poussé `music` (écoute, résultat, historique), lu par la carte Média du tableau de bord.
-    music = Property('QVariantMap', lambda s: s._state.get('music') or {}, notify=changed)
+    music = Property('QVariantMap', lambda s: s._state.get('music') or {}, notify=musicChanged)
 
-    languageMode = Property(str, lambda s: app_state.TRANSLATOR.mode, notify=changed)
+    languageMode = Property(str, lambda s: app_state.TRANSLATOR.mode, notify=settingsChanged)
 
-    language = Property(str, lambda s: app_state.TRANSLATOR.language, notify=changed)
+    language = Property(str, lambda s: app_state.TRANSLATOR.language, notify=settingsChanged)
 
     @Slot(QObject)
     def registerLockWindow(self, window):
         if window is not None and window not in self.lock_windows:
             self.lock_windows.append(window)
+            if isinstance(window, QObject):
+                window.installEventFilter(self)
+            if getattr(self, 'glass', None):
+                self.glass.request_sync()  # passe devant sans attendre le filet lent
 
     @Slot(QObject)
     def unregisterLockWindow(self, window):
         if window in self.lock_windows:
             self.lock_windows.remove(window)
+
+    def eventFilter(self, watched, event):
+        """Activité sur une fenêtre de verrouillage : signalée, jamais consommée."""
+        if event.type() in self.LOCK_ACTIVITY:
+            self.lockActivity.emit()
+        return False
 
     def live_lock_windows(self):
         """Fenêtres de verrouillage encore visibles (le verrou est engagé tant qu'il en existe)."""
@@ -274,7 +320,7 @@ class Bridge(
     @Slot(str)
     def setLanguage(self, mode):
         app_state.TRANSLATOR.select(mode)
-        self.changed.emit()
+        self.notify_all()
         self.engine.retranslate()
 
     @Property(bool, constant=True)
@@ -296,7 +342,7 @@ class Bridge(
     themeMode = Property(
         str,
         lambda s: s._theme_pending or s._state.get('settings', {}).get('themeMode', 'dark' if s._dark else 'light'),
-        notify=changed,
+        notify=settingsChanged,
     )
 
     adaptivePalette = Property(
@@ -308,15 +354,18 @@ class Bridge(
             if s.themeMode == 'auto'
             else {}
         ),
-        notify=changed,
+        notify=settingsChanged,
     )
 
-    wallpaperInfo = Property('QVariantMap', lambda s: s.current_theme(), notify=changed)
+    wallpaperInfo = Property('QVariantMap', lambda s: s.current_theme(), notify=settingsChanged)
 
     _wpicker = {}
 
     wallpaperPicker = Property('QVariantMap', lambda s: s._wpicker, notify=wallpaperPickerChanged)
 
+    glassClarity = Property(
+        float, lambda s: clarity(s.glassOpacity, 0.12 if s.themeMode == 'custom' else 0.95), notify=settingsChanged
+    )
     glassOpacity = Property(
         float,
         lambda s: max(
@@ -330,7 +379,7 @@ class Bridge(
                 ),
             ),
         ),
-        notify=changed,
+        notify=settingsChanged,
     )
 
     # Thème auto, schéma sombre sur un fond clair : le texte pâle demande une teinte plus dense pour rester lisible.
@@ -346,10 +395,13 @@ class Bridge(
                 else 0.0
             ),
         ),
-        notify=changed,
+        notify=settingsChanged,
     )
 
-    lockShotSeq = Property(int, lambda s: s.lockshots.seq, notify=changed)
+    lockShotSeq = Property(int, lambda s: s.lockshots.seq, notify=lockChanged)
+
+    glassStyle = Property(str, lambda s: s._glass_style, notify=glassChanged)
+    glassBackdrops = Property('QVariantMap', lambda s: s._glass_backdrops, notify=glassChanged)
 
     surfaceRevision = Property(int, lambda s: s.surface_scene.revision if s.surface_scene else 0, notify=surfaceChanged)
 
@@ -360,9 +412,9 @@ class Bridge(
     fileDragActive = Property(bool, lambda s: getattr(s, '_file_drag_active', False), notify=fileDragChanged)
     fileDragNearTop = Property(bool, lambda s: getattr(s, '_file_drag_near', False), notify=fileDragChanged)
 
-    frameThickness = Property(int, lambda s: max(4, min(40, int(s.settings.get('frameThickness', 16)))), notify=changed)
+    frameThickness = Property(int, lambda s: max(4, min(40, int(s.settings.get('frameThickness', 16)))), notify=settingsChanged)
 
-    frameEnabled = Property(bool, lambda s: bool(s._state.get('settings', {}).get('screenFrame', True)), notify=changed)
+    frameEnabled = Property(bool, lambda s: bool(s._state.get('settings', {}).get('screenFrame', True)), notify=settingsChanged)
     frameScreens = Property('QVariantList', lambda s: s.frame_screens(), notify=screensChanged)
 
     @Property(QObject, constant=True)
@@ -407,21 +459,21 @@ class Bridge(
             if s.themeMode == "auto"
             else s._dark
         ),
-        notify=changed,
+        notify=settingsChanged,
     )
 
     performance = Property('QVariantMap', lambda s: s._state.get('performance', {}), notify=perfChanged)
 
     sysInfo = Property('QVariantMap', lambda s: s._state.get('sysInfo', {}), notify=perfChanged)
 
-    weather = Property('QVariantMap', lambda s: s._weather, notify=changed)
+    weather = Property('QVariantMap', lambda s: s._weather, notify=weatherChanged)
 
-    audioReady = Property(bool, lambda s: bool(s._state.get('audioMixer', {}).get('ready', True)), notify=changed)
+    audioReady = Property(bool, lambda s: bool(s._state.get('audioMixer', {}).get('ready', True)), notify=controlsChanged)
 
-    controls = Property('QVariantMap', lambda s: s._state.get('controls', {}), notify=changed)
+    controls = Property('QVariantMap', lambda s: s._state.get('controls', {}), notify=controlsChanged)
 
-    quick = Property('QVariantMap', lambda s: s._state.get('quick') or {}, notify=changed)
-    lock = Property('QVariantMap', lambda s: s._state.get('lock') or {}, notify=changed)
+    quick = Property('QVariantMap', lambda s: s._state.get('quick') or {}, notify=quickChanged)
+    lock = Property('QVariantMap', lambda s: s._state.get('lock') or {}, notify=lockChanged)
 
     apps = Property('QVariantList', lambda s: s._state.get('apps', []), notify=catalogChanged)
 
@@ -436,7 +488,7 @@ class Bridge(
     runningApps = Property('QVariantList', lambda s: s._state.get('runningApps', []), notify=dockChanged)
     trayIcons = Property('QVariantList', lambda s: s._state.get('trayIcons', []), notify=dockChanged)
     # Menu natif d'une icône de notification en cours : {active, ends} (ends augmente à la fin du menu).
-    trayMenu = Property('QVariantMap', lambda s: s._state.get('trayMenu') or {}, notify=changed)
+    trayMenu = Property('QVariantMap', lambda s: s._state.get('trayMenu') or {}, notify=trayMenuChanged)
 
     taskbarApps = Property('QVariantList', lambda s: s._state.get('taskbarApps', []), notify=dockChanged)
     # CPU / mémoire par id d'app (signal propre : change à chaque sondage, ne doit pas toucher au dock).
@@ -448,7 +500,7 @@ class Bridge(
 
     clipboardItems = Property('QVariantList', lambda s: s._state.get('clipboard', []), notify=clipboardChanged)
 
-    settings = Property('QVariantMap', lambda s: s._state.get('settings', {}), notify=changed)
+    settings = Property('QVariantMap', lambda s: s._state.get('settings', {}), notify=settingsChanged)
 
     lyricsChanged = Signal()
     lyrics = Property('QVariantMap', lambda s: s.lyrics_current(), notify=lyricsChanged)
@@ -468,23 +520,23 @@ class Bridge(
         lambda s: (
             s._state.get('networkKind') if s._state.get('networkKind') in ('ethernet', 'wifi', 'none') else 'wifi'
         ),
-        notify=changed,
+        notify=controlsChanged,
     )
 
     virtualDesktops = Property(
         'QVariantMap',
         lambda s: s._state.get('virtualDesktops') if isinstance(s._state.get('virtualDesktops'), dict) else {},
-        notify=changed,
+        notify=desktopsChanged,
     )
 
     # Batterie des périphériques (pastille du dock + réglages) : {enabled, devices, paired}, vide tant que le backend n'envoie rien.
     peripherals = Property(
         'QVariantMap',
         lambda s: s._state.get('peripherals') if isinstance(s._state.get('peripherals'), dict) else {},
-        notify=changed,
+        notify=peripheralsChanged,
     )
 
-    taskbarEnabled = Property(bool, lambda s: bool(s._state.get('taskbarEnabled', s.args.preview)), notify=changed)
+    taskbarEnabled = Property(bool, lambda s: bool(s._state.get('taskbarEnabled', s.args.preview)), notify=settingsChanged)
 
     # Visibilité des surfaces : un dock ou un rail masqué n'est ni sondé, ni affiché, et ne garde aucun masque de
     # saisie.
@@ -494,20 +546,20 @@ class Bridge(
         lambda s: bool(s._state.get('settings', {}).get('dockVisible', True))
         and bool(s._state.get('taskbarEnabled', s.args.preview))
         and not bool(s._state.get('settings', {}).get('dockAutoHide', True)),
-        notify=changed,
+        notify=settingsChanged,
     )
     # Barre fixe en dock arrondi flottant (dockFloating) : largeur de contenu, centré, marge basse, toujours visible.
     dockFloating = Property(
-        bool, lambda s: s.dockStatic and bool(s._state.get('settings', {}).get('dockFloating', False)), notify=changed
+        bool, lambda s: s.dockStatic and bool(s._state.get('settings', {}).get('dockFloating', False)), notify=settingsChanged
     )
-    dockVisible = Property(bool, lambda s: bool(s._state.get('settings', {}).get('dockVisible', True)), notify=changed)
+    dockVisible = Property(bool, lambda s: bool(s._state.get('settings', {}).get('dockVisible', True)), notify=settingsChanged)
 
     bookmarksRailVisible = Property(
-        bool, lambda s: bool(s._state.get('settings', {}).get('bookmarksRailVisible', True)), notify=changed
+        bool, lambda s: bool(s._state.get('settings', {}).get('bookmarksRailVisible', True)), notify=settingsChanged
     )
 
     socialRailVisible = Property(
-        bool, lambda s: bool(s._state.get('settings', {}).get('socialRailVisible', True)), notify=changed
+        bool, lambda s: bool(s._state.get('settings', {}).get('socialRailVisible', True)), notify=settingsChanged
     )
 
     dictationState = Property(str, lambda s: s._dict['state'], notify=dictationChanged)
@@ -521,6 +573,8 @@ class Bridge(
     dictationText = Property(str, lambda s: s._dict['text'], notify=dictationChanged)
 
     dictationError = Property(str, lambda s: s._dict['error'], notify=dictationChanged)
+    dictationDownload = Property(float, lambda s: s._dict.get('download', -1.0), notify=dictationChanged)
+    dictationDownloadMb = Property(int, lambda s: s._dict.get('downloadMb', 0), notify=dictationChanged)
 
     dictationArea = Property('QVariantMap', lambda s: s._dict_area, notify=dictationChanged)
 
@@ -528,7 +582,7 @@ class Bridge(
 
     spectrum = Property('QVariantList', lambda s: getattr(s, '_spectrum', [0.0] * 48), notify=spectrumChanged)
 
-    iconRevision = Property(int, lambda s: int(s._state.get('iconRevision', 0)), notify=changed)
+    iconRevision = Property(int, lambda s: int(s._state.get('iconRevision', 0)), notify=iconsChanged)
 
     assetRoot = Property(str, lambda s: (ROOT / 'assets').as_posix(), constant=True)
 
@@ -597,7 +651,7 @@ class Bridge(
             self._screen = screen
             self.geometryChanged.emit()
             self.frameChanged.emit()
-            self.changed.emit()
+            self.notify_all()
         self.refresh_ui_scale(True)
 
     def refresh_ui_scale(self, force=False):
@@ -616,16 +670,16 @@ class Bridge(
     glassEnabled = Property(
         bool,
         lambda s: s.themeMode == 'auto' or (s.themeMode == 'custom' and bool(s.settings.get('customGlass', False))),
-        notify=changed,
+        notify=settingsChanged,
     )
 
-    picking = Property(bool, lambda s: getattr(s, '_picking', False), notify=changed)
+    picking = Property(bool, lambda s: getattr(s, '_picking', False), notify=pickChanged)
 
-    pickColor = Property(str, lambda s: getattr(s, '_pick_color', '#ffffff'), notify=changed)
+    pickColor = Property(str, lambda s: getattr(s, '_pick_color', '#ffffff'), notify=pickChanged)
 
-    pickX = Property(int, lambda s: QCursor.pos().x() + 20, notify=changed)
+    pickX = Property(int, lambda s: QCursor.pos().x() + 20, notify=pickChanged)
 
-    pickY = Property(int, lambda s: QCursor.pos().y() + 22, notify=changed)
+    pickY = Property(int, lambda s: QCursor.pos().y() + 22, notify=pickChanged)
 
     bookmarks = Property(
         'QVariantMap',
@@ -640,7 +694,7 @@ class Bridge(
             **(s._state.get('bookmarks') or {}),
             'items': getattr(s, '_bm_items', []),
         },
-        notify=changed,
+        notify=bookmarksChanged,
     )
 
     social = Property(
@@ -653,11 +707,11 @@ class Bridge(
             'history': [],
             **(s._state.get('social') or {}),
         },
-        notify=changed,
+        notify=socialChanged,
     )
 
     reducedEffects = Property(
-        bool, lambda s: bool(s._state.get('settings', {}).get('reducedEffects', False)), notify=changed
+        bool, lambda s: bool(s._state.get('settings', {}).get('reducedEffects', False)), notify=settingsChanged
     )
 
     preview = Property(bool, lambda s: s.args.preview, constant=True)
@@ -703,7 +757,8 @@ class Bridge(
         dictation = getattr(self, 'dictation_win', None)
         if dictation and dictation.isVisible():
             w = float(dictation.property('pillWidth') or 0)
-            add(dictation.x() + (dictation.width() - w) / 2, dictation.y() + float(dictation.property('offset') or 0), w, dictation.height())
+            add(dictation.x() + (dictation.width() - w) / 2, dictation.y() + float(dictation.property('offset') or 0), w,
+                dictation.height())
         return rects
 
     screenMaximized = Property(bool, lambda s: s._screen.name() in s.maximized_names, notify=frameChanged)
@@ -716,14 +771,19 @@ class Bridge(
 
     @Slot()
     def dockPeekEnd(self):
-        self.dock_peek_clear()
+        # Le shell a perdu l'activation : l'utilisateur est ailleurs, rien à lui rendre.
+        if self.dock_peek_clear() and self.mode == 'close':
+            self.foreground.forget()
 
     dockQuiet = Property(bool, lambda s: s.dock_quiet(s._screen), notify=frameChanged)
 
     def stop(self):
         self.stopWallpaperThumbs()
+        self.stop_glass()
         if getattr(self, '_click_picker', None):
             self._click_picker.stop()
+        if getattr(self, 'session', None):
+            self.session.stop()
         if getattr(self, 'glass', None):
             self.glass.stop()
         if self.surface_scene:

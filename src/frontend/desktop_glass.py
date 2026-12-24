@@ -63,7 +63,7 @@ class CardGlass:
             record[2] = False  # fenêtre déplacée : les hôtes DWM (coordonnées écran) doivent suivre
         if record[2]:
             return  # rien n'a changé : aucun appel DWM au repos
-        self.dll.BackdropUpdate(hwnd, 0, True, True)
+        self.dll.BackdropUpdate(hwnd, 0, True, False)  # carte de bureau : jamais topmost, ordre Z inchangé
         record[2] = True
 
     def parts(self, hwnd):

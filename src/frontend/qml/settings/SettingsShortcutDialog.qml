@@ -494,9 +494,11 @@ Window {
                 Layout.preferredWidth: dlg.listening ? col.width : idle.implicitWidth + Appearance.padding.larger * 2
                 Layout.preferredHeight: Appearance.px(64)
                 radius: height / 2
-                color: dlg.saved ? Qt.alpha(Colours.palette.m3primary, 0.2) : dlg.recording ? Colours.palette.m3surfaceContainerHigh : Colours.palette.m3primary
+                color: dlg.saved ? Qt.alpha(Colours.palette.m3primary, 0.2) : dlg.recording ? Colours.palette.m3surfaceContainerHigh
+                    : Colours.palette.m3primary
                 border.width: dlg.listening ? 2 : 0
-                border.color: dlg.failed && !dlg.soft ? Colours.palette.m3error : dlg.saved ? Colours.palette.m3primary : Qt.alpha(Colours.palette.m3primary, 0.55)
+                border.color: dlg.failed && !dlg.soft ? Colours.palette.m3error : dlg.saved ? Colours.palette.m3primary
+                    : Qt.alpha(Colours.palette.m3primary, 0.55)
 
                 Behavior on Layout.preferredWidth {
                     Anim {
@@ -592,7 +594,7 @@ Window {
                             visible: dlg.recording
 
                             ParallelAnimation {
-                                running: dlg.recording && dlg.visible && !dlg.reduced
+                                running: !Appearance.reducedMotion && dlg.recording && dlg.visible && !dlg.reduced
                                 loops: Animation.Infinite
                                 onRunningChanged: if (!running) {
                                     ring.scale = 1;
@@ -605,7 +607,8 @@ Window {
                                     from: 1
                                     to: 1.7
                                     duration: Appearance.anim.durations.large * 2
-                                    easing.type: Easing.OutCubic
+                                    easing.type: Easing.BezierSpline
+                                    easing.bezierCurve: Appearance.anim.curves.standardDecel
                                 }
 
                                 NumberAnimation {
@@ -614,7 +617,8 @@ Window {
                                     from: 0.7
                                     to: 0
                                     duration: Appearance.anim.durations.large * 2
-                                    easing.type: Easing.OutCubic
+                                    easing.type: Easing.BezierSpline
+                                    easing.bezierCurve: Appearance.anim.curves.standardDecel
                                 }
                             }
                         }
@@ -668,7 +672,7 @@ Window {
                         anchors.centerIn: parent
                         text: qsTr("Appuie sur les touches")
                         font.pointSize: Appearance.font.size.small
-                        color: Colours.palette.m3outline
+                        color: Colours.palette.m3outlineText
                         opacity: dlg.recording && dlg.snapshot.length === 0 ? 1 : 0
 
                         Behavior on opacity {
@@ -744,10 +748,12 @@ Window {
                                     }
 
                                     StyledRect {
-                                        implicitWidth: Math.max(Appearance.px(36), (slot.icon !== "" ? 0 : label.implicitWidth) + Appearance.padding.normal * 2)
+                                        implicitWidth: Math.max(Appearance.px(36),
+                                            (slot.icon !== "" ? 0 : label.implicitWidth) + Appearance.padding.normal * 2)
                                         implicitHeight: Appearance.px(36)
                                         radius: Appearance.rounding.smaller
-                                        color: dlg.saved ? Qt.alpha(Colours.palette.m3primary, 0.22) : Colours.palette.m3surfaceContainerHighest
+                                        color: dlg.saved ? Qt.alpha(Colours.palette.m3primary, 0.22)
+                                            : Colours.palette.m3surfaceContainerHighest
                                         border.width: 1
                                         border.color: dlg.saved ? Colours.palette.m3primary : Colours.palette.m3outlineVariant
 
@@ -833,7 +839,7 @@ Window {
                 Layout.alignment: Qt.AlignHCenter
                 text: qsTr("Relâche tout pour valider · Échap seul pour annuler")
                 font.pointSize: Appearance.font.size.smaller
-                color: Colours.palette.m3outline
+                color: Colours.palette.m3outlineText
                 opacity: dlg.recording && !dlg.failed ? 1 : 0
 
                 Behavior on opacity {

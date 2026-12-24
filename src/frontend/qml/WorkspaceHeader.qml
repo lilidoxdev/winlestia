@@ -43,7 +43,7 @@ RowLayout {
                 anchors.verticalCenter: parent.verticalCenter
                 text: qsTr("accès · Clique pour ouvrir, clic droit pour organiser")
                 font.pointSize: Appearance.font.size.small
-                color: Colours.palette.m3outline
+                color: Colours.palette.m3outlineText
             }
         }
     }
@@ -73,6 +73,6 @@ RowLayout {
     IconButton {
         icon: "close"
         type: IconButton.Text
-        onClicked: Bridge.closePanel()
+        onClicked: Bridge.dismissPanel()
     }
 }

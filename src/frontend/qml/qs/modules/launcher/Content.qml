@@ -7,6 +7,7 @@ import qs.services
 import qs.config
 import Quickshell
 import QtQuick
+import QtQuick.Window
 
 Item {
     id: root
@@ -27,7 +28,7 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: root.rounding
-        color: Colours.panelBacking
+        color: Colours.panelBacking(Screen.name)
     }
 
     Item {
@@ -65,6 +66,16 @@ Item {
         anchors.margins: root.padding
 
         implicitHeight: Math.max(searchIcon.implicitHeight, search.implicitHeight, clearIcon.implicitHeight)
+
+        // Fond et contour lisibles du champ.
+        Rectangle {
+            anchors.fill: parent
+            z: -1
+            radius: height / 2
+            color: Qt.alpha(Colours.palette.m3onSurface, 0.08)
+            border.width: search.activeFocus ? 2 : 1
+            border.color: search.activeFocus ? Colours.palette.m3primary : Colours.palette.m3outline
+        }
 
         MaterialIcon {
             id: searchIcon
@@ -120,6 +131,16 @@ Item {
             Keys.onEscapePressed: root.visibilities.launcher = false
 
             Keys.onPressed: event => {
+                // Ctrl+Maj+Entrée : en administrateur (applications seulement, rien d'autre n'est lancé).
+                const admin = Qt.ControlModifier | Qt.ShiftModifier;
+                if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && (event.modifiers & admin) === admin) {
+                    const current = list.currentList?.currentItem;
+                    if (current && !event.isAutoRepeat)
+                        Apps.runAsAdmin(current.modelData);
+                    event.accepted = true;
+                    return;
+                }
+
                 // Ctrl+1…Ctrl+9 : active le n-ième élément actuellement visible de la liste courante (comme Entrée dessus).
                 // Les listes sans notion de rangée (carrousel de fonds d'écran : pas d'indexAt) ne réagissent pas.
                 if ((event.modifiers & Qt.ControlModifier) && event.key >= Qt.Key_1 && event.key <= Qt.Key_9) {

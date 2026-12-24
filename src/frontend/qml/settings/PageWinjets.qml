@@ -123,10 +123,13 @@ ColumnLayout {
                     required property var modelData
                     objectName: "winjetTile"
 
-                    width: 220
+                    // Deux colonnes quand la largeur le permet ; fond et contour visibles sur le verre clair comme sombre.
+                    width: Math.max(200, Math.floor((parent.width - parent.spacing) / 2))
                     height: tileColumn.implicitHeight + Appearance.padding.normal * 2
                     radius: Appearance.rounding.normal
-                    color: Colours.palette.m3surfaceContainerHigh
+                    color: Qt.alpha(Colours.palette.m3onSurface, .06)
+                    border.width: 1
+                    border.color: Qt.alpha(Colours.palette.m3onSurface, .16)
 
                     ColumnLayout {
                         id: tileColumn
@@ -147,20 +150,22 @@ ColumnLayout {
                             Layout.fillWidth: true
                             text: qsTr(tile.modelData.name ?? tile.modelData.id)
                             font.weight: Font.Medium
+                            wrapMode: Text.Wrap
+                            maximumLineCount: 2
                             elide: Text.ElideRight
                         }
                         StyledText {
                             Layout.fillWidth: true
                             text: qsTr("par %1").arg(tile.modelData.author ?? "")
                             visible: !!tile.modelData.author
-                            color: Colours.palette.m3outline
+                            color: Colours.palette.m3outlineText
                             font.pointSize: Appearance.font.size.small
                             elide: Text.ElideRight
                         }
                         StyledText {
                             Layout.fillWidth: true
                             text: page.networkText(tile.modelData)
-                            color: Colours.palette.m3outline
+                            color: Colours.palette.m3outlineText
                             font.pointSize: Appearance.font.size.small
                             wrapMode: Text.WordWrap
                         }
@@ -176,6 +181,7 @@ ColumnLayout {
                             }
                             IconButton {
                                 visible: tile.modelData.builtin !== true
+                                type: IconButton.Text
                                 icon: "delete"
                                 onClicked: Bridge.winjets.uninstall(tile.modelData.id)
                             }
@@ -226,7 +232,7 @@ ColumnLayout {
                 }
                 StyledText {
                     text: qsTr("Déposez un fichier .zip ici")
-                    color: Colours.palette.m3outline
+                    color: Colours.palette.m3outlineText
                 }
                 IconTextButton {
                     objectName: "winjetsPickButton"
@@ -290,13 +296,13 @@ ColumnLayout {
                     StyledText {
                         Layout.fillWidth: true
                         text: qsTr("Auteur déclaré : %1").arg(page.importedPackage.author ?? "")
-                        color: Colours.palette.m3outline
+                        color: Colours.palette.m3outlineText
                         elide: Text.ElideRight
                     }
                     StyledText {
                         Layout.fillWidth: true
                         text: page.networkText(page.importedPackage)
-                        color: Colours.palette.m3outline
+                        color: Colours.palette.m3outlineText
                         wrapMode: Text.WordWrap
                     }
                     StyledText {
@@ -349,7 +355,7 @@ ColumnLayout {
             Layout.margins: Appearance.padding.large
             visible: Bridge.winjets.instances.length === 0
             text: qsTr("Aucun Winjet sur le bureau pour le moment.")
-            color: Colours.palette.m3outline
+            color: Colours.palette.m3outlineText
         }
 
         Repeater {

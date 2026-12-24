@@ -7,6 +7,7 @@ import qs.config
 IconButton {
     id: root
     property string tip: ""
+    accessibleName: tip
     type: IconButton.Tonal
     implicitHeight: Appearance.px(36)
     inactiveColour: Colours.palette.m3surfaceContainerHigh

@@ -18,9 +18,9 @@ QtObject {
     readonly property real pad: 16
 
     // Mouvement événementiel (ms) : survol/pression, changement de texte, valeurs animées.
-    readonly property int motionFast: 160
-    readonly property int motionMedium: 220
-    readonly property int motionSlow: 450
+    readonly property int motionFast: Appearance.anim.durations.expressiveFastEffects
+    readonly property int motionMedium: Appearance.anim.durations.expressiveEffects
+    readonly property int motionSlow: Appearance.anim.durations.expressiveDefaultSpatial
 
     // Verre : teinte fumée dense (0.58 sombre, 0.62 clair) sur le flou DWM ; opaque en effets réduits.
     readonly property real glassAlpha: Bridge.dark ? 0.58 : 0.62

@@ -62,6 +62,7 @@ GridLayout {
         Layout.columnSpan: 3
         Layout.fillWidth: true
         Layout.preferredHeight: calendar.implicitHeight
+        Layout.minimumWidth: Appearance.px(340)
 
         radius: Appearance.rounding.large
 
@@ -100,6 +101,6 @@ GridLayout {
     }
 
     component Rect: StyledRect {
-        color: Colours.tPalette.m3surfaceContainer
+        color: Qt.alpha(Colours.palette.m3onSurface, 0.05)
     }
 }

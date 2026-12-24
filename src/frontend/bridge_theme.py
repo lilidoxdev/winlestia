@@ -12,6 +12,7 @@ from PySide6.QtCore import QTimer, Slot
 from concurrent.futures import ThreadPoolExecutor
 from win_native import user32
 from custom_palette import valid_color
+from bridge_glass import ink_theme
 import startup_profile
 
 
@@ -19,14 +20,15 @@ class ThemeMixin:
     """Thème, palette publiée, surfaces et sélecteur de couleur du Bridge."""
 
     def current_theme(self):
-        return self.walltheme.for_screen(self._screen.name())
+        return ink_theme(self.walltheme.for_screen(self._screen.name()), self.glass_dark())
 
     def theme_ready(self):
         startup_profile.mark('palette')
         self._theme_revision += 1
         self.publish_palette()
-        self.changed.emit()
+        self.notify('settingsChanged')
         self.frameChanged.emit()
+        self.glass_refresh()
 
     # Winlestia Fichiers (WPF) ne voit pas le fond animé qui remplace le fond réel : la palette réellement affichée
     # ici lui est transmise dans %LOCALAPPDATA%\Panneaux\palette-shell.json (mode auto uniquement, écrite seulement si
@@ -79,6 +81,7 @@ class ThemeMixin:
             s.get('accentBorders'),
             str(s.get('explorerFolders')),
             self._theme_revision,
+            self.reducedEffects,
         )
         if key == getattr(self, '_theme_inputs', None):
             return
@@ -100,12 +103,12 @@ class ThemeMixin:
 
     @Slot(str, int, result='QVariantMap')
     def paletteForScreen(self, name, revision):
-        return self.walltheme.for_screen(name).get('palette', {})
+        return ink_theme(self.walltheme.for_screen(name), self.glass_dark()).get('palette', {})
 
     def theme_pending_expire(self):
         if self._theme_pending:
             self._theme_pending = None
-            self.changed.emit()
+            self.notify('settingsChanged')
 
     @Slot(str, int, result='QVariantMap')
     def surfaceForScreen(self, name, revision):
@@ -177,7 +180,7 @@ class ThemeMixin:
         self._click_picker = ClickPicker()
         self._picking = True
         self._pick_after = time.monotonic() + 0.3
-        self.changed.emit()
+        self.notify('pickChanged')
         self._pick_timer = QTimer(self)
         self._pick_timer.setInterval(35)
         self._pick_timer.timeout.connect(self.sampleColor)
@@ -195,7 +198,7 @@ class ThemeMixin:
             user32.ReleaseDC(None, dc)
         if pixel != 0xFFFFFFFF:
             self._pick_color = f'#{pixel & 255:02x}{pixel >> 8 & 255:02x}{pixel >> 16 & 255:02x}'
-        self.changed.emit()
+        self.notify('pickChanged')
         if time.monotonic() < self._pick_after:
             return
         cancel = bool(user32.GetAsyncKeyState(27) & 0x8000 or self._click_picker.cancel or self._click_picker.failed)
@@ -204,5 +207,5 @@ class ThemeMixin:
             self._pick_timer.stop()
             self._pick_timer.deleteLater()
             self._picking = False
-            self.changed.emit()
+            self.notify('pickChanged')
             self.colorPicked.emit('' if cancel else self._pick_color)

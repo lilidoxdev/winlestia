@@ -114,7 +114,7 @@ StyledRect {
             anchors.centerIn: parent
             visible: !root.hasText
             text: qsTr("Mot de passe")
-            color: Colours.palette.m3outline
+            color: Colours.palette.m3outlineText
         }
 
         Row {

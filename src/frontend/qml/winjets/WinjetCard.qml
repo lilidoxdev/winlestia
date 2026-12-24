@@ -1,6 +1,9 @@
 import QtQuick
+import qs.config
 import QtQuick.Shapes
 import qs.components
+import qs.services
+import ".."
 
 // Visuel d'une carte : surface m3surface comme les panneaux sur le verre natif, rendu du Winjet, habillage d'édition.
 Item {
@@ -29,8 +32,9 @@ Item {
         enabled: card.lively
 
         NumberAnimation {
-            duration: 90
-            easing.type: Easing.OutCubic
+            duration: Appearance.anim.durations.expressiveFastEffects
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Appearance.anim.curves.standardDecel
         }
     }
 
@@ -47,8 +51,28 @@ Item {
         acceptedButtons: Qt.LeftButton
     }
 
+    GlassSurface {
+        id: glass
+
+        anchors.fill: parent
+        radius: card.cardRadius
+        level: "card"
+        interactive: card.lively
+        visible: Colours.glassOn(Screen.name)
+        // Opacité propre à la carte : même échelle que le curseur global, sinon celui-ci.
+        clarity: {
+            const stored = card.inst ? card.inst.opacity : null;
+            if (stored === null || stored === undefined || isNaN(Number(stored)))
+                return Bridge.glassClarity ?? 0;
+            const normal = 100 - WinjetTheme.defaultTransparency;
+            const v = Math.max(0, Math.min(100, Number(stored)));
+            return v < normal ? (normal - v) / Math.max(1, normal) : -(v - normal) / Math.max(1, 100 - normal);
+        }
+    }
+
     Rectangle {
         anchors.fill: parent
+        visible: !glass.visible
         radius: card.cardRadius
         color: WinjetTheme.glassFillAt(card.inst ? card.inst.opacity : null, card.hovered)
 
@@ -57,7 +81,8 @@ Item {
 
             ColorAnimation {
                 duration: WinjetTheme.motionFast
-                easing.type: Easing.OutCubic
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Appearance.anim.curves.standardDecel
             }
         }
     }
@@ -65,7 +90,7 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: card.cardRadius
-        visible: !WinjetTheme.solid
+        visible: !WinjetTheme.solid && !glass.visible
         gradient: Gradient {
             GradientStop { position: 0; color: WinjetTheme.bodyTop }
             GradientStop { position: 0.45; color: Qt.alpha(WinjetTheme.bodyTop, 0) }
@@ -80,7 +105,7 @@ Item {
         anchors.margins: card.rimW
         height: parent.height * 0.35
         radius: Math.max(0, card.cardRadius - card.rimW)
-        visible: !WinjetTheme.solid
+        visible: !WinjetTheme.solid && !glass.visible
         gradient: Gradient {
             GradientStop { position: 0; color: WinjetTheme.highlight }
             GradientStop { position: 1; color: Qt.alpha(WinjetTheme.highlight, 0) }
@@ -91,6 +116,7 @@ Item {
     Shape {
         id: rim
 
+        visible: !glass.visible
         anchors.fill: parent
         preferredRendererType: Shape.CurveRenderer
 

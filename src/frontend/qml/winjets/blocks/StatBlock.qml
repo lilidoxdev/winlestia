@@ -30,7 +30,7 @@ Item {
         if (v === null || v === undefined || v === "")
             return "";
         if (typeof v === "number")
-            return (v > 0 ? "+" : "") + v.toFixed(1).replace(".", ",") + " %";
+            return (v > 0 ? "+" : "") + (Bridge.language === "en" ? v.toFixed(1) + "%" : v.toFixed(1).replace(".", ",") + " %");
         return String(v);
     }
 

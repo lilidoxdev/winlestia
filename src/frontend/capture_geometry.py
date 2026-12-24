@@ -1,4 +1,5 @@
-# Python 3.12 / capture_geometry.py / Géométrie pure (sans Qt) des annotations de capture : bornes, poignées, déplacement, redimensionnement, tests de clic.
+# Python 3.12 / capture_geometry.py / Géométrie pure (sans Qt) des annotations de capture : bornes, poignées, déplacement,
+# redimensionnement, tests de clic.
 import math
 
 HANDLES = ('nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w')

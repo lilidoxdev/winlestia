@@ -14,16 +14,26 @@ Item {
 
     readonly property int cell: Appearance.px(38)
     // Déclencheur du panneau : jusqu'à 3 miniatures des icônes du panneau, "+N" au-delà, puis le chevron.
-    readonly property int miniSize: Appearance.px(16)
-    readonly property int miniStep: Appearance.px(9)
+    property real k: 1  // échelle du dock
+    readonly property int miniSize: Math.round(Appearance.px(18) * k)
+    readonly property int miniStep: miniSize + Math.round(Appearance.px(5) * k)
     // Panneau horizontal : au plus 6 par rangée, puis 3 rangées maximum.
     readonly property int cols: Math.max(1, Math.min(overflow.length, Math.max(6, Math.ceil(overflow.length / 3))))
     readonly property int rows: Math.max(1, Math.ceil(overflow.length / cols))
-    readonly property int glyphWidth: Appearance.px(16)
+    readonly property int glyphWidth: Math.round(Appearance.px(16) * k)
     readonly property int miniShown: Math.min(overflow.length, 3)
     readonly property int chevronWidth: Appearance.px(8) + miniSize + (miniShown - 1) * miniStep
         + (overflow.length > miniShown ? plusLabel.implicitWidth + Appearance.px(4) : 0) + Appearance.px(2) + glyphWidth
     readonly property var overflow: Array.from(Bridge.trayIcons ?? [])
+    // Les Repeater ne suivent que les clés : une chaîne identique n'émet pas de changement, les délégués restent en place.
+    readonly property string keySignature: JSON.stringify(overflow.map(i => i.key))
+    readonly property var overflowKeys: JSON.parse(keySignature)
+    // Icône du délégué `index` ; le rang parmi les clés égales évite d'en confondre deux. Vide si elle vient de disparaître.
+    function iconAt(index) {
+        const key = overflowKeys[index];
+        const rank = overflowKeys.slice(0, index).filter(k => k === key).length;
+        return overflow.filter(i => i.key === key)[rank] ?? ({});
+    }
     readonly property real wanted: overflow.length > 0 ? chevronWidth : 0
     // Passé par le dock : pas d'animation de largeur avant la mise en place initiale (évite le saut au premier affichage).
     property bool settled: false
@@ -105,16 +115,27 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         implicitWidth: root.chevronWidth
         width: implicitWidth
-        height: Appearance.px(36)
+        height: Math.round(Appearance.px(36) * root.k)
         Accessible.role: Accessible.Button
         Accessible.name: qsTr("Applications en arrière-plan")
+        Accessible.onPressAction: toggle()
+        activeFocusOnTab: visible
+        function toggle() {
+            overflowPopup.visible ? overflowPopup.close() : overflowPopup.open();
+        }
+        Keys.onReturnPressed: toggle()
+        Keys.onEnterPressed: toggle()
+        Keys.onSpacePressed: toggle()
+        FocusRing {
+            target: chevron
+        }
         StateLayer {
             radius: Appearance.rounding.normal
             function onClicked() {
-                overflowPopup.visible ? overflowPopup.close() : overflowPopup.open();
+                chevron.toggle();
             }
         }
-        // Miniatures légèrement éventaillées ; chacune est cerclée de la couleur de la surface du dock pour se détacher de la suivante.
+        // Miniatures côte à côte, à la taille des autres pictogrammes ; le reste vit dans le panneau ("+N").
         Item {
             id: stack
             x: Appearance.px(4)
@@ -122,19 +143,18 @@ Item {
             width: root.miniSize + (root.miniShown - 1) * root.miniStep
             height: root.miniSize
             Repeater {
-                model: root.overflow.slice(0, 3)
+                model: root.overflowKeys.slice(0, 3)
                 Rectangle {
-                    required property var modelData
                     required property int index
-                    readonly property int ring: Appearance.px(2)
+                    readonly property var entry: root.iconAt(index)
+                    readonly property int ring: 0
                     x: index * root.miniStep - ring
-                    y: (index % 2 === 0 ? 0 : Appearance.px(1)) - ring
+                    y: 0
                     z: 3 - index
                     width: root.miniSize + ring * 2
                     height: width
                     radius: Appearance.rounding.small
-                    color: Colours.surfaceBase
-                    rotation: (index - (root.miniShown - 1) / 2) * 6
+                    color: "transparent"
                     Image {
                         id: mini
                         anchors.centerIn: parent
@@ -142,7 +162,7 @@ Item {
                         height: root.miniSize
                         sourceSize.width: Math.ceil(root.miniSize * Screen.devicePixelRatio)
                         sourceSize.height: Math.ceil(root.miniSize * Screen.devicePixelRatio)
-                        source: (modelData.icon ?? "") !== "" ? Bridge.localUrl(modelData.icon) : ""
+                        source: (entry.icon ?? "") !== "" ? Bridge.localUrl(entry.icon) : ""
                         asynchronous: true
                         fillMode: Image.PreserveAspectFit
                     }
@@ -250,11 +270,9 @@ Item {
                     overflowPopup.close();
             }
         }
-        background: Rectangle {
-            color: Qt.alpha(Colours.surfaceBase, .96)
+        background: GlassSurface {
             radius: Appearance.rounding.large
-            border.width: 1
-            border.color: Colours.palette.m3outlineVariant
+            level: "menu"   // teinte la plus dense, sans ombre (coupée net au bord de la fenêtre)
             antialiasing: true
         }
         contentItem: Item {
@@ -264,18 +282,20 @@ Item {
                 visible: root.killKey === ""
                 // Rangée horizontale ; au-delà de 6 icônes, retour à la ligne sur 3 rangées au plus.
                 Repeater {
-                    model: root.overflow
+                    model: root.overflowKeys
                     DockTrayIcon {
-                        required property var modelData
-                        trayKey: modelData.key
-                        tip: modelData.tip ?? ""
-                        label: modelData.name ?? ""
-                        file: modelData.icon ?? ""
-                        canKill: modelData.canKill === true
-                        onRelay: (kind, point) => root.relay(modelData.key, kind, point)
+                        required property string modelData
+                        required property int index
+                        readonly property var entry: root.iconAt(index)
+                        trayKey: modelData
+                        tip: entry.tip ?? ""
+                        label: entry.name ?? ""
+                        file: entry.icon ?? ""
+                        canKill: entry.canKill === true
+                        onRelay: (kind, point) => root.relay(modelData, kind, point)
                         onKillRequested: {
-                            root.killKey = modelData.key;
-                            root.killName = modelData.name || modelData.tip || "";
+                            root.killKey = modelData;
+                            root.killName = entry.name || entry.tip || "";
                             confirmBox.forceActiveFocus();
                         }
                     }

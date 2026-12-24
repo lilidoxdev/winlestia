@@ -193,7 +193,7 @@ ColumnLayout {
                                 text: net.modelData.busy ? qsTr("Chargement…") : net.connected ? qsTr("Connecté")
                                     : qsTr("Non connecté")
                                 font.pointSize: Appearance.font.size.small
-                                color: net.connected ? Colours.palette.m3primary : Colours.palette.m3outline
+                                color: net.connected ? Colours.palette.m3primary : Colours.palette.m3outlineText
                             }
                         }
 

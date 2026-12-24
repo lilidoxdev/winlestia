@@ -61,7 +61,7 @@ ColumnLayout {
         text: qsTr("Clique sur « Modifier », puis appuie sur la nouvelle combinaison. " +
                    "Un raccourci déjà pris est refusé avec une explication.")
         font.pointSize: Appearance.font.size.small
-        color: Colours.palette.m3outline
+        color: Colours.palette.m3outlineText
     }
 
     Repeater {
@@ -87,8 +87,10 @@ ColumnLayout {
                     rowId: "sc:" + modelData.id
                     title: qsTr(modelData.label)
                     readonly property bool inactive: modelData.configurable && modelData.active === false
-                    hintColor: inactive ? Colours.palette.m3error : Colours.palette.m3outline
-                    hint: modelData.configurable ? (inactive ? qsTr("Inactif : une autre application utilise cette combinaison.") : "")
+                    readonly property string warning: modelData.warning ?? ""
+                    hintColor: inactive || warning !== "" ? Colours.palette.m3error : Colours.palette.m3outlineText
+                    hint: warning !== "" ? qsTr(warning)
+                        : modelData.configurable ? (inactive ? qsTr("Inactif : une autre application utilise cette combinaison.") : "")
                         : qsTr(modelData.reason ?? "")
                     preview: Component {
                         SystemPreview {

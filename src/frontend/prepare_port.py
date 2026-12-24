@@ -182,6 +182,7 @@ palette={
 "m3tertiary":("#68613c","#c7cea0"),"m3primaryContainer":("#ffdace","#304b60"),"m3secondaryContainer":("#f5dcd3","#404851"),
 "m3onPrimary":("#ffffff","#12354a"),"m3onSecondary":("#ffffff","#253039"),"m3onPrimaryContainer":("#351006","#d1e7fa"),
 "m3onSecondaryContainer":("#2b1811","#e3e6ed"),"m3onSurfaceVariant":("#54433e","#bdc7cf"),"m3outline":("#85726a","#8897a2"),
+"m3outlineText":("#705e58","#abb7c0"),
 "m3outlineVariant":("#d6c3bc","#3c4a54"),"m3error":("#b3261e","#ffb4ab"),"m3onError":("#ffffff","#690005"),
 "m3shadow":("#000000","#000000"),"m3scrim":("#000000","#000000"),"m3inverseSurface":("#352f2c","#e0e3e6"),
 "m3inverseOnSurface":("#fff0eb","#2e3134"),"m3inversePrimary":("#ffb5a0","#40657f")}

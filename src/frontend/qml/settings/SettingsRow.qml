@@ -13,7 +13,7 @@ FocusScope {
     property string rowId
     property string title: SettingsIndex.label(rowId)
     property string hint: SettingsIndex.desc(rowId)
-    property color hintColor: Colours.palette.m3outline
+    property color hintColor: Colours.palette.m3outlineText
     // Valeur à la couleur d'accent affichée à droite du titre (curseurs) : « 1864 ms ».
     property string valueText
     property bool shown: true
@@ -209,7 +209,8 @@ FocusScope {
         property: "opacity"
         from: 1
         to: 0
-        duration: Math.round(600 * (Bridge.settings.motionScale ?? 1))
-        easing.type: Easing.OutCubic
+        duration: Math.round(Appearance.anim.durations.large * (Bridge.settings.motionScale ?? 1))
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: Appearance.anim.curves.standardDecel
     }
 }

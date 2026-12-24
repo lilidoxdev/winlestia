@@ -73,7 +73,7 @@ Item {
             text: chip.count
             font.pointSize: Appearance.font.size.small
             opacity: .6
-            color: chip.selected ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3outline
+            color: chip.selected ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3outlineText
         }
     }
 }

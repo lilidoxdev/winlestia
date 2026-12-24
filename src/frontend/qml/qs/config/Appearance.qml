@@ -11,6 +11,8 @@ Singleton {
     readonly property var font: Config.appearance.font
     readonly property var anim: Config.appearance.anim
     readonly property bool reducedEffects: Bridge.reducedEffects || Bridge.quiet
+    // Animations coupées (réglage Windows ou curseur à zéro) : les boucles s'arrêtent, le verre reste.
+    readonly property bool reducedMotion: (Bridge.settings.motionScale ?? 1) <= 0
     readonly property var transparency: Config.appearance.transparency
     // Échelle proportionnelle à l'écran (Bridge.uiScale, 1.0 sur l'écran de référence) et px() pour les tailles littérales ;
     // un trait de 1 px ou plus reste d'au moins 1 px.

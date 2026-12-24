@@ -53,11 +53,12 @@ StyledRect {
                 StyledText {
                     text: browser.counts.all + " " + qsTr("accès")
                     font.pointSize: Appearance.font.size.small
-                    color: Colours.palette.m3outline
+                    color: Colours.palette.m3outlineText
                 }
             }
         }
-        // Navigation défilante : sur un écran bas elle cède de la place au pied (boutons Presse-papiers / Personnaliser) au lieu de le pousser dehors.
+        // Navigation défilante : sur un écran bas elle cède de la place au pied (boutons Presse-papiers / Personnaliser) au lieu de le
+        // pousser dehors.
         Flickable {
             id: navFlick
             Layout.fillWidth: true

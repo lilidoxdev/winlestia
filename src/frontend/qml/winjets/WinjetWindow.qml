@@ -10,7 +10,7 @@ Window {
     required property string instanceId
     // Relu uniquement quand le pont signale CETTE instance (instanceChanged) ; une donnée d'une autre carte ne touche pas celle-ci.
     property var inst: Bridge.winjets.instance(instanceId)
-    readonly property bool glassOn: Bridge.glassEnabled && !Bridge.reducedEffects
+    readonly property bool glassOn: Bridge.glassEnabled && !Bridge.reducedEffects && !Colours.glassOn(Screen.name)
     readonly property real glassAmount: Bridge.glassOpacity
     readonly property bool editing: Bridge.winjets.editMode
     // Faux pendant un geste : la géométrie vient alors de la souris, pas de l'instantané.
@@ -47,6 +47,9 @@ Window {
     }
 
     function shape(): void {
+        // Appel différé (Qt.callLater) arrivé après la destruction de la carte : son contexte QML n'existe plus.
+        if (typeof Bridge === "undefined")
+            return;
         if (visible && !gesture)
             Bridge.winjets.desktopLayer.shape(win, WinjetTheme.radiusFor(width, height), glassOn, glassAmount);
     }
@@ -62,6 +65,8 @@ Window {
         if (visible) {
             syncGeometry();
             Qt.callLater(() => {
+                if (typeof Bridge === "undefined")
+                    return;
                 Bridge.winjets.desktopLayer.register(win);
                 shape();
                 refreshPause();

@@ -17,7 +17,7 @@ Item {
     property color textColour: Colours.palette.m3primary
     property color iconColour: Colours.palette.m3secondary
 
-    readonly property real unit: width / 112
+    readonly property real unit: width > 16 ? width / 112 : 1 // largeur provisoire pendant la mise en page
     readonly property real refWidth: 112
     readonly property real condensed: 0.62
     readonly property int waveSamples: 24
@@ -28,7 +28,7 @@ Item {
     // Niveau animé : suit `value` avec la courbe standard.
     property real level: clamped
     // La vague n'anime que tant que l'écran est verrouillé et visible.
-    readonly property bool waving: visible && (Bridge.lock.locked ?? false)
+    readonly property bool waving: visible && (Bridge.lock.locked ?? false) && !Appearance.reducedEffects
     property real phase: 0
 
     function wavePath(w: real, h: real, lvl: real, ph: real): var {
@@ -45,14 +45,19 @@ Item {
     implicitWidth: refWidth
     implicitHeight: implicitWidth
 
+    // Au repos, le liquide saute, sans rejouer l'animation à chaque relevé.
     Behavior on level {
+        enabled: LockActivity.awake
+
         Anim {
             duration: Appearance.anim.durations.large
         }
     }
 
     NumberAnimation on phase {
-        running: root.waving && root.level > 0
+        running: root.waving && root.level > 0 && !Appearance.reducedMotion
+        // Au repos : en pause, la vague garde sa phase.
+        paused: running && !LockActivity.awake
         from: 0
         to: 2 * Math.PI
         duration: root.wavePeriodMs

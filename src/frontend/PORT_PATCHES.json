@@ -248,24 +248,10 @@
       "modified": false
     },
     {
-      "source": "components/controls/ToggleButton.qml",
-      "destination": "qml/qs/components/controls/ToggleButton.qml",
-      "sha256": "bf6ace2309b827c39852cd8a0eeedb5ddc736377e0933ca0ecd0345fe7523a64",
-      "portedSha256": "bf6ace2309b827c39852cd8a0eeedb5ddc736377e0933ca0ecd0345fe7523a64",
-      "modified": false
-    },
-    {
       "source": "components/controls/ToggleRow.qml",
       "destination": "qml/qs/components/controls/ToggleRow.qml",
       "sha256": "4e27e73651daa0cf87501aeb1216d49106ed81bfa0b52aa81a0fa0d2f37cdce0",
       "portedSha256": "4e27e73651daa0cf87501aeb1216d49106ed81bfa0b52aa81a0fa0d2f37cdce0",
-      "modified": false
-    },
-    {
-      "source": "components/controls/Tooltip.qml",
-      "destination": "qml/qs/components/controls/Tooltip.qml",
-      "sha256": "fc442b46f9d04e89863c931945b23cbc6e7ea26175f691b2c6051b34991a0c99",
-      "portedSha256": "fc442b46f9d04e89863c931945b23cbc6e7ea26175f691b2c6051b34991a0c99",
       "modified": false
     },
     {

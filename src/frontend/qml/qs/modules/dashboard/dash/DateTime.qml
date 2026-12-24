@@ -25,8 +25,8 @@ Item {
             Layout.bottomMargin: -(font.pointSize * 0.4)
             Layout.alignment: Qt.AlignHCenter
             text: root.timeComponents[0]
-            color: Colours.palette.m3secondary
-            font.pointSize: Appearance.font.size.extraLarge
+            color: Colours.palette.m3onSurface
+            font.pointSize: Appearance.font.size.extraLarge * 1.25
             font.family: Appearance.font.family.clock
             font.weight: 600
         }
@@ -43,8 +43,8 @@ Item {
             Layout.topMargin: -(font.pointSize * 0.4)
             Layout.alignment: Qt.AlignHCenter
             text: root.timeComponents[1]
-            color: Colours.palette.m3secondary
-            font.pointSize: Appearance.font.size.extraLarge
+            color: Colours.palette.m3onSurface
+            font.pointSize: Appearance.font.size.extraLarge * 1.25
             font.family: Appearance.font.family.clock
             font.weight: 600
         }
@@ -63,6 +63,14 @@ Item {
                 font.family: Appearance.font.family.clock
                 font.weight: 600
             }
+        }
+
+        StyledText {
+            Layout.alignment: Qt.AlignHCenter
+            Layout.topMargin: Appearance.spacing.small
+            text: Time.format("ddd d MMM")
+            color: Colours.palette.m3onSurfaceVariant
+            font.pointSize: Appearance.font.size.small
         }
     }
 }

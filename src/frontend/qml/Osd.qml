@@ -30,9 +30,10 @@ Window {
     }
     readonly property real sliderWidth: 30
     readonly property real sliderHeight: 150
+    property real sideInset: 0
     width: sliderWidth + Appearance.padding.large * 2
     height: sliderHeight + Appearance.padding.large * 2
-    x: Bridge.screenX + Bridge.screenWidth - width - Math.max(0, Bridge.frameThickness)
+    x: Bridge.screenX + Bridge.screenWidth - width - Math.max(0, Bridge.frameThickness, sideInset)
     y: Bridge.screenY + (Bridge.screenHeight - height) / 2
     visible: shown || reveal > 0.01
     function volumeIcon() {
@@ -65,20 +66,22 @@ Window {
             root.show(Number(p[2]), p[3] === "1", p[1]);
         }
     }
-    Rectangle {
+    Item {
         anchors.fill: parent
-        radius: Appearance.rounding.large
-        color: Qt.alpha(Colours.palette.m3surfaceContainer, Bridge.glassEnabled ? .94 : 1)
-        border.width: 1
-        border.color: Colours.palette.m3outlineVariant
         opacity: root.reveal
         scale: root.reduced ? 1 : .94 + .06 * root.reveal
         transformOrigin: Item.Right
+        GlassSurface {
+            anchors.fill: parent
+            radius: Appearance.rounding.large
+            level: "menu"   // teinte la plus dense, sans ombre (coupée net au bord de la fenêtre)
+        }
         FilledSlider {
             anchors.centerIn: parent
             width: root.sliderWidth
             height: root.sliderHeight
             enabled: false
+            dimWhenDisabled: false
             showValue: false
             icon: root.volumeIcon()
             value: root.muted ? 0 : root.volume

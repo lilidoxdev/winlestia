@@ -8,6 +8,11 @@ RadioButton {
     id: root
 
     font.pointSize: Appearance.font.size.smaller
+    property alias focusRing: ring
+
+    activeFocusOnTab: true
+    Keys.onReturnPressed: click()
+    Keys.onEnterPressed: click()
 
     implicitWidth: implicitIndicatorWidth + implicitContentWidth + contentItem.anchors.leftMargin
     implicitHeight: Math.max(implicitIndicatorHeight, implicitContentHeight)
@@ -45,6 +50,12 @@ RadioButton {
         Behavior on border.color {
             CAnim {}
         }
+    }
+
+    FocusRing {
+        id: ring
+
+        target: root
     }
 
     contentItem: StyledText {

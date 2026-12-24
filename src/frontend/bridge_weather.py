@@ -10,15 +10,20 @@ from atomicfile import write_text as atomic_write_text
 from PySide6.QtCore import QCoreApplication, Slot
 from PySide6.QtWidgets import QInputDialog, QLineEdit
 
+REFRESH_S = 900
+
 
 class WeatherMixin:
     """Météo Open-Meteo : requête en tâche de fond et choix de la ville."""
 
     @Slot()
     def refreshWeather(self):
-        if self.weather_busy or time.monotonic() - self.weather_at < 900:
+        # weather_at vaut 0 tant qu'aucun relevé n'a réussi : l'horloge monotone part de l'allumage du PC, la comparer à 0
+        # bloquerait la météo pendant le premier quart d'heure.
+        if self.weather_busy or (self.weather_at and time.monotonic() - self.weather_at < REFRESH_S):
             return
         self.weather_busy = True
+        city_asked = self.city
 
         def fetch():
             try:
@@ -27,7 +32,7 @@ class WeatherMixin:
                     with urllib.request.urlopen(url, timeout=8) as response:
                         return json.load(response)
 
-                city = self.city
+                city = city_asked
                 if not city:
                     geo = read('https://wttr.in/?format=j1')['nearest_area'][0]
                     city = geo['areaName'][0]['value']
@@ -68,19 +73,32 @@ class WeatherMixin:
                     else 'rainy'
                 )
                 self.weatherResult.emit(
-                    {'temperature': f"{round(data['temperature_2m'])}°C", 'description': location['name'], 'icon': icon}
+                    {
+                        'temperature': f"{round(data['temperature_2m'])}°C",
+                        'description': location['name'],
+                        'icon': icon,
+                        'asked': city_asked,
+                    }
                 )
             except Exception:
-                self.weatherResult.emit({'description': 'Météo indisponible · réessayer'})
+                self.weatherResult.emit(
+                    {'description': 'Météo indisponible · réessayer', 'failed': True, 'asked': city_asked}
+                )
 
         threading.Thread(target=fetch, daemon=True).start()
 
     @Slot(dict)
     def weather_ready(self, value):
         self.weather_busy = False
-        self.weather_at = time.monotonic()
+        if value.get('asked', self.city) != self.city:
+            # La ville a changé pendant la requête : ce relevé ne vaut plus rien.
+            self.weather_at = 0
+            self.refreshWeather()
+            return
+        # Un échec ne compte pas comme un relevé : la prochaine demande repart aussitôt.
+        self.weather_at = 0 if value.get('failed') else time.monotonic()
         self._weather = value
-        self.changed.emit()
+        self.notify('weatherChanged')
 
     @Slot()
     def chooseCity(self):
