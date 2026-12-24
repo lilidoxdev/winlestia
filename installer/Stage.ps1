@@ -44,7 +44,9 @@ function Publish-Winlestia([string]$Root, [string]$GlassDir, [string]$FilesStage
 
         # Dans Glass-v5\cli : évite l'écrasement de Winlestia.exe, NTFS ignore la casse.
         Write-Host '→ Commande winlestia.exe (.NET 8, auto-suffisant)' -ForegroundColor Cyan
-        dotnet publish (Join-Path $Root 'src\cli\winlestia.csproj') @common `
+        # Rognage + mono-fichier ajoutent au verrou des paquets liés au SDK (ILLink) : verrou à part, celui du dépôt reste intact.
+        $cliLock = "-p:NuGetLockFilePath=$(Join-Path $Root 'build\cli-publish.lock.json')"
+        dotnet publish (Join-Path $Root 'src\cli\winlestia.csproj') @common $cliLock `
             -p:PublishSingleFile=true -p:PublishTrimmed=true `
             -p:EnableCompressionInSingleFile=true -p:DebugType=none -o (Join-Path $GlassDir 'cli')
         if ($LASTEXITCODE -ne 0) { throw 'Compilation de winlestia.exe échouée.' }
