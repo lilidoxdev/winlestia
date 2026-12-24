@@ -179,6 +179,21 @@ def citation():
     return img
 
 
+def telephone():
+    img, d = card(168, 168)
+    s = SCALE
+    title(d, 'Téléphone')
+    d.rounded_rectangle((18 * s, 48 * s, 44 * s, 92 * s), radius=6 * s, outline=ACCENT, width=5)
+    d.ellipse((29 * s, 82 * s, 33 * s, 86 * s), fill=ACCENT)
+    d.text((54 * s, 50 * s), 'Pixel', font=font(32, True), fill=TEXT)
+    d.text((54 * s, 72 * s), 'Joignable', font=font(22), fill=DIM)
+    d.rounded_rectangle((18 * s, 118 * s, 80 * s, 148 * s), radius=15 * s, fill=ACCENT)
+    d.rounded_rectangle((88 * s, 118 * s, 150 * s, 148 * s), radius=15 * s, outline=EDGE, width=2)
+    d.text((49 * s, 133 * s), 'Envoyer', font=font(22), fill=BG, anchor='mm')
+    d.text((119 * s, 133 * s), 'Dossier', font=font(22), fill=TEXT, anchor='mm')
+    return img
+
+
 def main():
     jobs = {
         BUILTIN / 'winlestia.horloge': clock,
@@ -191,6 +206,7 @@ def main():
         BUILTIN / 'winlestia.notes': notes,
         BUILTIN / 'winlestia.agenda': agenda,
         BUILTIN / 'winlestia.meteo': weather,
+        BUILTIN / 'winlestia.telephone': telephone,
         EXAMPLE: citation,
     }
     for folder, make in jobs.items():

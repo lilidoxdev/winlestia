@@ -74,11 +74,8 @@ Item {
     }
 }
 """
-DISKS = [
-    {'drive': 'C:', 'label': 'Windows', 'totalGb': 953, 'usedGb': 412, 'freeGb': 541, 'percent': 43},
-    {'drive': 'D:', 'label': 'Données', 'totalGb': 1862, 'usedGb': 1490, 'freeGb': 372, 'percent': 80},
-    {'drive': 'E:', 'label': 'Sauvegarde', 'totalGb': 465, 'usedGb': 120, 'freeGb': 345, 'percent': 26},
-]
+# (lettre, nom, total Go, utilisé Go) : passés à disk_feed, pour les mêmes champs (percent, ratio) qu'en vrai.
+DISKS = [('C:', 'Windows', 953, 412), ('D:', 'Données', 1862, 1490), ('E:', 'Sauvegarde', 465, 120)]
 FORECAST = {
     'current': {'weather_code': 2, 'temperature_2m': 18.4, 'apparent_temperature': 17.2},
     'daily': {
@@ -165,7 +162,7 @@ def main():
     from frontend import Bridge, ROOT
 
     app_state.TRANSLATOR = Translator(tempfile.mkdtemp(prefix='wl-lang-'))
-    from winjet_feeds import WinjetFeeds, weather_payload
+    from winjet_feeds import GB, WinjetFeeds, disk_feed, weather_payload
 
     for font in (ROOT / 'assets/fonts').glob('*.ttf'):
         QFontDatabase.addApplicationFont(str(font))
@@ -174,7 +171,8 @@ def main():
 
     # Flux simulés : aucun disque, dossier, réseau ni géolocalisation réels.
     def fake_disk(self):
-        self._disk = [dict(d) for d in DISKS]
+        sizes = {d + '\\': (total * GB, used * GB, (total - used) * GB) for d, _, total, used in DISKS}
+        self._disk = disk_feed([(d, label) for d, label, _, _ in DISKS], sizes.__getitem__)
         self._bump()
 
     def fake_files(self, force=False):
@@ -339,7 +337,7 @@ def main():
             value = next(samples)
         except StopIteration:
             return
-        bridge.update_state({'state': {'performance': {'cpu': value, 'memPercent': 0.58},
+        bridge.update_state({'state': {**bridge._state, 'performance': {'cpu': value, 'memPercent': 0.58},
             'sysInfo': {'uptime': '3 j 4 h', 'userName': 'demo', 'osName': 'Windows 11'}}})
         QTimer.singleShot(60, feed)
 
@@ -352,4 +350,6 @@ def main():
 
 main()
 sys.stdout.flush()
-os._exit(0)
+# TerminateProcess : os._exit fait planter shiboken à la fermeture (fenêtre d'erreur Windows).
+sys.stdout.flush()
+__import__('ctypes').windll.kernel32.TerminateProcess(__import__('ctypes').c_void_p(-1), 0)

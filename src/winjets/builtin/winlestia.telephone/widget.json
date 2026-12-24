@@ -36,7 +36,7 @@
               },
               {
                 "type": "text",
-                "text": "Android : app KDE Connect · iPhone : app LocalSend",
+                "text": "Android et iPhone : app LocalSend",
                 "style": "caption",
                 "tone": "secondary",
                 "maxLines": 3
@@ -197,27 +197,6 @@
               {
                 "type": "column",
                 "gap": 4,
-                "visibleWhen": "link.target.hasBattery",
-                "children": [
-                  {
-                    "type": "progress",
-                    "variant": "bar",
-                    "value": "{{ link.target.ratio }}",
-                    "label": "{{ link.target.battery }} %"
-                  },
-                  {
-                    "type": "text",
-                    "text": "En charge",
-                    "style": "caption",
-                    "tone": "accent",
-                    "maxLines": 1,
-                    "visibleWhen": "link.target.charging"
-                  }
-                ]
-              },
-              {
-                "type": "column",
-                "gap": 4,
                 "visibleWhen": "link.busy",
                 "children": [
                   {
@@ -299,37 +278,6 @@
                       {
                         "type": "text",
                         "text": "Envoyer",
-                        "style": "caption",
-                        "tone": "primary",
-                        "maxLines": 1
-                      },
-                      {
-                        "type": "spacer"
-                      }
-                    ],
-                    "visibleWhen": "link.canSend"
-                  },
-                  {
-                    "type": "row",
-                    "gap": 4,
-                    "padding": 8,
-                    "grow": 1,
-                    "action": {
-                      "type": "link.ping"
-                    },
-                    "children": [
-                      {
-                        "type": "spacer"
-                      },
-                      {
-                        "type": "text",
-                        "text": "notifications_active",
-                        "style": "glyph",
-                        "tone": "accent"
-                      },
-                      {
-                        "type": "text",
-                        "text": "Sonner",
                         "style": "caption",
                         "tone": "primary",
                         "maxLines": 1
@@ -401,7 +349,7 @@
               },
               {
                 "type": "text",
-                "text": "Android : app KDE Connect · iPhone : app LocalSend",
+                "text": "Android et iPhone : app LocalSend",
                 "style": "caption",
                 "tone": "secondary",
                 "maxLines": 3
@@ -562,27 +510,6 @@
               {
                 "type": "column",
                 "gap": 4,
-                "visibleWhen": "link.target.hasBattery",
-                "children": [
-                  {
-                    "type": "progress",
-                    "variant": "bar",
-                    "value": "{{ link.target.ratio }}",
-                    "label": "{{ link.target.battery }} %"
-                  },
-                  {
-                    "type": "text",
-                    "text": "En charge",
-                    "style": "caption",
-                    "tone": "accent",
-                    "maxLines": 1,
-                    "visibleWhen": "link.target.charging"
-                  }
-                ]
-              },
-              {
-                "type": "column",
-                "gap": 4,
                 "visibleWhen": "link.busy",
                 "children": [
                   {
@@ -664,37 +591,6 @@
                       {
                         "type": "text",
                         "text": "Envoyer",
-                        "style": "caption",
-                        "tone": "primary",
-                        "maxLines": 1
-                      },
-                      {
-                        "type": "spacer"
-                      }
-                    ],
-                    "visibleWhen": "link.canSend"
-                  },
-                  {
-                    "type": "row",
-                    "gap": 4,
-                    "padding": 8,
-                    "grow": 1,
-                    "action": {
-                      "type": "link.ping"
-                    },
-                    "children": [
-                      {
-                        "type": "spacer"
-                      },
-                      {
-                        "type": "text",
-                        "text": "notifications_active",
-                        "style": "glyph",
-                        "tone": "accent"
-                      },
-                      {
-                        "type": "text",
-                        "text": "Sonner",
                         "style": "caption",
                         "tone": "primary",
                         "maxLines": 1

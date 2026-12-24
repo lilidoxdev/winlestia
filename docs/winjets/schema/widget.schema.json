@@ -213,7 +213,7 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["type"],
-          "properties": { "type": { "enum": ["link.enable", "link.send", "link.ping", "link.openInbox", "link.openLast"] } }
+          "properties": { "type": { "enum": ["link.enable", "link.send", "link.openInbox", "link.openLast"] } }
         },
         {
           "type": "object",

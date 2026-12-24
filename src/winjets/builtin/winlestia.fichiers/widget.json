@@ -32,10 +32,10 @@
             "children": [
               {
                 "type": "list",
+                "grow": 1,
                 "items": "{{ files.folders }}",
                 "title": "name",
                 "icon": "icon",
-                "tiles": 2,
                 "max": 4,
                 "action": {
                   "type": "open",
