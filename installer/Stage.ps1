@@ -27,29 +27,34 @@ function Merge-Publish([string]$Source, [string]$Dest) {
 function Publish-Winlestia([string]$Root, [string]$GlassDir, [string]$FilesStage, [switch]$NoPdb) {
     $symbols = @(if ($NoPdb) { '-p:DebugType=none'; '-p:DebugSymbols=false' })
     $common = @('-c', 'Release', '-r', 'win-x64', '--self-contained', 'true', '--nologo')
-    Write-Host '→ Backend .NET 8 (auto-suffisant)' -ForegroundColor Cyan
-    dotnet publish (Join-Path $Root 'src\backend\Panneaux.Glass.csproj') @common @symbols `
-        -p:PublishSingleFile=false -o $GlassDir
-    if ($LASTEXITCODE -ne 0) { throw 'Compilation du backend échouée.' }
+    # dotnet cherche global.json depuis le dossier courant : hors du dépôt, un autre SDK embarquerait un autre runtime.
+    Push-Location -LiteralPath $Root
+    try {
+        Write-Host '→ Backend .NET 8 (auto-suffisant)' -ForegroundColor Cyan
+        dotnet publish (Join-Path $Root 'src\backend\Panneaux.Glass.csproj') @common @symbols `
+            -p:PublishSingleFile=false -o $GlassDir
+        if ($LASTEXITCODE -ne 0) { throw 'Compilation du backend échouée.' }
 
-    Write-Host '→ Winlestia Fichiers (.NET 8, auto-suffisant)' -ForegroundColor Cyan
-    dotnet publish (Join-Path $Root 'src\files\Winlestia.Files.csproj') @common @symbols `
-        -p:PublishSingleFile=false -o $FilesStage
-    if ($LASTEXITCODE -ne 0) { throw 'Compilation de Winlestia Fichiers échouée.' }
-    Merge-Publish $FilesStage $GlassDir
-    Remove-Item -Recurse -Force $FilesStage -ErrorAction SilentlyContinue
+        Write-Host '→ Winlestia Fichiers (.NET 8, auto-suffisant)' -ForegroundColor Cyan
+        dotnet publish (Join-Path $Root 'src\files\Winlestia.Files.csproj') @common @symbols `
+            -p:PublishSingleFile=false -o $FilesStage
+        if ($LASTEXITCODE -ne 0) { throw 'Compilation de Winlestia Fichiers échouée.' }
+        Merge-Publish $FilesStage $GlassDir
+        Remove-Item -Recurse -Force $FilesStage -ErrorAction SilentlyContinue
 
-    # Dans Glass-v5\cli : évite l'écrasement de Winlestia.exe, NTFS ignore la casse.
-    Write-Host '→ Commande winlestia.exe (.NET 8, auto-suffisant)' -ForegroundColor Cyan
-    dotnet publish (Join-Path $Root 'src\cli\winlestia.csproj') @common `
-        -p:PublishSingleFile=true -p:PublishTrimmed=true `
-        -p:EnableCompressionInSingleFile=true -p:DebugType=none -o (Join-Path $GlassDir 'cli')
-    if ($LASTEXITCODE -ne 0) { throw 'Compilation de winlestia.exe échouée.' }
+        # Dans Glass-v5\cli : évite l'écrasement de Winlestia.exe, NTFS ignore la casse.
+        Write-Host '→ Commande winlestia.exe (.NET 8, auto-suffisant)' -ForegroundColor Cyan
+        dotnet publish (Join-Path $Root 'src\cli\winlestia.csproj') @common `
+            -p:PublishSingleFile=true -p:PublishTrimmed=true `
+            -p:EnableCompressionInSingleFile=true -p:DebugType=none -o (Join-Path $GlassDir 'cli')
+        if ($LASTEXITCODE -ne 0) { throw 'Compilation de winlestia.exe échouée.' }
 
-    Write-Host '→ Assistant de capteurs (Sensors, sous-dossier de Glass-v5)' -ForegroundColor Cyan
-    dotnet publish (Join-Path $Root 'src\sensors\Winlestia.Sensors.csproj') @common @symbols `
-        -p:PublishSingleFile=false -o (Join-Path $GlassDir 'Sensors')
-    if ($LASTEXITCODE -ne 0) { throw "Compilation de l'assistant de capteurs échouée." }
+        Write-Host '→ Assistant de capteurs (Sensors, sous-dossier de Glass-v5)' -ForegroundColor Cyan
+        dotnet publish (Join-Path $Root 'src\sensors\Winlestia.Sensors.csproj') @common @symbols `
+            -p:PublishSingleFile=false -o (Join-Path $GlassDir 'Sensors')
+        if ($LASTEXITCODE -ne 0) { throw "Compilation de l'assistant de capteurs échouée." }
+    }
+    finally { Pop-Location }
 }
 
 # Fichiers attendus à côté de l'exécutable mais hors du publish, et marqueur du mode Qt.
@@ -70,7 +75,7 @@ function Remove-StageLeaks([string]$Dir, [switch]$Recurse) {
 }
 
 function Copy-Frontend([string]$Root, [string]$Dest, [string[]]$ExtraExcludedDirs = @()) {
-    $excluded = @('.venv', 'validation-*', 'checkpoint-*', '__pycache__') + $ExtraExcludedDirs
+    $excluded = @('.venv', 'validation-*', 'checkpoint-*', '__pycache__', (Join-Path $Root 'src\frontend\tests')) + $ExtraExcludedDirs
     robocopy (Join-Path $Root 'src\frontend') $Dest /E /R:2 /W:1 /NFL /NDL /NJH /NJS /NP /XD @excluded /XF '*.zip' '*.pyc' |
         Out-Null
     if ($LASTEXITCODE -ge 8) { throw "Copie du frontend échouée (robocopy $LASTEXITCODE)." }

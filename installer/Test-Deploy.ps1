@@ -4,6 +4,8 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Stage.ps1')
 . (Join-Path $PSScriptRoot 'Deploy-Core.ps1')
 $work = Join-Path ([IO.Path]::GetTempPath()) "wl-deploytest-$PID-$(Get-Random)"
+# Close-Winlestia.ps1 pose son marqueur dans le dossier de donnees : jamais le vrai pendant les essais.
+$env:WINLESTIA_DATA_DIR = Join-Path $work 'donnees'
 $script:failures = 0
 
 function Assert([bool]$Condition, [string]$Message) {
@@ -52,7 +54,7 @@ using System; using System.IO; using System.Reflection; using System.Threading;
 static class Stub {
     static void Main(string[] args) {
         File.AppendAllText(Assembly.GetExecutingAssembly().Location + ".calls", string.Join(" ", args) + "\n");
-        if (Array.IndexOf(args, "--quit") < 0) Thread.Sleep(90000);
+        if (args.Length > 0 && Array.IndexOf(args, "--quit") < 0) Thread.Sleep(90000);
     }
 }
 '@
@@ -324,6 +326,17 @@ Invoke-Deployment -InstallDir $Install -Stage $Stage -BackupDir $Backup -Build {
     & $closer -AppRoot $fake
     Start-Sleep -Milliseconds 500
     Assert (-not (Test-Path "$backend.calls")) 'Close sans backend en cours : exécutable non lancé'
+    $data = $env:WINLESTIA_DATA_DIR
+    New-Item -ItemType Directory -Force -Path $data | Out-Null
+    $rescue = Join-Path $fake 'Glass-v5\RETABLIR_BARRE_WINDOWS.exe'
+    Copy-Item $backend $rescue
+    & $closer -AppRoot $fake
+    Assert (Test-Path (Join-Path $data 'arret-voulu')) 'Close sans backend : arret voulu pose'
+    Assert (-not (Test-Path "$rescue.calls")) 'rien a retablir : secours non lance'
+    Set-Content (Join-Path $data 'icones-masquees') ''
+    & $closer -AppRoot $fake 3>$null
+    Assert (Test-Path "$rescue.calls") 'icones non retablies : secours lance avant la fin'
+    Remove-Item (Join-Path $data 'icones-masquees'), "$rescue.calls"
     $orphan = Start-Stub $frontend 'frontend.py'
     & $closer -AppRoot $fake
     Assert (-not (Test-Path "$backend.calls") -and $orphan.HasExited) 'frontend orphelin fermé sans --quit'
@@ -344,19 +357,82 @@ Invoke-Deployment -InstallDir $Install -Stage $Stage -BackupDir $Backup -Build {
     $found = Get-InstallProcesses $fake
     Assert ($found.Backend -contains $running.Id -and $found.Frontend -contains $front.Id) 'backend et frontend repérés'
     $mark = (Get-Item $log).Length
+    $line = "00:00:00 demarrage frontend pid=$($front.Id) python=3.12.10"
+    Add-Content $log $line
     function Invoke-Verify { try { Test-Winlestia $fake $log $mark -Timeout 3 -Stable 1; '' } catch { "$_" } }
     Assert (-not (Invoke-Verify)) 'vérification réussie'
     Add-Content $log '1: QQmlApplicationEngine failed to load component'
     Assert ((Invoke-Verify) -match 'Erreur QML') 'erreur QML détectée'
     Copy-Item $log "$log.1" -Force
     Set-Content $log 'neuf'
+    Assert ((Get-Item $log).Length -lt $mark -and -not (Get-Content $log | Select-String 'pid=')) 'ligne de démarrage seulement dans .1'
     Assert ((Get-Item $log).Length -lt $mark -and (Invoke-Verify) -match 'Erreur QML') 'journal renouvelé : erreur lue dans .1'
     Set-Content "$log.1" ('ancien ' * 50)
-    Set-Content $log 'module "A.B" is not installed'
+    Set-Content $log 'module "A.B" is not installed', $line
     Assert ((Invoke-Verify) -match 'Erreur QML') 'journal renouvelé : erreur lue dans le nouveau'
-    Set-Content $log 'neuf'
+    Set-Content $log 'neuf', $line
     Assert (-not (Invoke-Verify)) 'journal renouvelé sans erreur'
+
+    Write-Host 'journal-du-shell' -ForegroundColor Cyan
+    function Invoke-LogCheck { try { Assert-ShellLog $fake $log; '' } catch { "$_" } }
+    Remove-Item "$log.1"
+    Set-Content $log $line
+    Assert (-not (Invoke-LogCheck)) 'ligne présente dans .log'
+    Move-Item $log "$log.1" -Force
+    Set-Content $log 'suite'
+    Assert (-not (Invoke-LogCheck)) 'ligne présente seulement dans .log.1'
+    Assert (-not (Test-StartLine 'frontend pid=29176 python' 291) -and (Test-StartLine 'frontend pid=29176 python' 29176)) `
+        'un pid préfixe d''un autre n''est pas confondu'
+    Remove-Item "$log.1"
+    Set-Content $log "00:00:00 demarrage frontend pid=$($front.Id)9 python=3.12.10"
+    $case = New-Case 'journal-perime'
+    $before = Get-Snapshot $case.Install
+    $check = { Assert-ShellLog $fake $log }.GetNewClosure()
+    $built = New-Object Collections.ArrayList
+    $message = Invoke-Case $case @{ CheckLog = $check; Build = { [void]$built.Add(1) }.GetNewClosure() }
+    Assert ($message -match 'PowerShell normale' -and -not $built.Count -and -not $case.Calls.Count) 'journal périmé : arrêt avant tout'
+    Assert ((Get-Snapshot $case.Install) -eq $before -and -not (Test-Path $case.Backup)) 'journal périmé : rien copié ni sauvegardé'
+    $warnings = @(Invoke-Case $case @{ CheckLog = $check; Simuler = $true } 3>&1)
+    Assert ("$warnings" -match 'PowerShell normale' -and $warnings[-1] -eq '') '-Simuler : simple avertissement'
+    Assert (-not (Invoke-Case $case @{ CheckLog = $check; NoStart = $true })) '-NoStart : pas de contrôle du journal'
+
+    # Vraie vérification sur des processus factices ; le journal ne reçoit jamais la ligne de démarrage.
+    $verify = { param($Mark, $Restoring)
+        Test-Winlestia $fake $log $Mark -Timeout 3 -Stable 1 -Restoring:([bool]$Restoring) }.GetNewClosure()
+    $case = New-Case 'ligne-absente-apres-demarrage'
+    $before = Get-Snapshot $case.Install
+    $calls = $case.Calls
+    $warnings = @(Invoke-Case $case @{ Verify = $verify; Fallback = { [void]$calls.Add('direct'); 0 }.GetNewClosure() } 3>&1)
+    Assert ($warnings[-1] -match 'absent de .*restaurée et redémarrée' -and (Get-Snapshot $case.Install) -eq $before) `
+        'ligne absente : restauration'
+    Assert (($calls -join ',') -eq 'close,start,close,start' -and "$warnings" -match 'non vérifiables') `
+        'retour arrière : simple avertissement'
+    Assert (Test-Path "$($case.Backup)\finished.json") 'retour arrière réussi : marqueur clos'
+
+    $case = New-Case 'restaurer-journal-perime'
+    $before = Get-Snapshot $case.Install
+    Invoke-Case $case @{ Start = { throw 'tâche' } } | Out-Null
+    $result = @(Invoke-Restore $case @{ Verify = $verify } 3>&1)
+    Assert ($result[-1] -eq '' -and "$result" -match 'non vérifiables' -and
+        (Get-Snapshot $case.Install) -eq $before) '-Restaurer non bloqué'
+
+    Write-Host 'renouvellement-pendant-le-demarrage' -ForegroundColor Cyan
+    Set-Content $log ('ancien ' * 50)
+    $mark = (Get-Item $log).Length
+    Copy-Item $log "$log.1" -Force
+    Set-Content $log $line
+    Assert ((Get-Item $log).Length -lt $mark -and -not (Invoke-Verify)) 'journal renouvelé au démarrage : ligne trouvée'
+    Set-Content $log ('ancien ' * 50)
+    $late = "Start-Sleep 2; Add-Content -LiteralPath '$log' -Value '$line'"
+    $writer = Start-Process powershell -ArgumentList '-NoProfile', '-Command', "`"$late`"" -WindowStyle Hidden -PassThru
+    $script:stubs += $writer
+    try { Test-Winlestia $fake $log $mark -Timeout 15 -Stable 1; $message = '' } catch { $message = "$_" }
+    Assert (-not $message) 'ligne écrite en retard : attendue'
+    $writer.WaitForExit()
+    Set-Content $log $line
     Stop-Process -Id $front.Id -Force; $front.WaitForExit()
+    Set-Content $log 'neuf'
+    Assert (-not (Invoke-LogCheck)) 'aucun frontend : pas de contrôle'
     Assert ((Invoke-Verify) -match 'absent') 'frontend absent détecté'
     & $closer -AppRoot $fake
     Assert ((Get-Content "$backend.calls") -contains '--quit' -and $running.HasExited) 'backend en cours : --quit envoyé puis arrêt'

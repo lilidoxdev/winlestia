@@ -59,7 +59,7 @@ $close = { & (Join-Path $PSScriptRoot 'Close-Winlestia.ps1') -AppRoot $InstallDi
 $actions = @{
     Close = $close
     Start = { Start-Winlestia $log }
-    Verify = { param($Mark) Test-Winlestia $InstallDir $log $Mark }
+    Verify = { param($Mark, $Restoring) Test-Winlestia $InstallDir $log $Mark -Restoring:([bool]$Restoring) }
     Fallback = { Start-WinlestiaDirect $InstallDir $log }
 }
 
@@ -68,6 +68,7 @@ try {
         Invoke-Restoration -InstallDir $InstallDir -BackupRoot $backupRoot -BackupDir $Sauvegarde -NoStart:$NoStart @actions
     } else {
         Invoke-Deployment -InstallDir $InstallDir -Stage $stage -BackupDir $backup -Build $build -Validate $validate @actions `
+            -CheckLog { Assert-ShellLog $InstallDir $log } `
             -ExplorerManifest (Join-Path $env:LOCALAPPDATA 'Winlestia\Explorer\manifest.json') `
             -ReportFile $(if ($Simuler) { Join-Path $root 'build\deploy-plan.txt' }) -NoStart:$NoStart -Simuler:$Simuler
     }

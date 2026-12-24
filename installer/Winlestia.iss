@@ -177,6 +177,7 @@ Type: filesandordirs; Name: "{app}\Winjets\builtin"
 [Files]
 Source: "Close-Winlestia.ps1"; Flags: dontcopy
 Source: "Close-Winlestia.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "Restore-FolderHandler.ps1"; DestDir: "{app}"; Flags: ignoreversion
 ; Licence et notices tierces accessibles a l'utilisateur installe
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
@@ -221,6 +222,8 @@ Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoLogo -N
 Filename: "{app}\Glass-v5\Sensors\Winlestia.Sensors.exe"; Parameters: "uninstall"; Verb: runas; Flags: shellexec waituntilterminated runhidden skipifdoesntexist; Check: SensorsInstalled(); RunOnceId: "RemoveSensors"
 
 Filename: "{app}\Glass-v5\Winlestia.Files.exe"; Parameters: "--restore"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "RestoreFolderHandler"
+; Filet si l'exe manque ou si --restore a échoué (sans effet quand tout est déjà rendu).
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoLogo -NoProfile -ExecutionPolicy Bypass -File ""{app}\Restore-FolderHandler.ps1"" -Exe ""{app}\Glass-v5\Winlestia.Files.exe"""; Flags: runhidden waituntilterminated; RunOnceId: "CleanFolderHandler"
 
 Filename: "{app}\Caelestia-Windows\.venv\Scripts\python.exe"; Parameters: """{app}\Winlestia-Terminal\install.py"" --restore"; Flags: runhidden waituntilterminated; RunOnceId: "RestoreTerminal"
 

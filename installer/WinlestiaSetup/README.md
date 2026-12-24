@@ -19,51 +19,59 @@ Custom installer for Winlestia. One window, no Windows chrome, DWM backdrop, ani
 ## Usage
 
 ```
-WinlestiaSetup.exe                         install, or update/modify/uninstall chooser if an installation exists
-WinlestiaSetup.exe --uninstall [--keep-data|--remove-data] [--from-shell] [--dry-run]
-WinlestiaSetup.exe --dry-run               full journey, writes nothing outside the log
-WinlestiaSetup.exe --lang fr|en|es|de
-WinlestiaSetup.exe --screenshots <dir>     renders every screen to PNG, then exits
-Other: --no-motion, --wallpaper <file>
+WinlestiaSetup.exe                                install, update or repair
+WinlestiaSetup.exe /S [/D=<folder>]     silent (/D last, spaces allowed, no quotes needed); --silent also works
+    --repair  --uninstall  --remove-data  --allow-downgrade
+<folder>\Setup\WinlestiaSetup.exe --uninstall [--silent] [--remove-data]
+--demo | --dry-run    full journey, writes nothing
 ```
 
-An existing installation is detected from the `Uninstall\Winlestia` key or the install folder. The welcome screen then shows the installed and new versions.
+Silent exit codes: 0 ok, 1 failed and previous install restored, 2 cancelled, 3 failed midway (run again), 4 bad arguments or folder, 5 disk space, 6 downgrade refused, 7 no payload, 8 another setup is running, 9 done with warnings (see the log), 10 unsupported system (install and repair need Windows 11 build 22000+, x64; uninstall does not). Winlestia is started again after any run, successful or not, only if it was running before. A silent uninstall started from inside the install folder returns 0 as soon as the temporary copy is launched. Removing the sensors service elevates only the copy under Program Files; in silent mode without administrator rights it is left in place with a warning.
 
 ## Payload
 
-`build-setup.ps1` runs `installer/build.ps1`, zips `build\payload` with the files the Inno script copied (license, notices, wallpapers, `Close-Winlestia.ps1`) into `payload.zip`, and publishes the setup.
+`build-setup.ps1` runs `installer/build.ps1 -PayloadOnly`, checks the package (required files, `.qsb` shaders, QML, Visual C++ DLLs), embeds it and writes `build\setup\WinlestiaSetup.exe`. The uninstaller placed in `Setup\` is the same program without payload. `-Demo` builds an exe without content; such an exe refuses to run without `--demo`.
 
-- `.\build-setup.ps1` puts `payload.zip` next to the exe.
-- `.\build-setup.ps1 -Embed` embeds it in the exe.
+## Screens
 
-Without a payload the installer runs in demonstration mode: every screen works, nothing is installed.
+- Welcome: language (fr, en, es, ru), then Install, Quick install or Custom. With an existing install: Update (or downgrade), Repair, Uninstall.
+- Install: Location, Appearance, Summary (Quick install goes straight to Summary). Custom adds Desktop (taskbar, dock, pill, rails) and System (folders, startup, shortcuts, CLI, terminal, name).
+- Summary links to the licence. Then Progress and Done (warnings; journal and Try again after a failure, Launch after success).
+- Uninstall: confirmation (keep or remove data), Progress, Done.
+- On update the initial values are the ones in place; the app language only changes if one is picked on the Welcome screen.
+
+## Engine
+
+`Core/Contract.cs` is the interface used by the UI. Only one setup runs at a time (named mutex held by the engine). Files are extracted into `<folder>\.winlestia-tx`, the app is closed with the packaged `Close-Winlestia.ps1`, then files are swapped by rename. Any failure or cancellation before the commit restores the previous files and the Windows taskbar; an interrupted run is finished or undone by the next one. The transaction folder is renamed before being deleted. If Windows stops during the swap, a per-user `RunOnce` entry runs this setup again at the next logon to finish or undo it; if the setup file is gone nothing is shown, and running any Winlestia setup by hand repairs. Settings, shortcuts, task and registry come after the commit and only produce warnings. Tests: `tests/Winlestia.Tests/InstallerEngineTests.cs` and `InstallerReviewTests.cs` (sandbox).
+
+`install-manifest.txt` lists every shipped file; files that can change at run time (wallpapers, terminal palette, `clink_settings`) carry their SHA-256 and are updated or removed only while unchanged. Old files of an install without a manifest go to the Recycle Bin, or, if that fails, to `Winlestia-anciens-fichiers-<date>` inside the folder.
+
+## Disk and temporary space
+
+The setup is a single file of about 440 MB. Files are extracted from memory straight into `<folder>\.winlestia-tx`, on the install drive. `%TEMP%` (which may be another drive) receives the WPF native libraries of the single file (about 9 MB) and, for a silent uninstall run from the install folder, a copy of the small `Setup\WinlestiaSetup.exe` (about 70 MB): 100 MB free is required there. If `%TEMP%` is too full for the native libraries, the program cannot start at all. The whole payload is held in memory while the setup runs.
 
 ## Languages
 
-`Strings/<lang>.json` for fr, en, es, de. A missing key falls back to English. A `Strings` folder next to the exe overrides the embedded files.
+`Strings/<lang>.json` for fr, en, es, ru. A missing key or an unknown language falls back to English. A `Strings` folder next to the exe overrides the embedded files.
 
-## Features and config keys
+## Options and config keys
 
-| Feature | Key in `preferences-glass.json` | Default |
+| Option | Key in `preferences-glass.json` | Default |
 | --- | --- | --- |
 | Windows taskbar replacement | `ReplaceTaskbar` | on |
 | Dock | `DockVisible` | on |
-| Panels | none | locked |
-| Winjets | none | locked |
-| Terminal | none (runs the terminal integration script) | off |
 | Pill | `Pill` | on |
 | Side rails | `SocialRailVisible`, `BookmarksRailVisible` | on |
-
-Panels and Winjets have no on/off key in the backend, so the installer shows them locked rather than pretending to control them.
-
-The update notification switch on the Updates screen is not wired: the shell has no release check yet, and the switch is disabled and labelled accordingly.
+| Glass style, theme, automatic theme | `GlassStyle`, `Theme`, `AutoTheme` | profond, nuit, off |
+| Folders opened by Winlestia Files | `FilesDefaultHandler` | on |
+| Terminal integration | none (runs the terminal integration script) | off |
 
 ## Uninstall safety
 
-- Order: restore the Windows taskbar and explorer.exe, remove the scheduled task, stop processes, undo the folder handler and terminal integration, clean the registry, remove shortcuts, move files, verify the taskbar is back.
-- Nothing is deleted permanently. Folders go to the Recycle Bin (`SHFileOperation` with `FOF_ALLOWUNDO`). If that fails, the folder is left and reported.
-- The program folder is removed only if it equals `%LOCALAPPDATA%\Programs\Winlestia` exactly (never a drive root). Data folders are the exact names `Panneaux` and `Winlestia` under `%LOCALAPPDATA%`, and only with `--remove-data`.
-- The setup copies itself to `%TEMP%` and relaunches when started from the install folder.
+- Order: restore the taskbar, remove the task, close the app, undo folder handler, terminal and sensors service, clean the registry and PATH, remove shortcuts, remove program files.
+- Only shipped files are removed (or, without a manifest, the program folders, sent to the Recycle Bin). Junctions are never followed. User files stay, with a `winlestia-restes.txt` marker so the folder can be reused.
+- Data is kept unless removal is asked, and then goes to the Recycle Bin.
+- The app is closed and locked files are checked before anything changes; a refused uninstall changes nothing. Run silently from the install folder, the caller waits and gets the real exit code.
 
 ## Screenshots
 
@@ -71,8 +79,6 @@ The update notification switch on the Updates screen is not wired: the shell has
 
 ## Limits
 
-- Not signed: SmartScreen warns.
-- The sensors helper and PawnIO driver are not handled by the setup.
-- The temporary copy of the uninstaller in `%TEMP%` remains after uninstalling.
-- Inno `unins000` files of an earlier Inno install are left in place.
+- Not signed: SmartScreen warns, and the in-app updater refuses an unsigned setup.
+- The temporary copy of the uninstaller in `%TEMP%` is removed a few seconds after it closes.
 - Glyph icons come from Segoe Fluent Icons (Windows 11).

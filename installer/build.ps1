@@ -57,6 +57,13 @@ foreach ($required in 'RETABLIR_BARRE_WINDOWS.exe','SECOURS_BUREAU.exe','GlassBa
     }
 }
 
+# Un RETABLIR_BARRE_WINDOWS.exe périmé ne doit pas être livré (en -CI il n'est pas recompilé : rien à vérifier).
+$backend = Join-Path $root 'src\backend'
+if (-not $CI -and -not (Test-NativeCurrent (Join-Path $backend 'build-taskbar-rescue.cmd') (Join-Path $backend 'TaskbarRescue.cpp') (
+        Join-Path $nativeDir 'RETABLIR_BARRE_WINDOWS.exe'))) {
+    throw "RETABLIR_BARRE_WINDOWS.exe ne correspond pas à ses sources : relance tools\build-native.ps1."
+}
+
 Copy-BackendExtras $root (Join-Path $payload 'Glass-v5')
 Remove-StageLeaks (Join-Path $payload 'Glass-v5')
 

@@ -288,11 +288,12 @@ function Get-RecoveryCommand([string]$InstallDir, [string]$BackupDir, [switch]$N
 
 # Redémarre et vérifie ; si la voie normale échoue, lance l'exécutable directement : ne pas laisser sans shell.
 function Restart-Winlestia([scriptblock]$Start, [scriptblock]$Verify, [scriptblock]$Fallback) {
-    try { $mark = & $Start; & $Verify $mark; return }
+    # Second argument de Verify : retour arrière, où un journal illisible ne vaut qu'un avertissement.
+    try { $mark = & $Start; & $Verify $mark $true; return }
     catch { $first = "$_" }
     if (-not $Fallback) { return "redémarrage : $first" }
     Write-Host "-> Démarrage par la tâche impossible ($first), lancement direct." -ForegroundColor Yellow
-    try { $mark = & $Fallback; & $Verify $mark }
+    try { $mark = & $Fallback; & $Verify $mark $true }
     catch { "redémarrage : $first ; lancement direct : $_" }
 }
 
@@ -360,7 +361,7 @@ function Invoke-Deployment {
         [Parameter(Mandatory)][scriptblock]$Build, [Parameter(Mandatory)][scriptblock]$Validate,
         [scriptblock]$Close, [scriptblock]$Start, [scriptblock]$Verify, [scriptblock]$Fallback,
         [scriptblock]$CopyFile = { param($From, $To) Copy-Item -LiteralPath $From -Destination $To -Force },
-        [string]$ExplorerManifest, [string]$ReportFile, [switch]$NoStart, [switch]$Simuler
+        [scriptblock]$CheckLog, [string]$ExplorerManifest, [string]$ReportFile, [switch]$NoStart, [switch]$Simuler
     )
     $ErrorActionPreference = 'Stop'
     $pending = Find-PendingBackup (Split-Path $BackupDir -Parent) $InstallDir
@@ -370,6 +371,9 @@ function Invoke-Deployment {
         Write-Warning $message
     }
     if (-not $Simuler -and (Test-Path -LiteralPath $BackupDir)) { throw "Le dossier de sauvegarde existe déjà : $BackupDir" }
+    if ($CheckLog -and -not $NoStart) {
+        try { & $CheckLog } catch { if (-not $Simuler) { throw }; Write-Warning "$_" }
+    }
     & $Build
     Write-Host '-> Validation de la préparation' -ForegroundColor Cyan
     $invalid = $null
@@ -472,20 +476,46 @@ function Read-LogFrom([string]$Path, [long]$Offset) {
 }
 
 # Le frontend archive son journal dans .1 puis le vide : un journal plus court que le repère a été renouvelé.
+function Read-NewLog([string]$Log, [long]$Offset) {
+    if ((Test-Path -LiteralPath $Log) -and (Get-Item -LiteralPath $Log).Length -ge $Offset) { return Read-LogFrom $Log $Offset }
+    (Read-LogFrom "$Log.1" $Offset) + "`n" + (Read-LogFrom $Log 0)
+}
+
+# Ligne que le frontend écrit dès son lancement (partie ASCII seulement).
+function Test-StartLine([string]$Text, [int[]]$ProcessIds) { $Text -match "frontend pid=($($ProcessIds -join '|'))\b" }
+
+# Depuis une application empaquetée (MSIX), %LOCALAPPDATA% est virtualisé : on lirait une vieille copie privée du
+# journal et la vérification ne verrait aucune erreur. À constater avant de fermer quoi que ce soit.
+function Assert-ShellLog([string]$InstallDir, [string]$Log) {
+    $frontends = @((Get-InstallProcesses $InstallDir).Frontend)
+    if (-not $frontends) { return }
+    if (Test-StartLine ((Read-LogFrom "$Log.1" 0) + "`n" + (Read-LogFrom $Log 0)) $frontends) { return }
+    throw ("Le journal lu ($Log) n'est pas celui du shell en cours (démarrage du frontend pid $($frontends -join ', ') absent). " +
+        'Lancer la commande depuis une fenêtre PowerShell normale. Rien n''a été fermé ni copié.')
+}
+
 function Get-NewQmlErrors([string]$Log, [long]$Offset) {
-    if (-not (Test-Path -LiteralPath $Log)) { return }
-    $text = if ((Get-Item -LiteralPath $Log).Length -ge $Offset) { Read-LogFrom $Log $Offset }
-            else { (Read-LogFrom "$Log.1" $Offset) + "`n" + (Read-LogFrom $Log 0) }
+    $text = Read-NewLog $Log $Offset
     $text -split "`r?`n" | Where-Object { $_ -match 'failed to load component|module ".+" is not installed|Type .+ unavailable' }
 }
 
-function Test-Winlestia([string]$InstallDir, [string]$Log, [long]$Offset, [int]$Timeout = 30, [int]$Stable = 10) {
+function Test-Winlestia([string]$InstallDir, [string]$Log, [long]$Offset, [int]$Timeout = 30, [int]$Stable = 10,
+    [switch]$Restoring) {
     $until = (Get-Date).AddSeconds($Timeout)
     do {
         Start-Sleep -Seconds 1
         $first = Get-InstallProcesses $InstallDir
     } while (-not ($first.Backend -and $first.Frontend) -and (Get-Date) -lt $until)
     if (-not ($first.Backend -and $first.Frontend)) { throw 'Backend ou frontend absent après le démarrage.' }
+    do {
+        $logged = Test-StartLine (Read-NewLog $Log $Offset) $first.Frontend
+        if (-not $logged) { Start-Sleep -Milliseconds 500 }
+    } while (-not $logged -and (Get-Date) -lt $until)
+    if (-not $logged) {
+        $message = "Démarrage du frontend (pid $($first.Frontend -join ', ')) absent de $Log : erreurs QML non vérifiables."
+        if (-not $Restoring) { throw $message }
+        Write-Warning $message
+    }
     Start-Sleep -Seconds $Stable
     $second = Get-InstallProcesses $InstallDir
     foreach ($kind in 'Backend', 'Frontend') {

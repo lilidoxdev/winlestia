@@ -74,11 +74,22 @@ if (-not (Test-Path -LiteralPath $closer)) { $closer = Join-Path $PSScriptRoot '
 Step 'Arreter les processus Winlestia' {
     & $closer -AppRoot $installRoot
 }
+# Winlestia arrêté : l'outil de secours rend aussi les icônes du Bureau qu'un plantage aurait laissées cachées.
+Step 'Retablir les icones du Bureau' {
+    $rescue = Join-Path $installRoot 'Glass-v5\RETABLIR_BARRE_WINDOWS.exe'
+    if (Test-Path -LiteralPath $rescue) { Start-Process -FilePath $rescue -WindowStyle Hidden -Wait }
+}
 
 # 4. Associations et integrations posees a l'installation (Inno : [UninstallRun]).
 $files = Join-Path $installRoot 'Glass-v5\Winlestia.Files.exe'
 Step 'Rendre le gestionnaire de dossiers a Windows (Winlestia.Files --restore)' {
     if (Test-Path -LiteralPath $files) { Start-Process -FilePath $files -ArgumentList '--restore' -WindowStyle Hidden -Wait }
+}
+# Filet si l'exe manque ou si --restore a echoue : sans effet quand tout est deja rendu.
+$cleaner = Join-Path $installRoot 'Restore-FolderHandler.ps1'
+if (-not (Test-Path -LiteralPath $cleaner)) { $cleaner = Join-Path $PSScriptRoot 'Restore-FolderHandler.ps1' }
+Step 'Nettoyer les associations de dossiers restantes' {
+    & $cleaner -Exe $files
 }
 $python = Join-Path $installRoot 'Caelestia-Windows\.venv\Scripts\python.exe'
 $terminal = Join-Path $installRoot 'Winlestia-Terminal\install.py'
