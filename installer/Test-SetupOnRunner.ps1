@@ -159,14 +159,20 @@ $values = @{ DisplayName = 'Winlestia'; DisplayVersion = '1.0.4'; Publisher = 'd
 foreach ($v in $values.GetEnumerator()) { Set-ItemProperty -LiteralPath $uninstallKey -Name $v.Key -Value $v.Value }
 schtasks /create /tn WinlestiaShell /tr "\`"$old\Glass-v5\Winlestia.exe\`" --qt-shell" /sc onlogon /f | Out-Null
 Assert ($LASTEXITCODE -eq 0) 'tache 1.0.4 non creee'
-$link = (New-Object -ComObject WScript.Shell).CreateShortcut($desktopLink)
-$link.TargetPath = "$old\Glass-v5\Winlestia.exe"
-$link.Save()
+# La 1.0.4 posait toujours ses trois raccourcis du menu Demarrer (Core/Install.cs au tag v1.0.4).
+$shell104 = New-Object -ComObject WScript.Shell
+foreach ($l in @(@($desktopLink, 'Glass-v5\Winlestia.exe'), @((Join-Path $menu 'Winlestia.lnk'), 'Glass-v5\Winlestia.exe'),
+        @((Join-Path $menu 'Ancien nom 1.0.4.lnk'), 'Setup\WinlestiaSetup.exe'))) {
+    $link = $shell104.CreateShortcut($l[0])
+    $link.TargetPath = Join-Path $old $l[1]
+    $link.Save()
+}
 New-Item -ItemType Directory -Force -Path $data | Out-Null
 Set-Content -LiteralPath (Join-Path $data 'preferences-glass.json') -Value '{"ReplaceTaskbar": false, "CiTemoin": 104}'
 
 Invoke-Setup $Setup '/S'
 Assert-Installed $old
+Assert (-not (Test-Path -LiteralPath (Join-Path $menu 'Ancien nom 1.0.4.lnk'))) 'ancien raccourci garde'
 foreach ($f in 'Glass-v5\ancien-104.dll', 'Caelestia-Windows\ancien_104.py') {
     Assert (-not (Test-Path -LiteralPath (Join-Path $old $f))) "ancien fichier 1.0.4 restant : $f"
 }
