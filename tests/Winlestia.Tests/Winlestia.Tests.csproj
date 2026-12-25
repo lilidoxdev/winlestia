@@ -64,6 +64,7 @@
     <Compile Include="../../installer/WinlestiaSetup/Core/Uninstall.cs" Link="Installer/Uninstall.cs" />
     <Compile Include="../../installer/WinlestiaSetup/Core/Silent.cs" Link="Installer/Silent.cs" />
     <Compile Include="../../installer/WinlestiaSetup/Core/RecycleBin.cs" Link="Installer/RecycleBin.cs" />
+    <Compile Include="../../installer/WinlestiaSetup/Core/ShellLink.cs" Link="Installer/ShellLink.cs" />
     <Compile Include="../../installer/WinlestiaSetup/Core/Loc.cs" Link="Installer/Loc.cs" />
     <EmbeddedResource Include="../../installer/WinlestiaSetup/Strings/*.json" LogicalName="Strings/%(Filename)%(Extension)" />
   </ItemGroup>

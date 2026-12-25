@@ -511,6 +511,25 @@ public partial class InstallerEngineTests
     }
 
     [Fact]
+    public void Real_shortcuts_accept_names_and_targets_in_any_alphabet()
+    {
+        using var box = new Sandbox();
+        var dir = box.P("Иван é 日本");
+        Directory.CreateDirectory(dir);
+        var target = Path.Combine(dir, "Winlestia.exe");
+        File.WriteAllText(target, "x");
+        var link = Path.Combine(dir, "Удалить Winlestia.lnk");
+        var real = new RealSystem();
+        real.Shortcut(link, target, "--uninstall", dir);
+        Assert.True(File.Exists(link));
+        Assert.Equal(target, real.ShortcutTarget(link));
+        File.Delete(target);
+        Assert.Equal(target, real.ShortcutTarget(link));
+        File.WriteAllText(link, "abîmé");
+        Assert.Equal("", real.ShortcutTarget(link));
+    }
+
+    [Fact]
     public void Real_scripts_accept_odd_and_short_paths()
     {
         using var box = new Sandbox();

@@ -164,21 +164,11 @@ sealed class RealSystem : ISystem
         return p.ExitCode;
     }
 
-    static dynamic Link(string lnk)
-    {
-        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;
-        return shell.CreateShortcut(lnk);
-    }
-
-    public void Shortcut(string lnk, string target, string args, string workDir)
-    {
-        var s = Link(lnk);
-        s.TargetPath = target; s.Arguments = args; s.WorkingDirectory = workDir; s.IconLocation = target + ",0"; s.Save();
-    }
+    public void Shortcut(string lnk, string target, string args, string workDir) => ShellLink.Write(lnk, target, args, workDir);
 
     public string ShortcutTarget(string lnk)
     {
-        try { return (string)Link(lnk).TargetPath; } catch (Exception) { return ""; }
+        try { return ShellLink.Target(lnk); } catch (Exception) { return ""; }
     }
 
     public bool IsLocalFixed(string dir)

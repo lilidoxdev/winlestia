@@ -33,10 +33,32 @@ function Invoke-Setup([string]$Exe, [string]$Line) {
     throw "ECHEC : $Line : code $($p.ExitCode)"
 }
 
+# Lecture par Shell.Application : WScript.Shell perd les caracteres hors de la page de codes.
 function Get-LinkTargets {
-    $shell = New-Object -ComObject WScript.Shell
+    $shell = New-Object -ComObject Shell.Application
     $links = @(Get-ChildItem -LiteralPath $menu -Filter *.lnk) + @(Get-Item -LiteralPath $desktopLink -ErrorAction SilentlyContinue)
-    foreach ($l in $links) { [pscustomobject]@{ Name = $l.Name; Target = $shell.CreateShortcut($l.FullName).TargetPath } }
+    foreach ($l in $links) {
+        $item = $shell.Namespace($l.DirectoryName).ParseName($l.Name)
+        $target = if ($item -and $item.IsLink) { [string]$item.GetLink.Path } else { '' }
+        [pscustomobject]@{ Name = $l.Name; Target = $target }
+    }
+}
+
+function Test-Under([string]$Path, [string]$Dir) { $Path.StartsWith("$Dir\", [StringComparison]::OrdinalIgnoreCase) }
+
+# Etat de la machine, pour comprendre un echec sans relancer trente minutes de fabrication.
+function Show-State {
+    Write-Host "--- code page $([Text.Encoding]::Default.CodePage), langue $((Get-UICulture).Name), menu $menu"
+    Write-Host '--- raccourcis'
+    $ansi = New-Object -ComObject WScript.Shell
+    foreach ($l in @(Get-LinkTargets)) { Write-Host "$($l.Name) -> $($l.Target)" }
+    foreach ($f in @(Get-ChildItem -LiteralPath $menu -Recurse -Filter *.lnk)) {
+        Write-Host "$($f.FullName) (ANSI) -> $($ansi.CreateShortcut($f.FullName).TargetPath)"
+    }
+    Write-Host '--- inscription'
+    Get-ItemProperty -LiteralPath $uninstallKey -ErrorAction SilentlyContinue | Out-String | Write-Host
+    Write-Host '--- journal'
+    Get-Content -LiteralPath $log -Tail 80 -ErrorAction SilentlyContinue | Write-Host
 }
 
 function Assert-Installed([string]$Dir) {
@@ -57,7 +79,7 @@ function Assert-Installed([string]$Dir) {
     Assert ($task.Actions[0].Execute.Trim('"') -eq (Join-Path $Dir 'Glass-v5\Winlestia.exe')) "tache : $($task.Actions[0].Execute)"
     Assert (Test-Path -LiteralPath $desktopLink) 'raccourci du Bureau'
     $links = @(Get-LinkTargets)
-    Assert (@($links | Where-Object { $_.Target -like "$Dir\*" }).Count -ge 4) 'raccourcis manquants'
+    Assert (@($links | Where-Object { Test-Under $_.Target $Dir }).Count -ge 4) 'raccourcis manquants'
     Assert (-not ($links | Where-Object { $_.Name -like 'sc.*' })) 'raccourci sans texte traduit'
 }
 
@@ -88,13 +110,15 @@ function Uninstall-AndCheck([string]$Dir) {
             Assert (-not $left) "valeur $key restante"
         }
     }
-    Assert (-not (@(Get-LinkTargets) | Where-Object { $_.Target -like "$Dir\*" })) 'raccourci restant'
+    Assert (-not (@(Get-LinkTargets) | Where-Object { Test-Under $_.Target $Dir })) 'raccourci restant'
     Assert (Test-Path -LiteralPath (Join-Path $Dir 'perso.txt')) "fichier de l'utilisateur efface"
     Assert (Test-Path -LiteralPath (Join-Path $data 'ci-temoin.txt')) 'donnees effacees'
 }
 
-# 1. Installation neuve, dossier avec espaces et accents.
-$dir = Join-Path $env:RUNNER_TEMP "Winlestia essai $([char]0xE9)"
+trap { try { Show-State } catch { Write-Host "etat illisible : $_" }; break }
+
+# 1. Installation neuve, dossier avec espaces, accent et lettre cyrillique.
+$dir = Join-Path $env:RUNNER_TEMP "Winlestia essai $([char]0xE9) $([char]0x418)"
 Invoke-Setup $Setup "/S /D=$dir"
 Assert-Installed $dir
 
