@@ -30,22 +30,6 @@ def save(image, path):
     print(f'{path.name} {image.width}x{image.height} {data.tell() // 1024} KB q{quality}')
 
 
-def banner(desktop):
-    """Title card over a real render of the desktop."""
-    image = desktop.convert('RGB').resize((2000, 1125), Image.LANCZOS).crop((0, 125, 2000, 1125)).convert('RGBA')
-    shade = Image.new('RGBA', image.size, (0, 0, 0, 0))
-    ImageDraw.Draw(shade).rounded_rectangle((500, 190, 1500, 740), 48, fill=(20, 12, 32, 190), outline=(231, 203, 251, 150), width=2)
-    image.alpha_composite(shade)
-    draw = ImageDraw.Draw(image)
-    mark = Image.open(DOCS.parent / 'src/frontend/assets/winlestia-mark.png').convert('RGBA')
-    mark.thumbnail((170, 170), Image.LANCZOS)
-    image.alpha_composite(mark, (1000 - mark.width // 2, 235))
-    for text, y, size, colour in (('Winlestia', 500, 150, '#ffffff'), ('A port of Caelestia for Windows 11', 625, 46, '#e9ddff'),
-                                  ('Dashboard  \u00b7  Dock  \u00b7  Quick command  \u00b7  Open source', 692, 32, '#cdbbee')):
-        draw.text((1000, y), text, font=ImageFont.truetype(str(FONT), size), fill=colour, anchor='mm')
-    return image
-
-
 def slideshow(images, path, hold=1800, fade=6):
     """Looping animation of full-screen renders with a short cross-fade."""
     stills = [image.convert('RGB').resize((960, 540), Image.LANCZOS) for image in images]
@@ -120,7 +104,6 @@ def main():
         'palette': lambda: grid([(label, load('bureau', wall=wall).crop((850, 0, 2030, 775))) for label, wall in
                                  (('Aurora', 'aurora'), ('Teal', 'teal'), ('Warm', 'warm'))], columns=3, gap=32, label_height=110,
                                 size=54),
-        'banner': lambda: banner(load('lateral')),
         'files-light': shot('details-clair'),
         'files-preview': shot('details-apercu-sombre'),
         'files-dual-pane': shot('double-volet-sombre'),
@@ -139,7 +122,7 @@ def main():
         except FileNotFoundError as error:
             print(f'{name}: missing render {Path(error.filename).name}')
             continue
-        save(image, DOCS / 'media/banner.webp' if name == 'banner' else OUT / f'v2-{name}.webp')
+        save(image, OUT / f'v2-{name}.webp')
 
 
 if __name__ == '__main__':

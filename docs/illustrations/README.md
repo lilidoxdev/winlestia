@@ -1,6 +1,8 @@
 # Illustrations
 
-**`v2-*.webp`, `../media/banner.webp` and `../media/demo-preview.webp`** are renders of the real Winlestia 2.0 interface (the QML shell and the Winlestia Files application) with demo data: a user named "Alex", a "Demo network", made-up apps, tracks, folders and readings, and the wallpapers in `docs/media/src/`. They are rendered off screen on a private desktop, so what Windows normally draws is composed by the scripts: the wallpaper, the blur behind the panels and the context menus. The banner adds a title card and the animation is a cross-fade between still renders.
+**`v2-*.webp` and `../media/demo-preview.webp`** are renders of the real Winlestia 2.0 interface (the QML shell and the Winlestia Files application) with demo data: a user named "Alex", a "Demo network", made-up apps, tracks, folders and readings, and the wallpapers in `docs/media/src/`. They are rendered off screen on a private desktop, so what Windows normally draws is composed by the scripts: the wallpaper, the blur behind the panels and the context menus. The animation is a cross-fade between still renders.
+
+`../media/banner.webp` is a title card made in HTML/CSS (`docs/media/src/banner.html`).
 
 The other images here and the two videos are older **motion-design illustrations made in HTML/CSS** (v0.9.0 design), not captures of a running Winlestia.
 
