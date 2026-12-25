@@ -2,7 +2,7 @@
 
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Les notes de chaque version sont aussi publiées sur la page GitHub Releases. Les entrées 0.9.0 et antérieures sont conservées dans la langue où elles ont été écrites.
 
-## 2.0.0 — date fixée à la publication
+## 2.0.0 — 2026-12-25
 
 Version majeure après la 1.0.4. L'installateur n'est pas signé : SmartScreen affiche « éditeur inconnu ». La 1.0.4 n'a pas de mise à jour intégrée : téléchargez l'installateur et lancez-le par-dessus l'installation existante.
 
@@ -21,7 +21,7 @@ Version majeure après la 1.0.4. L'installateur n'est pas signé : SmartScreen a
 - Une mise à jour ratée ou annulée rétablit la version précédente.
 - Après une coupure pendant le remplacement des fichiers, l'opération est terminée ou annulée à l'ouverture de session suivante, si le fichier d'installation est toujours là ; sinon, relancez un installateur Winlestia.
 - Mode silencieux : `/S`, `/D=` ; codes de sortie dans [docs/INSTALL.md](docs/INSTALL.md).
-- Ces nouveautés de l'installateur n'ont été essayées que sur un système simulé.
+- L'installateur a été essayé sur un Windows vierge de GitHub : installation, réparation, mise à jour par-dessus une disposition 1.0.4 reconstituée, désinstallation. La mise à jour d'une vraie 1.0.4 et la reprise après redémarrage n'ont pas été essayées.
 
 ### Date et heure
 

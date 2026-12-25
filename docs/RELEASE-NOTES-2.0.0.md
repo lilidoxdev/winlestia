@@ -43,7 +43,7 @@ Major release on top of 1.0.4. The installer is still unsigned: SmartScreen warn
 ## Known issues
 
 - The installer is not signed (SmartScreen, "unknown publisher").
-- The new installer features have only been tried on a simulated system.
+- The installer was tested on a clean GitHub Windows runner: install, repair, update over a recreated 1.0.4 layout, uninstall. An update over a real 1.0.4 install, and resuming after a restart, have not been tested.
 - Control Panel, MTP phones and devices, and the Open and Save dialogs stay with File Explorer.
 - ZIP archives are read-only in Winlestia Files.
 - Not checked with real hardware or input: right-button drag out of Winlestia Files, dragging tabs and between panes with the mouse, drive ejection, Quick Access, real network locations, a second screen, high contrast system colours.
@@ -53,7 +53,7 @@ Major release on top of 1.0.4. The installer is still unsigned: SmartScreen warn
 
 Download `WinlestiaSetup.exe` below and run it. Updating from 1.0.x: run the new installer over the existing install.
 
-SHA-256: `à remplir à la publication`
+SHA-256: `f382e9529df7b77a696009f9e6922e2b4e79017a91e0a946eb9de8e940f6f9cc`
 
 Verify in PowerShell:
 
