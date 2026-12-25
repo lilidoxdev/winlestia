@@ -2,6 +2,7 @@
 import atexit
 import os
 import shutil
+import sys
 import tempfile
 
 os.environ['QT_QPA_PLATFORM'] = 'offscreen'
@@ -11,8 +12,13 @@ os.environ['QT_QPA_PLATFORM'] = 'offscreen'
 os.environ['WINLESTIA_DATA_DIR'] = tempfile.mkdtemp(prefix='wl-pytest-')
 atexit.register(shutil.rmtree, os.environ['WINLESTIA_DATA_DIR'], ignore_errors=True)
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'src', 'frontend'))
+import localization  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 # Une seule application Qt, complète, créée avant tout test : une QCoreApplication créée par le premier test venu fait
 # planter ceux qui ont besoin d'écrans ou de fenêtres.
 APP = QApplication.instance() or QApplication([])
+
+# Les tests attendent les textes français, quelle que soit la langue de Windows (celle des sondes : _isolate.py).
+localization.windows_language = lambda: 'fr'
