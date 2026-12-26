@@ -23,7 +23,8 @@ Page {
     readonly property bool robots: link?.robots ?? true
     readonly property real place: link?.position ?? -1
     // Les trois qui illustrent les cartes : ceux que l'on suit d'abord.
-    readonly property var models: pals.map(a => a.key).concat(["claude", "codex", "opencode"]).filter((k, i, all) => all.indexOf(k) === i).slice(0, 3)
+    readonly property var models: pals.map(a => a.key).concat(["claude", "codex", "opencode"])
+        .filter((k, i, all) => all.indexOf(k) === i).slice(0, 3)
 
     function about(key: string): string {
         if (key === "codex" || key === "claude")
@@ -47,7 +48,8 @@ Page {
     resettable: !!link
     title: qsTr("IA")
     subtitle: qsTr("Tes compagnons : ce que font tes applications IA, d’un coup d’œil.")
-    resetText: qsTr("Les personnages et les robots sont rallumés et leur place redevient automatique. Les applications suivies ne changent pas.")
+    resetText:
+        qsTr("Les personnages et les robots sont rallumés et leur place redevient automatique. Les applications suivies ne changent pas.")
 
     // Une image d'une planche de personnage : 12 poses de 36 points de large.
     component Pixel: Image {
@@ -248,7 +250,9 @@ Page {
         Repeater {
             model: [
                 {id: "compagnonsPixels", pixel: true, title: qsTr("Personnages du dock"),
-                    hint: qsTr("Des petits personnages en pixels au-dessus du dock. Ils montrent qui travaille, qui t’attend, et ton quota au survol.")},
+                    hint:
+                        qsTr("Des petits personnages en pixels au-dessus du dock. Ils montrent qui travaille, "
+                            + "qui t’attend, et ton quota au survol.")},
                 {id: "compagnonsRobots", pixel: false, title: qsTr("Robots 3D du bureau"),
                     hint: qsTr("Ils se promènent sur le bureau, s’installent sur tes widgets et viennent te prévenir au bord de l’écran.")}
             ]
@@ -463,7 +467,8 @@ Page {
             }
         }
         T {
-            text: qsTr("Sur le dock : un clic le fait sortir, un second ouvre son application, le clic droit ouvre son menu. Sur le bureau, attrape son robot pour le poser ailleurs.")
+            text: qsTr("Sur le dock : un clic le fait sortir, un second ouvre son application, le clic droit ouvre son menu. "
+                + "Sur le bureau, attrape son robot pour le poser ailleurs.")
             size: 13
             secondary: true
         }

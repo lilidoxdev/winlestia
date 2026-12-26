@@ -192,8 +192,9 @@ FocusScope {
                     bold: true
                 }
                 T {
-                    text: page.resetText || qsTr("Les réglages de « %1 » reviennent à leur valeur d’origine. Tes mots de passe, comptes, appareils, "
-                        + "favoris et Winjets restent.").arg(page.title)
+                    text: page.resetText ||
+                        qsTr("Les réglages de « %1 » reviennent à leur valeur d’origine. Tes mots de passe, comptes, appareils, "
+                            + "favoris et Winjets restent.").arg(page.title)
                     secondary: true
                 }
                 Buttons {

@@ -174,7 +174,8 @@ Item {
         if (inside(bubble, x, y)) {
             if (!owner.allowed(id, "drawer"))
                 return null;
-            const s = slot(drawerTiles, x, y) ?? {before: "", x: drawerFlow.mapToItem(editor, 0, 0).x, y: drawerFlow.mapToItem(editor, 0, 0).y};
+            const s = slot(drawerTiles, x, y) ?? {before: "",
+                x: drawerFlow.mapToItem(editor, 0, 0).x, y: drawerFlow.mapToItem(editor, 0, 0).y};
             return {zone: "drawer", before: s.before, x: s.x, y: s.y};
         }
         if (!inside(bar, x, y))

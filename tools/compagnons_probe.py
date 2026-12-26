@@ -82,7 +82,8 @@ def wrapped(engine, url):
             report['aboveIcons'] = abs(win.x() + win.width() / 2 - dock.x() - (left + right) / 2) <= 2
         shot(dock, 'dock')
         shot(win, 'compagnons')
-        report['geometry'] = {'dock': [dock.x(), dock.y(), dock.width(), dock.height()], 'win': [win.x(), win.y(), win.width(), win.height()]}
+        report['geometry'] = {'dock': [dock.x(), dock.y(), dock.width(), dock.height()],
+            'win': [win.x(), win.y(), win.width(), win.height()]}
         hover(0, pals)
 
     def hover(index, pals):

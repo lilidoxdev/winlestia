@@ -24,7 +24,8 @@ for _name, _args, _result in (
         ('GetWindowTextLengthW', [HWND], INT), ('GetWindowTextW', [HWND, wintypes.LPWSTR, INT], INT),
         ('GetWindowLongW', [HWND, INT], wintypes.LONG), ('GetClassNameW', [HWND, wintypes.LPWSTR, INT], INT),
         ('GetWindowRect', [HWND, ctypes.POINTER(RECT)], wintypes.BOOL), ('GetWindow', [HWND, wintypes.UINT], HWND),
-        ('MonitorFromWindow', [HWND, DWORD], wintypes.HANDLE), ('GetMonitorInfoW', [wintypes.HANDLE, ctypes.POINTER(_Monitor)], wintypes.BOOL),
+        ('MonitorFromWindow', [HWND, DWORD], wintypes.HANDLE),
+        ('GetMonitorInfoW', [wintypes.HANDLE, ctypes.POINTER(_Monitor)], wintypes.BOOL),
         ('SetWindowPos', [HWND, HWND, INT, INT, INT, INT, wintypes.UINT], wintypes.BOOL)):
     _f = getattr(user32, _name)
     _f.argtypes, _f.restype = _args, _result
@@ -220,7 +221,8 @@ def free_edges(boxes, area, height=150, narrow=120, side=40):
         spans = [(max(box[0], left) + 40, min(box[2], right) - 40)]
         for _, other in boxes[:index]:  # seulement les fenetres placees devant
             if other[1] < y and other[3] > y - height:
-                spans = [part for a, b in spans for part in ((a, min(b, other[0] - side)), (max(a, other[2] + side), b)) if part[1] - part[0] > 0]
+                spans = [part for a, b in spans
+                    for part in ((a, min(b, other[0] - side)), (max(a, other[2] + side), b)) if part[1] - part[0] > 0]
         found += [(hwnd, a, b, y) for a, b in spans if b - a >= narrow]
     return found
 

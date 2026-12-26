@@ -120,7 +120,8 @@ Window {
         }
     }
     // Hors des têtes, la fenêtre laisse passer la souris : seule la zone dessinée existe pour Windows.
-    readonly property rect zone: grown ? Qt.rect(0, 0, width, height) : Qt.rect(Math.floor((width - span) / 2), Math.floor(height - peekHeight),
+    readonly property rect zone: grown ? Qt.rect(0, 0, width, height) :
+        Qt.rect(Math.floor((width - span) / 2), Math.floor(height - peekHeight),
         Math.ceil(span), Math.ceil(peekHeight))
     onZoneChanged: Qt.callLater(reportZone)
     onVisibleChanged: Qt.callLater(reportZone)
@@ -171,7 +172,8 @@ Window {
 
             // Rangées de la tête visibles au-dessus du dock : il dort au ras du bord, se redresse pour appeler ou quand on le survole.
             // L'écran d'Antigravity est dessiné deux rangées plus bas que les autres.
-            readonly property int seen: (mood === "question" || mood === "done" || hover.hovered ? 22 : mood === "sleep" ? 16 : mood === "work" ? 19 : 18)
+            readonly property int seen: (mood === "question" || mood === "done" || hover.hovered ? 22 :
+                mood === "sleep" ? 16 : mood === "work" ? 19 : 18)
                 + (modelData === "antigravity" ? 2 : 0)
             readonly property real headTop: out ? root.jump : height - root.fine * (seen + 1)
             readonly property int current: blink ? 1 : frames[step % frames.length]
@@ -208,7 +210,8 @@ Window {
             Timer {
                 interval: pal.mood === "sleep" && !hover.hovered ? 1100 : 170
                 repeat: true
-                running: root.open && !root.dock.reduced && pal.frames.length > 1 && !(root.dock.pinned && pal.mood === "sleep" && !hover.hovered)
+                running: root.open && !root.dock.reduced && pal.frames.length > 1 &&
+                    !(root.dock.pinned && pal.mood === "sleep" && !hover.hovered)
                 onTriggered: pal.step = (pal.step + 1) % pal.frames.length
             }
             // Un clin d'œil de temps en temps ; jamais sur un dock fixe, qui reste affiché en permanence.

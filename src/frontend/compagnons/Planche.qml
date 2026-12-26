@@ -9,7 +9,9 @@ Item {
     property bool joue: true
     readonly property var infos: Troupe.planches[anim]
     // [tours, pause en ms] : les longues poses s'animent par moments, puis ne coutent plus rien.
-    readonly property var rythme: ({ repos: [1, 5000], assis: [1, 4000], perche: [1, 2600], dort: [1, 4500], travail: [4, 1800], lit: [1, 3500], cafe: [1, 4500], ecoute_d: [1, 1200], ecoute_g: [1, 1200], question: [2, 2200], coucou: [3, 2000] })[anim]
+    readonly property var rythme: ({ repos: [1, 5000], assis: [1, 4000],
+        perche: [1, 2600], dort: [1, 4500], travail: [4, 1800], lit: [1, 3500],
+        cafe: [1, 4500], ecoute_d: [1, 1200], ecoute_g: [1, 1200], question: [2, 2200], coucou: [3, 2000] })[anim]
     readonly property bool unique: anim === "fini" || anim === "tire_d" || anim === "tire_g" || anim === "atterrit"
     property int image: 0
     property int tours: 0

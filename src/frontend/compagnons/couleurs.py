@@ -43,5 +43,6 @@ def theme(palette):
 
 
 # Les bulles portent la couleur de leur robot, pas celle du fond d'ecran : (haut, bas), assez sombres pour un texte blanc.
-BULLES = {'claude': ('#c4562f', '#a03f1f'), 'codex': ('#3568e8', '#2347bd'), 'opencode': ('#64687c', '#474a5c'), 'antigravity': ('#16805a', '#0d6047'),
+BULLES = {'claude': ('#c4562f', '#a03f1f'), 'codex': ('#3568e8', '#2347bd'), 'opencode': ('#64687c', '#474a5c'),
+          'antigravity': ('#16805a', '#0d6047'),
           'cursor': ('#565a68', '#3a3d49'), 'copilot': ('#8547d8', '#5a35b8'), 'grok': ('#4a5163', '#2c313e')}

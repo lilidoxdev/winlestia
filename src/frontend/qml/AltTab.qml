@@ -95,7 +95,8 @@ Window {
     }
     readonly property int last: lastFrom(Math.max(0, Math.min(first, count - 1)))
     readonly property real stripShift: count === 0 ? 0
-        : sideMargin + Math.round((strip.avail - (strip.xs[last] + strip.widths[last] - (strip.xs[first] ?? 0))) / 2) - (strip.xs[first] ?? 0)
+        : sideMargin + Math.round((strip.avail - (strip.xs[last] + strip.widths[last] - (strip.xs[first] ?? 0))) / 2) -
+            (strip.xs[first] ?? 0)
     function follow() {
         const at = session.index;
         let start = Math.max(0, Math.min(first, count - 1, at));
@@ -275,7 +276,9 @@ Window {
             visible: picture.visible
             readonly property color tone: Qt.tint(root.base, Qt.alpha(Colours.solid(Colours.palette.m3primary), 0.06))
             readonly property real full: Math.min(1, root.titleTop / Math.max(1, root.height))
-            readonly property real start: Math.min(full, (root.heroTop + root.slotHeight - (root.grouped ? root.wideHeight : root.slotHeight) * 0.5) / Math.max(1, root.height))
+            readonly property real start: Math.min(full, (root.heroTop + root.slotHeight -
+                (root.grouped ? root.wideHeight : root.slotHeight) * 0.5) /
+                Math.max(1, root.height))
             function at(share) {
                 return start + (full - start) * share;
             }

@@ -214,12 +214,17 @@ class OpenCode(Database):
     def count(self, base):
         now = time.time()
         today = time.mktime((*time.localtime(now)[:3], 0, 0, 0, 0, 0, -1)) * 1000
-        rows = base.execute("select time_created, coalesce(json_extract(data, '$.tokens.input'), 0) + coalesce(json_extract(data, '$.tokens.output'), 0) "
-                            "+ coalesce(json_extract(data, '$.tokens.reasoning'), 0) + coalesce(json_extract(data, '$.tokens.cache.read'), 0), "
-                            "json_extract(data, '$.error.type'), json_extract(data, '$.error.retryAfterMs'), max(time_created, time_updated) "
-                            "from session_message where type = 'assistant' and time_created > ? order by time_created", (int((now - 7 * 86400) * 1000),)).fetchall()
+        rows = base.execute("select time_created, coalesce(json_extract(data, '$.tokens.input'), 0) "
+                            "+ coalesce(json_extract(data, '$.tokens.output'), 0) "
+                            "+ coalesce(json_extract(data, '$.tokens.reasoning'), 0) "
+                            "+ coalesce(json_extract(data, '$.tokens.cache.read'), 0), "
+                            "json_extract(data, '$.error.type'), "
+                            "json_extract(data, '$.error.retryAfterMs'), max(time_created, time_updated) "
+                            "from session_message where type = 'assistant' and time_created > ? order by time_created",
+                            (int((now - 7 * 86400) * 1000),)).fetchall()
         done = [r for r in rows if not r[2]]
-        self.usage = {name: (sum(r[0] >= start for r in done), sum(r[1] for r in done if r[0] >= start)) for name, start in (('today', today), ('week', 0))}
+        self.usage = {name: (sum(r[0] >= start for r in done), sum(r[1] for r in done if r[0] >= start)) for name, start in
+            (('today', today), ('week', 0))}
         last = rows[-1] if rows else None  # une reponse passee depuis, meme par un autre modele, leve la limite
         self.limit = (last[4] + last[3]) / 1000 if last and last[2] == 'provider.free-limit' and last[3] else 0
         self.counted = now
@@ -227,7 +232,8 @@ class OpenCode(Database):
     def query(self, base):
         since = int((time.time() - STALE) * 1000)
         states = {}
-        for (session,) in base.execute('select id from session_v2 where parent_id is null and time_updated > ?', (since - STALE * 1000,)).fetchall():
+        for (session,) in base.execute('select id from session_v2 where parent_id is null and time_updated > ?',
+            (since - STALE * 1000,)).fetchall():
             last = base.execute("select type, max(time_created, time_updated) from session_message where session_id = ? "
                                 "and type in ('user', 'assistant', 'idle') order by seq desc limit 1", (session,)).fetchone()
             if not last:
@@ -250,7 +256,8 @@ class Antigravity(Database):
     def query(self, base):
         rows = base.execute("select conversation_id, status, killed from conversation_summaries where parent_conversation_id = '' "
                             'order by last_modified_time desc limit 12').fetchall()
-        return {key: 'busy' if status.endswith('_RUNNING') and not killed else 'ask' if 'WAITING' in status else 'idle' for key, status, killed in rows}
+        return {key: 'busy' if status.endswith('_RUNNING') and not killed else 'ask' if 'WAITING' in status else 'idle'
+            for key, status, killed in rows}
 
 
 class Cursor(Database):
@@ -288,7 +295,8 @@ APPS = [
     App('antigravity', 'Antigravity', 'Lévi', 'electron.app.Antigravity', ['\\programs\\antigravity\\'],
         [LOCAL / 'Programs/antigravity'], Antigravity),
     App('cursor', 'Cursor', 'Prisme', 'Anysphere.Cursor', ['\\programs\\cursor\\'], [LOCAL / 'Programs/cursor'], Cursor),
-    App('copilot', 'Copilot', 'Hublot', 'Microsoft.MicrosoftOfficeHub_8wekyb3d8bbwe!Microsoft.MicrosoftOfficeHub', ['\\microsoft.microsoftofficehub_', '\\microsoft.copilot_'],
+    App('copilot', 'Copilot', 'Hublot', 'Microsoft.MicrosoftOfficeHub_8wekyb3d8bbwe!Microsoft.MicrosoftOfficeHub',
+        ['\\microsoft.microsoftofficehub_', '\\microsoft.copilot_'],
         [LOCAL / 'Packages/Microsoft.MicrosoftOfficeHub_8wekyb3d8bbwe'], Presence),
     App('grok', 'Grok', 'Orbi', 'com.anysphere.sand', ['\\programs\\grok bot\\'], [LOCAL / 'Programs/Grok Bot'], Presence),
 ]

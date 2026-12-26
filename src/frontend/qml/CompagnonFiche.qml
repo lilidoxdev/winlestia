@@ -37,12 +37,14 @@ ColumnLayout {
         if (!bot.stamp)
             return "";
         const date = new Date(bot.stamp * 1000);
-        return qsTr("Relevé à %1").arg((date.toDateString() === new Date().toDateString() ? "" : date.toLocaleDateString(locale, "ddd") + " ") + hour(date));
+        return qsTr("Relevé à %1").arg((date.toDateString() === new Date().toDateString() ? "" :
+            date.toLocaleDateString(locale, "ddd") + " ") + hour(date));
     }
 
     // 1234567 → « 1,2 M »
     function abrege(n) {
-        return n >= 1e6 ? Number(n / 1e6).toLocaleString(locale, "f", 1) + " M" : n >= 1e4 ? Math.round(n / 1e3) + " k" : Number(n).toLocaleString(locale, "f", 0);
+        return n >= 1e6 ? Number(n / 1e6).toLocaleString(locale, "f", 1) + " M" :
+            n >= 1e4 ? Math.round(n / 1e3) + " k" : Number(n).toLocaleString(locale, "f", 0);
     }
 
     spacing: Appearance.spacing.small
@@ -145,7 +147,8 @@ ColumnLayout {
             implicitWidth: 7
             implicitHeight: 7
             radius: 3.5
-            color: fiche.bot.empty ? Colours.palette.m3error : fiche.mood === "sleep" ? Colours.palette.m3outline : Colours.palette.m3primary
+            color: fiche.bot.empty ? Colours.palette.m3error :
+                fiche.mood === "sleep" ? Colours.palette.m3outline : Colours.palette.m3primary
         }
         StyledText {
             text: fiche.stateText + (fiche.bot.out ? " · " + qsTr("sur le bureau") : "")

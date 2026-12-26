@@ -408,7 +408,8 @@ def hands(app, mood, k):
     c = R[app]
     s = Sprite()
     # Hauteur de chaque main : 0 agrippée, 1-2 doigts qui pianotent, 3-4 levée.
-    lifts = {'travaille': ((1, 0), (0, 0), (0, 1), (0, 0)), 'question': ((0, 3), (0, 4)), 'content': ((3, 4), (4, 3))}.get(mood, ((0, 0),) * 2)[k]
+    lifts = {'travaille': ((1, 0), (0, 0), (0, 1), (0, 0)),
+        'question': ((0, 3), (0, 4)), 'content': ((3, 4), (4, 3))}.get(mood, ((0, 0),) * 2)[k]
     for side, lift in enumerate(lifts):
         im, d = canvas()
         if lift >= 3:

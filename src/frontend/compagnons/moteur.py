@@ -167,7 +167,8 @@ class Monde:
         """Le bas du fond d'ecran, la ou aucune fenetre ne le couvre."""
         k = self.k
         corps = k * self.bot.troupe.echelle
-        return [(h, a / k, b / k, y / k) for h, a, b, y in win.ledges(tuple(v * k for v in zone), 170 * corps, 40 * corps, 84 * corps) if not h]
+        return [(h, a / k, b / k, y / k)
+                for h, a, b, y in win.ledges(tuple(v * k for v in zone), 170 * corps, 40 * corps, 84 * corps) if not h]
 
     def widgets(self):
         """Les widgets sur lesquels il tient debout, jusqu'aux bords de l'ecran : [(hwnd, gauche, droite, y)]."""
@@ -301,7 +302,8 @@ class Bot(QObject):
     teintes = Property('QVariantList', lambda self: list(couleurs.BULLES[self.app.key]), constant=True)
     parole = Property(str, lambda self: self.vie.parole, notify=posed)
     ombre = Property(int, lambda self: self.troupe.images.ombre(self.app.key, self.vie.anim), notify=posed)
-    auSol = Property(bool, lambda self: self.vie.appui is not None and not self.vie.tenu and self.vie.engin not in ('ballon', 'bateau'), notify=posed)
+    auSol = Property(bool, lambda self: self.vie.appui is not None and not self.vie.tenu and self.vie.engin not in ('ballon', 'bateau'),
+        notify=posed)
     perche = Property(bool, lambda self: self.vie.perche, notify=posed)
     roulis = Property(float, lambda self: self.vie.roulis, notify=moved)
 
@@ -323,7 +325,8 @@ class Bot(QObject):
         if fige and vie.dehors:
             if self.couvert and now - self.couvert_depuis > 12 and not self.troupe.resting():
                 self.couvert_depuis = now
-                if not vie.perche and vie.monde.libre():  # sur un widget, il attend la ou on l'a pose ; le fond d'ecran se voit ailleurs : il s'y montre
+                # sur un widget, il attend la ou on l'a pose ; le fond d'ecran se voit ailleurs : il s'y montre
+                if not vie.perche and vie.monde.libre():
                     self.couvert = False
                     vie.travailler() if vie.travaille else vie.sortir()
         elif vie.dehors:
@@ -366,7 +369,8 @@ class Bot(QObject):
             if place != self.place:
                 self.place = place
                 self.marcheur.setGeometry(*place)
-        aspect = (vie.dehors, vie.bord, vie.anim, vie.allure, vie.engin, vie.plie, vie.sens, vie.mots, vie.parole, vie.appui is None, vie.perche, vie.tenu, self.fige(), self.troupe.busy)
+        aspect = (vie.dehors, vie.bord, vie.anim, vie.allure, vie.engin, vie.plie, vie.sens, vie.mots, vie.parole,
+            vie.appui is None, vie.perche, vie.tenu, self.fige(), self.troupe.busy)
         if aspect != self.aspect:
             self.aspect = aspect
             self.posed.emit()

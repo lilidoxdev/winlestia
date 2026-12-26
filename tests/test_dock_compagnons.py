@@ -31,7 +31,8 @@ def test_personnages_sur_le_dock_ouvert(tmp_path):
     line = next((x for x in run.stdout.decode('utf-8', 'replace').splitlines() if x.startswith('@@')), None)
     assert line, run.stderr.decode('utf-8', 'replace')[-2000:]
     report = json.loads(line[2:])
-    for key in ('hiddenWithoutBots', 'shownWithDock', 'standsOnDock', 'onePerApp', 'places', 'clickComesOut', 'fullZoneWhenOut', 'hidesAgain',
+    for key in ('hiddenWithoutBots', 'shownWithDock', 'standsOnDock', 'onePerApp', 'places', 'clickComesOut',
+                'fullZoneWhenOut', 'hidesAgain',
                 'smallZoneWhenHidden', 'secondClickOpens', 'followsDock', 'hiddenWithDock'):
         assert report[key], key
     assert report.get('aboveIcons', True)

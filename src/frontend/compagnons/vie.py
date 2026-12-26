@@ -17,7 +17,8 @@ CALMES = (('assis', 18, 36, 4), ('lit', 25, 50, 4), ('cafe', 20, 40, 3), ('dort'
 VIFS = (('jongle', 6, 10, 2), ('danse', 6, 10, 2), ('repare', 7, 12, 2), ('guitare', 9, 16, 3), ('coucou', 3, 5, 1))
 SORTIES = (('flaner', 5), ('causer', 5), ('jouer', 3), ('voler', 3), ('naviguer', 3))
 VOYAGES = ('ballon', 'bateau', 'balle_d', 'balle_g')  # un seul a la fois sur le bureau
-PERCHES = (('perche', 25, 50, 12), ('cafe', 15, 30, 2), ('guitare', 9, 16, 2), ('lit', 20, 40, 1), ('coucou', 3, 5, 1), ('jongle', 6, 10, 1), ('danse', 6, 10, 1))
+PERCHES = (('perche', 25, 50, 12), ('cafe', 15, 30, 2), ('guitare', 9, 16, 2), ('lit', 20, 40, 1), ('coucou', 3, 5, 1),
+    ('jongle', 6, 10, 1), ('danse', 6, 10, 1))
 REBOND, MOLLE = .36, 380  # part de vitesse gardee en touchant le sol ; en dessous de cette vitesse il ne rebondit plus
 CADENCE = {'vol': 16, 'chute': 16, 'vers': 33, 'plane': 50, 'balle': 40, 'recoit': 40}  # ms entre deux images, selon la vitesse
 PASSE = 1.3  # secondes entre deux coups de pied dans la balle
@@ -67,7 +68,8 @@ class Vie:
 
     def delai(self):
         """Millisecondes avant le prochain passage : rapide seulement en mouvement."""
-        return CADENCE[self.pas[0]] if self.bouge and not self.tenu else 16 if self.suit > 0 else 250 if self.dehors and not self.bord else 1000
+        return (CADENCE[self.pas[0]] if self.bouge and not self.tenu else 16 if self.suit > 0
+                else 250 if self.dehors and not self.bord else 1000)
 
     @property
     def presse(self):

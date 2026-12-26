@@ -57,7 +57,8 @@ Page {
     }
 
     pageId: "verrouillage"
-    resetText: qsTr("L’écran de verrouillage Winlestia sera désactivé, ainsi que le verrouillage quand tu t’absentes. Ton mot de passe reste.")
+    resetText:
+        qsTr("L’écran de verrouillage Winlestia sera désactivé, ainsi que le verrouillage quand tu t’absentes. Ton mot de passe reste.")
     title: qsTr("Verrouillage")
     subtitle: qsTr("Un écran à tes couleurs quand tu t’absentes.")
     onIdleChanged: if (idle > 0)

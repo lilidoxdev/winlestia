@@ -51,7 +51,8 @@ QtObject {
                 x: marcheur.cadre[2] - 84
                 y: marcheur.cadre[4] - 180
                 transform: [
-                    Scale { origin.x: 84; origin.y: 180; xScale: ici.bot.taille * marcheur.cadre[5]; yScale: ici.bot.taille * marcheur.cadre[5] },
+                    Scale { origin.x: 84; origin.y: 180; xScale: ici.bot.taille * marcheur.cadre[5];
+                        yScale: ici.bot.taille * marcheur.cadre[5] },
                     Rotation { origin.x: 84; origin.y: 70; angle: ici.bot.roulis }
                 ]
                 robot: ici.bot.kind
@@ -69,8 +70,11 @@ QtObject {
                     height: 50
                     clip: true
                     opacity: ici.bot.plie ? 0 : 1
-                    Image { x: -260 * vague.image; width: 2080; height: 50; sourceSize: Qt.size(Math.round(2080 * ici.e), Math.round(50 * ici.e)); source: Troupe.dossier + "/eau.webp" }
-                    Timer { id: vague; property int image: 0; interval: 170; repeat: true; running: marcheur.visible && ici.bot.vivant; onTriggered: image = (image + 1) % 8 }
+                    Image { x: -260 * vague.image; width: 2080; height: 50;
+                        sourceSize: Qt.size(Math.round(2080 * ici.e), Math.round(50 * ici.e));
+                        source: Troupe.dossier + "/eau.webp" }
+                    Timer { id: vague; property int image: 0; interval: 170; repeat: true; running: marcheur.visible && ici.bot.vivant;
+                        onTriggered: image = (image + 1) % 8 }
                 }
             }
             Loader {
@@ -90,7 +94,8 @@ QtObject {
                 sourceComponent: Item {
                     width: 300
                     height: 62
-                    Rectangle { anchors.horizontalCenter: parent.horizontalCenter; y: 38; width: 13; height: 13; radius: 2; rotation: 45; antialiasing: true; color: ici.bot.teintes[1] }
+                    Rectangle { anchors.horizontalCenter: parent.horizontalCenter; y: 38; width: 13; height: 13; radius: 2; rotation: 45;
+                        antialiasing: true; color: ici.bot.teintes[1] }
                     Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter
                         y: 10
@@ -99,7 +104,8 @@ QtObject {
                         radius: 18
                         antialiasing: true
                         color: ici.bot.teintes[1]
-                        Text { id: dit; anchors.centerIn: parent; text: ici.bot.mots; color: "white"; font { family: "Rubik"; pixelSize: 15; weight: Font.Medium } }
+                        Text { id: dit; anchors.centerIn: parent; text: ici.bot.mots; color: "white";
+                            font { family: "Rubik"; pixelSize: 15; weight: Font.Medium } }
                     }
                 }
             }
@@ -140,7 +146,8 @@ QtObject {
         property real sorti: la ? 1 : 0
         Behavior on sorti {
             enabled: ici.bot.animations
-            NumberAnimation { duration: guetteur.la ? 520 : 260; easing.type: guetteur.la ? Easing.OutBack : Easing.InCubic; easing.overshoot: 1.2 }
+            NumberAnimation { duration: guetteur.la ? 520 : 260; easing.type: guetteur.la ? Easing.OutBack : Easing.InCubic;
+                easing.overshoot: 1.2 }
         }
         width: Math.ceil((bulle.x + bulle.width + 14) * ici.e)
         height: Math.ceil(216 * ici.e)
@@ -151,7 +158,8 @@ QtObject {
         onLaChanged: if (la) { x = Math.round(ici.bot.rx); y = Math.round(ici.bot.ry - height / 2); question = ici.bot.parole === "ask" }
         function delimiter() {
             const e = ici.e
-            ici.bot.delimiter([[0, 0, 124 * e, 200 * e], [(bulle.x - 10) * e, (bulle.y - 2) * e, (bulle.width + 14) * e, (bulle.height + 4) * e]])
+            ici.bot.delimiter([[0, 0, 124 * e, 200 * e], [(bulle.x - 10) * e, (bulle.y - 2) * e,
+                (bulle.width + 14) * e, (bulle.height + 4) * e]])
         }
         onVisibleChanged: if (visible) delimiter()
         onWidthChanged: if (visible) delimiter()
@@ -209,9 +217,14 @@ QtObject {
                         PathArc { x: 24; y: 0; radiusX: 24; radiusY: 24 }
                     }
                 }
-                Text { id: titre; x: 20; y: 16; text: Troupe.textes[guetteur.question ? "J’ai une question à te poser" : "J’ai fini mon travail !"]; color: "white"; font { family: "Rubik"; pixelSize: 17; weight: Font.DemiBold } }
-                Text { id: detail; x: 20; y: 41; text: Troupe.textes[guetteur.question ? "%1 attend ta réponse" : "%1 a terminé, viens voir"].replace("%1", ici.bot.nom); color: "white"; font { family: "Rubik"; pixelSize: 14 } }
-                Bouton { x: 20; y: 76; texte: Troupe.textes[guetteur.question ? "Répondre" : "Aller voir"]; encre: ici.bot.teintes[1]; onClic: ici.bot.ouvrir() }
+                Text { id: titre; x: 20; y: 16; text:
+                    Troupe.textes[guetteur.question ? "J’ai une question à te poser" : "J’ai fini mon travail !"];
+                    color: "white"; font { family: "Rubik"; pixelSize: 17; weight: Font.DemiBold } }
+                Text { id: detail; x: 20; y: 41; text:
+                    Troupe.textes[guetteur.question ? "%1 attend ta réponse" : "%1 a terminé, viens voir"].replace("%1", ici.bot.nom);
+                    color: "white"; font { family: "Rubik"; pixelSize: 14 } }
+                Bouton { x: 20; y: 76; texte: Troupe.textes[guetteur.question ? "Répondre" : "Aller voir"]; encre: ici.bot.teintes[1];
+                    onClic: ici.bot.ouvrir() }
                 Item {
                     x: parent.width - 36
                     y: 10
@@ -223,9 +236,11 @@ QtObject {
                     Rectangle { anchors.fill: parent; radius: 13; color: "white"; opacity: croix.containsMouse ? .22 : 0 }
                     Repeater {
                         model: [45, -45]
-                        Rectangle { required property int modelData; anchors.centerIn: parent; width: 12; height: 2; radius: 1; color: "white"; rotation: modelData; antialiasing: true }
+                        Rectangle { required property int modelData; anchors.centerIn: parent; width: 12; height: 2; radius: 1;
+                            color: "white"; rotation: modelData; antialiasing: true }
                     }
-                    MouseArea { id: croix; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ici.bot.plusTard() }
+                    MouseArea { id: croix; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor;
+                        onClicked: ici.bot.plusTard() }
                 }
             }
         }

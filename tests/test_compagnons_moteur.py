@@ -44,7 +44,8 @@ class VieTest(unittest.TestCase):
                 for v in vies:
                     if not v.dehors and not v.plan: v.sortir()
                     v.avance(.03)
-                poses = sorted(v.x for v in vies if v.dehors and v.appui and v.pas and v.pas[0] not in ('vol', 'chute', 'sort') and v.domaine
+                poses = sorted(v.x for v in vies if v.dehors and v.appui and v.pas and v.pas[0] not in ('vol', 'chute', 'sort')
+                               and v.domaine
                                and v.domaine[1] - 1 <= v.x <= v.domaine[2] + 1)
                 self.assertTrue(all(b - a > 178 for a, b in zip(poses, poses[1:])), (graine, tour, poses))
 
@@ -213,7 +214,9 @@ class SourceTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             d = Path(d); (d / 'sessions').mkdir(); (d / 'projects/p').mkdir(parents=True); (d / 'data/claude_x').mkdir(parents=True)
             t = time.time()
-            (d / 'data/claude_x/plan-usage-history.json').write_text(json.dumps({'samples': [{'t': (t - 60) * 1000, 'u': {'fh': 8, 'sd': 65}}, {'t': (t - 9999) * 1000, 'u': {'fh': 99}}]}))
+            (d / 'data/claude_x/plan-usage-history.json').write_text(json.dumps({'samples': [
+                {'t': (t - 60) * 1000, 'u': {'fh': 8, 'sd': 65}},
+                {'t': (t - 9999) * 1000, 'u': {'fh': 99}}]}))
             def etat(s): (d / 'sessions/1.json').write_text(json.dumps({'pid': os.getpid(), 'sessionId': 'abc', 'status': s}))
             def ligne(*parts, **k):
                 with (d / 'projects/p/abc.jsonl').open('a') as f: f.write(json.dumps({'message': {'content': list(parts)}, **k}) + '\n')
@@ -228,29 +231,41 @@ class SourceTest(unittest.TestCase):
     def test_opencode(self):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / 'o.db'; b = sqlite3.connect(p)
-            b.executescript('create table session_v2(id, parent_id, time_updated); create table session_message(session_id, type, seq, time_created, time_updated, data);'
+            b.executescript('create table session_v2(id, parent_id, time_updated); '
+                            'create table session_message(session_id, type, seq, time_created, time_updated, data);'
                             'create table session_part(session_id, type, time_created, data)')
             n = int(time.time() * 1000)
             def msg(k, s): b.execute('insert into session_message values(?,?,?,?,?,?)', ('a', k, s, n, n, '{}')); b.commit()
             b.execute("insert into session_v2 values('a', null, ?)", (n,)); msg('idle', 1)
             o = sources.OpenCode(p); self.assertEqual(o.poll(), [])
             msg('user', 2); o.mark = None; self.assertEqual(o.poll(), ['start'])
-            b.execute("insert into session_part values('a','tool',?,?)", (n, '{"name":"question","state":{"status":"running"}}')); b.commit(); o.mark = None
+            b.execute("insert into session_part values('a','tool',?,?)", (n, '{"name":"question","state":{"status":"running"}}'))
+            b.commit()
+            o.mark = None
             self.assertEqual(o.poll(), ['ask'])
-            b.execute("update session_part set data=?", ('{"name":"question","state":{"status":"completed"}}',)); msg('assistant', 3); o.mark = None
+            b.execute("update session_part set data=?", ('{"name":"question","state":{"status":"completed"}}',))
+            msg('assistant', 3)
+            o.mark = None
             self.assertEqual(o.poll(), ['answer']); msg('idle', 4); o.mark = None; self.assertEqual(o.poll(), ['done'])
             self.assertEqual((o.usage['today'], o.remaining(1)), ((1, 0), None))
-            def rep(seq, quand, data): b.execute('insert into session_message values(?,?,?,?,?,?)', ('a', 'assistant', seq, quand, quand, json.dumps(data))); b.commit(); o.mark, o.counted = None, 0; o.poll()
+            def rep(seq, quand, data):
+                b.execute('insert into session_message values(?,?,?,?,?,?)', ('a', 'assistant', seq, quand, quand, json.dumps(data)))
+                b.commit()
+                o.mark, o.counted = None, 0
+                o.poll()
             rep(0, n - 3 * 86400000, {'tokens': {'input': 100, 'output': 20, 'reasoning': 5, 'cache': {'read': 1000}}})
             self.assertEqual(o.usage['week'], (2, 1125)); self.assertEqual(o.usage['today'], (1, 0))
             rep(5, n + 1, {'error': {'type': 'provider.free-limit', 'retryAfterMs': 600000}})
-            self.assertEqual(o.remaining(1)[0], 0); self.assertAlmostEqual(o.remaining(1)[1], n / 1000 + 600, delta=1); self.assertIsNone(o.remaining(2))
+            self.assertEqual(o.remaining(1)[0], 0)
+            self.assertAlmostEqual(o.remaining(1)[1], n / 1000 + 600, delta=1)
+            self.assertIsNone(o.remaining(2))
             self.assertEqual(o.usage['week'][0], 2)
             rep(6, n + 2, {}); self.assertIsNone(o.remaining(1))
             b.close()
 
 
-def line(kind, typ='event_msg', **p): return json.dumps({'timestamp': '2026-12-25T00:00:00Z', 'type': typ, 'payload': {'type': kind, **p}}, separators=(',', ':')) + '\n'
+def line(kind, typ='event_msg', **p):
+    return json.dumps({'timestamp': '2026-12-25T00:00:00Z', 'type': typ, 'payload': {'type': kind, **p}}, separators=(',', ':')) + '\n'
 ASK = line('function_call', 'response_item', name='request_user_input_async')
 USER = line('message', 'response_item', role='user')
 
@@ -276,9 +291,13 @@ class Watch(unittest.TestCase):
         self.w.poll(); t = line('task_started', turn_id='1')
         self.assertEqual(self.add(t[:30]), []); self.assertEqual(self.add(t[30:]), ['start'])
     def test_nouvelle_session(self):
-        self.w.poll(); self.file.with_name('b.jsonl').write_text(line('task_started', turn_id='1')); self.assertEqual(self.w.poll(), ['start'])
+        self.w.poll()
+        self.file.with_name('b.jsonl').write_text(line('task_started', turn_id='1'))
+        self.assertEqual(self.w.poll(), ['start'])
     def test_quota(self):
         f = time.time() + 999
         self.w.poll(); self.assertIsNone(self.w.remaining(1))
-        self.add(line('token_count', rate_limits={'limit_id': 'codex', 'primary': {'used_percent': 11.0, 'window_minutes': 300, 'resets_at': f}, 'secondary': {'used_percent': 38.0, 'window_minutes': 10080, 'resets_at': 1}}))
+        self.add(line('token_count', rate_limits={'limit_id': 'codex', 'primary': {'used_percent': 11.0, 'window_minutes': 300,
+            'resets_at': f},
+            'secondary': {'used_percent': 38.0, 'window_minutes': 10080, 'resets_at': 1}}))
         self.assertEqual(self.w.remaining(1), (89, f)); self.assertEqual(self.w.remaining(2), (100, 0))

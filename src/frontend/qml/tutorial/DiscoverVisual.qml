@@ -587,7 +587,8 @@ Wall {
                         }
                         Label {
                             anchors.verticalCenter: parent.verticalCenter
-                            text: visual.t < 0.15 || visual.t === 1 ? qsTr("Mot de passe") : "••••••".slice(0, Math.ceil(visual.part(0.15, 0.85) * 6))
+                            text: visual.t < 0.15 || visual.t === 1 ?
+                                qsTr("Mot de passe") : "••••••".slice(0, Math.ceil(visual.part(0.15, 0.85) * 6))
                             wrapMode: Text.NoWrap
                         }
                     }

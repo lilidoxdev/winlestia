@@ -169,7 +169,8 @@ Page {
                         T {
                             Layout.columnSpan: line.columns
                             visible: text !== ""
-                            readonly property bool alert: !!line.entry.warning || (line.entry.configurable === true && line.entry.active === false)
+                            readonly property bool alert: !!line.entry.warning ||
+                                (line.entry.configurable === true && line.entry.active === false)
                             text: line.entry.warning ? qsTr(line.entry.warning)
                                 : line.entry.configurable === false ? (line.entry.reason ? qsTr(line.entry.reason) : "")
                                 : alert ? qsTr("Inactif : une autre application utilise cette combinaison.") : ""

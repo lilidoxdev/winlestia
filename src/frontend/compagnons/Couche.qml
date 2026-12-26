@@ -17,7 +17,8 @@ Loader {
         Component.onCompleted: gonfle = Qt.binding(() => ici.bot.plie ? 0 : 1)
         Behavior on gonfle {
             enabled: ici.bot.animations
-            NumberAnimation { duration: ici.bot.plie ? 300 : 800; easing.type: ici.bot.plie ? Easing.InCubic : Easing.OutBack; easing.overshoot: 1 }
+            NumberAnimation { duration: ici.bot.plie ? 300 : 800; easing.type: ici.bot.plie ? Easing.InCubic : Easing.OutBack;
+                easing.overshoot: 1 }
         }
     }
 }
