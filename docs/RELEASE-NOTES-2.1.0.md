@@ -40,7 +40,11 @@ Local logs and counters written by the AI apps on this PC. No credentials are re
 
 ## Install
 
-Download `WinlestiaSetup.exe` from the [2.1.0 release](https://github.com/lilidoxdev/winlestia/releases/tag/v2.1.0) and run it. The SHA-256 is listed on that page.
+Download `WinlestiaSetup.exe` from the [2.1.0 release](https://github.com/lilidoxdev/winlestia/releases/tag/v2.1.0) and run it.
+
+SHA-256: `592f77b07124a91d6e8662f891905ee516b52fcd4db5672bbe03e76b13915a50`
+
+Verify in PowerShell:
 
 ```powershell
 Get-FileHash .\WinlestiaSetup.exe -Algorithm SHA256
