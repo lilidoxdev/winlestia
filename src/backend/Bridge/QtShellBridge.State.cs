@@ -115,6 +115,7 @@ internal sealed partial class QtShellBridge
                 lyrics = Store.State.Lyrics,
                 quietFullscreen = Store.State.QuietFullscreen,
                 winKeyTarget = PanneauxGlass.WinKeyTarget.Normalize(Store.State.WinKeyTarget),
+                altTab = Store.State.AltTab,
                 desktopIndicator = Store.State.DesktopIndicator,
                 hoverTabs = Store.State.HoverTabs,
                 autoCloseOnLeave = Store.State.AutoCloseOnLeave,

@@ -14,7 +14,7 @@ public class BridgeHandlerTests
     });
 
     [Fact]
-    public void RealTableRegistersExactlyTheSchemaActions() => Assert.Equal(161, QtShellBridge.ActionNames.Count);
+    public void RealTableRegistersExactlyTheSchemaActions() => Assert.Equal(162, QtShellBridge.ActionNames.Count);
 
     [Fact]
     public void UnknownCommandLeavesTheStateReply() => With(r =>

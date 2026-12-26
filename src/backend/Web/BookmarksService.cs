@@ -262,7 +262,8 @@ internal sealed class BookmarksService : IDisposable
 
     internal void ChooseBrowser(string id)
     {
-        if (!browsers.Any(b => b.Id == id && b.Installed))
+        // Vide = retour au navigateur par défaut de Windows (Scan le choisit).
+        if (id.Length > 0 && !browsers.Any(b => b.Id == id && b.Installed))
             return;
         Store.State.BookmarksBrowser = id;
         Store.Save();

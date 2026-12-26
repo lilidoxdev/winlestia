@@ -104,10 +104,10 @@ internal sealed partial class QtShellBridge
             dispatcher.BeginInvoke(DispatcherPriority.Background, (Action)owner.RefreshCatalogueIfStale);
         if (frontendWindowPid > 0
             && (value is "toggle" or "access" or "media" or "performance" or "controls" or "palette" or "settings"
-                    or "settings:social" or "settings:bookmarks" or "clipboard" or "audio" or "microphone" or "tools"
+                    or "clipboard" or "audio" or "microphone" or "tools"
                     or "capture" or "capture-select" or "capture-ocr" or "wallpaper-switcher"
                         or "overview" or "lock" or "dock" or "music-open"
-                || value.StartsWith("workspace:")))
+                || value.StartsWith("workspace:") || value.StartsWith("settings:")))
             AllowSetForegroundWindow(frontendWindowPid);
         if (events.Count < 32)
             events.Enqueue((value, frontendEpoch));
@@ -178,6 +178,7 @@ internal sealed partial class QtShellBridge
                     _ = dispatcher.BeginInvoke((Action)(() =>
                     {
                         silence.Disconnected();
+                        AltTabLost();
                         lockService?.ClientLost();
                         dockPreview.Close();
                         active = false;
@@ -295,6 +296,7 @@ internal sealed partial class QtShellBridge
         lateWallpaperPicker = null;
         var queued = events.Where(e => KeepEvent(e.name, e.epoch, frontendEpoch)).Select(e => e.name).ToArray();
         events.Clear();
+        object? altTab = TakeAltTab();
         // Client qui annonce args.rev : seules les sections changées partent. Sans lui : état complet, comme avant.
         object state = State();
         long? stateRev = null;
@@ -319,7 +321,8 @@ internal sealed partial class QtShellBridge
             windows = windowItems,
             fileResults = fileItems,
             lyrics = lyricsItems,
-            wallpaperPicker
+            wallpaperPicker,
+            altTab
         }, Json);
     }
 }

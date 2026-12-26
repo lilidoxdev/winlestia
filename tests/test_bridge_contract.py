@@ -54,7 +54,7 @@ def test_every_read_reply_key_is_in_schema():
 
 def test_every_handled_event_is_in_schema():
     text = (FRONT / 'bridge_state.py').read_text(encoding='utf-8')
-    start = text.index("or event.startswith('workspace:')")
+    start = text.index("or event.startswith(('workspace:', 'settings:'))")
     block = text[text.rindex('if event in (', 0, start):start]
     names = set(re.findall(r"'([\w:-]+)'", block))
     known = set(SCHEMA['events']) | set(SCHEMA['clientOnlyEvents'])

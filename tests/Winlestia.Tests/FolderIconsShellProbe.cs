@@ -57,7 +57,8 @@ internal static class ShellProbe
     {
         var t = typeof(PanneauxGlass.Entry).Assembly.GetType("PanneauxGlass.ExplorerAppearance")!;
         string tmp = path + ".tmp";
-        t.GetMethod("DrawIcon", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.Invoke(null,
+        t.GetMethod("DrawIcon", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static,
+            new[] { typeof(string), typeof(string), typeof(string) })!.Invoke(null,
             new object[] { tmp, hex, "folder" });
         if (File.Exists(path))
             File.Replace(tmp, path, null);

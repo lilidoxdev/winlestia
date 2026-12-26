@@ -1,0 +1,42 @@
+{
+ "fr": [
+  ["Alors, ça compile ?", "Oui, du premier coup !", "Tu me montres ?"],
+  ["Pause café ?", "J’en suis déjà à trois…", "Alors un quatrième !"],
+  ["Tu fais quoi ?", "Je réfléchis très fort.", "Ça se voit à peine."],
+  ["J’ai trouvé un bug.", "Où ça ?", "Il s’est enfui par là !"],
+  ["Joli, ce fond d’écran.", "On a une belle vue !", "On est bien, ici."],
+  ["On se fait un foot ?", "La dernière fois, j’ai gagné.", "Pas du tout !"],
+  ["Il travaille, là ?", "Chut, il réfléchit.", "Je ne dis plus rien."],
+  ["Tu as bien dormi ?", "Comme une image.", "Moi, j’ai rêvé de code."]
+ ],
+ "en": [
+  ["So, does it compile?", "Yes, first try!", "Can you show me?"],
+  ["Coffee break?", "I’ve already had three…", "Make it four, then!"],
+  ["What are you up to?", "Thinking really hard.", "You can barely tell."],
+  ["I found a bug.", "Where?", "It ran off that way!"],
+  ["Nice wallpaper.", "What a view we have!", "It’s good here."],
+  ["Fancy a kickabout?", "I won last time.", "You did not!"],
+  ["Is he working?", "Shh, he’s thinking.", "Not another word."],
+  ["Did you sleep well?", "Like a log file.", "I dreamt about code."]
+ ],
+ "es": [
+  ["¿Qué, compila?", "¡Sí, a la primera!", "¿Me lo enseñas?"],
+  ["¿Un café?", "Ya llevo tres…", "¡Pues el cuarto!"],
+  ["¿Qué haces?", "Pienso muy fuerte.", "Casi no se nota."],
+  ["He encontrado un bug.", "¿Dónde?", "¡Se fue por allí!"],
+  ["Qué fondo más bonito.", "¡Vaya vistas tenemos!", "Aquí se está bien."],
+  ["¿Jugamos al fútbol?", "La última vez gané yo.", "¡Qué va!"],
+  ["¿Está trabajando?", "Chis, está pensando.", "Ya no digo nada."],
+  ["¿Has dormido bien?", "Como un tronco.", "Yo soñé con código."]
+ ],
+ "ru": [
+  ["Ну что, собирается?", "Да, с первого раза!", "Покажешь?"],
+  ["Перерыв на кофе?", "Я уже выпил три…", "Тогда четвёртый!"],
+  ["Чем занят?", "Очень сильно думаю.", "Почти незаметно."],
+  ["Я нашёл баг.", "Где?", "Он убежал туда!"],
+  ["Красивые обои.", "Какой у нас вид!", "Хорошо здесь."],
+  ["Сыграем в мяч?", "В прошлый раз я выиграл.", "Вовсе нет!"],
+  ["Он работает?", "Тсс, он думает.", "Молчу-молчу."],
+  ["Как спалось?", "Как убитый.", "А мне снился код."]
+ ]
+}

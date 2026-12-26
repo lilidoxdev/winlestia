@@ -251,6 +251,7 @@ internal sealed class WindowsDockKey : IDisposable
     [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr message, IntPtr data);
     [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
     [DllImport("user32.dll")] static extern int GetMessageW(out Msg m, IntPtr h, uint min, uint max);
+    [DllImport("user32.dll")] static extern IntPtr DispatchMessageW(ref Msg m);
     [DllImport("user32.dll")] static extern bool PeekMessageW(out Msg m, IntPtr h, uint min, uint max, uint remove);
     [DllImport("user32.dll")] static extern bool PostThreadMessageW(uint thread, uint msg, UIntPtr w, IntPtr l);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
@@ -272,7 +273,7 @@ internal sealed class WindowsDockKey : IDisposable
     static extern bool IntParameter(uint action, uint size, ref int value, uint flags);
     const uint WmReveal = 0x8000 + 0x51, WmRearm = 0x8000 + 0x52, WmStop = 0x8000 + 0x53, WmWatchMouse = 0x8000 + 0x54,
         WmUnwatchMouse = 0x8000 + 0x55, WmReset = 0x8000 + 0x56, WmLock = 0x8000 + 0x57,
-        WmFiles = 0x8000 + 0x58;
+        WmFiles = 0x8000 + 0x58, WmAltTabEnd = 0x8000 + 0x59, WmAltTabAbort = 0x8000 + 0x5A;
     const int RearmMs = 5000;
     readonly Callback callback; readonly DockKeyPolicy policy = new(); readonly Action reveal;
     readonly Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
@@ -289,8 +290,11 @@ internal sealed class WindowsDockKey : IDisposable
     readonly long[] pressedAt = new long[2];
     readonly Func<bool>? passThrough;   // vrai : la touche Windows seule reste au système (cible "none" ou interface muette)
     readonly Func<bool>? opensFiles; readonly Action? openFiles;   // Win+E ; les deux doivent rester légers
-    internal WindowsDockKey(Action action, Func<bool>? passThrough = null, Func<bool>? opensFiles = null, Action? openFiles = null)
+    readonly AltTabHook? altTab;   // Alt+Tab de Winlestia, sur ce même hook
+    internal WindowsDockKey(Action action, Func<bool>? passThrough = null, Func<bool>? opensFiles = null, Action? openFiles = null,
+        AltTabHook? altTab = null)
     {
+        this.altTab = altTab;
         reveal = action;
         this.opensFiles = opensFiles;
         this.openFiles = openFiles;
@@ -326,6 +330,7 @@ internal sealed class WindowsDockKey : IDisposable
         ready.Set();
         if (hook == IntPtr.Zero)
             return;
+        altTab?.Attach();
         while (GetMessageW(out m, IntPtr.Zero, 0, 0) > 0)
         {
             if (m.Message == WmStop)
@@ -348,7 +353,14 @@ internal sealed class WindowsDockKey : IDisposable
                 LockWorkStation();
             else if (m.Message == WmFiles && openFiles != null)
                 dispatcher.BeginInvoke(DispatcherPriority.Input, openFiles);
+            else if (m.Message == WmAltTabEnd)
+                altTab?.End();
+            else if (m.Message == WmAltTabAbort)
+                altTab?.Abort();
+            else if (m.Hwnd == IntPtr.Zero && m.Message == 0x113)
+                DispatchMessageW(ref m);   // minuteur de la session Alt+Tab
         }
+        altTab?.Detach();
         WatchMouse(false);
         byte release = policy.Reset();
         if (release != 0)
@@ -390,6 +402,7 @@ internal sealed class WindowsDockKey : IDisposable
             keybd_event(release, 0, 2, UIntPtr.Zero);
         winPress[0] = winPress[1] = 0;
         WatchMouse(false);
+        altTab?.Abort();
     }
     void WatchMouse(bool on)
     {
@@ -462,6 +475,9 @@ internal sealed class WindowsDockKey : IDisposable
         // Enregistrement d'un raccourci : l'interface reçoit chaque touche d'ici et les touches (Win comprise) n'atteignent personne.
         if (KeyCapture.Shared.Feed(key.Key, kind is 0x101 or 0x105))
             return new IntPtr(1);
+        // Alt+Tab avant les accords : une touche prise par la session n'atteint personne d'autre.
+        if (altTab != null && altTab.Feed((byte)key.Key, kind is 0x101 or 0x105, policy.Held))
+            return new IntPtr(1);
         if (key.Key is 0x5B or 0x5C)
             Volatile.Write(ref lastWin, Environment.TickCount64);
         // Accords à plusieurs touches (Ctrl+1+2) : le même hook alimente ChordMatcher, qui ne fait rien sans accord enregistré.
@@ -522,6 +538,14 @@ internal sealed class WindowsDockKey : IDisposable
         }
         return result.Consume || chord.Swallow ? new IntPtr(1) : CallNextHookEx(hook, code, message, data);
     }
+    // Depuis le thread d'interface : la session s'est terminée là-bas, ou doit être annulée.
+    internal void EndAltTab(bool abort)
+    {
+        if (Volatile.Read(ref disposed) == 0 && threadId != 0)
+            PostThreadMessageW(threadId, abort ? WmAltTabAbort : WmAltTabEnd, UIntPtr.Zero, IntPtr.Zero);
+    }
+    internal void AltTabClosing() => altTab?.Closing();
+    internal long[] RecentWindows() => altTab?.Recent() ?? Array.Empty<long>();
     void OnFullscreenChanged() => Sync(true);
     // Transition plein écran : réinstaller le hook, et ne garder le contrôle périodique que pendant le plein écran.
     void Sync(bool rearm)

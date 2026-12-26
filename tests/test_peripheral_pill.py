@@ -115,6 +115,6 @@ def test_no_hardcoded_colours_in_new_qml():
         text = path.read_text(encoding='utf-8')
         assert not re.search(r'#[0-9a-fA-F]{3,8}\b', text), f'hard-coded colour in {path.name}'
         assert 'Qt.rgba' not in text, f'Qt.rgba in {path.name}'
-    page = (qml / 'settings' / 'PageDocks.qml').read_text(encoding='utf-8')
-    section = page[page.index('rowId: "peripheralBattery"'):]
+    page = (qml / 'settings' / 'v25' / 'PageDock.qml').read_text(encoding='utf-8')
+    section = page[page.index('objectName: "peripheralBattery"'):]
     assert not re.search(r'#[0-9a-fA-F]{3,8}\b', section) and 'Qt.rgba' not in section

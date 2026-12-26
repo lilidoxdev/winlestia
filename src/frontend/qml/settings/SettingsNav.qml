@@ -47,7 +47,7 @@ Item {
         for (const sc of (Bridge.settings.shortcuts ?? []))
             out.push({
                 id: "sc:" + sc.id,
-                page: 3,
+                page: 2,
                 section: qsTr(sc.group ?? ""),
                 label: qsTr(sc.label ?? ""),
                 desc: sc.combo ?? "",
@@ -56,7 +56,7 @@ Item {
         for (const net of (Bridge.social.networks ?? []))
             out.push({
                 id: "net:" + net.id,
-                page: 5,
+                page: 4,
                 section: qsTr("Réseaux sociaux"),
                 label: net.name ?? net.id,
                 desc: "",

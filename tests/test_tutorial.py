@@ -89,7 +89,7 @@ class _Signal:
 
 class _Bridge:
     """Bridge minimal : seul le mixin de visite est exercé."""
-    tutorialPendingChanged = tutorialRequested = tutorialAborted = shellEvent = _Signal()
+    tutorialPendingChanged = tutorialRequested = tutorialAborted = tutorialScreenChanged = shellEvent = _Signal()
     screenFullscreen = False
     top = True
     args = type('A', (), {'preview': False})()
@@ -162,3 +162,75 @@ def test_panel_hold_released_on_exit(bridge, end):
     assert 'panel' in b.tutorial_hold and b.events == []
     getattr(b, end)(True) if end == 'finishTutorial' else getattr(b, end)()
     assert not b.tutorial_hold
+
+
+def test_resumes_same_step_after_interruption(bridge):
+    b, config = bridge
+    b.tutorial_check()
+    b.setTutorialStep('search')
+    b.screenFullscreen = True
+    b.tutorial_check()
+    b.screenFullscreen = False
+    b.tutorial_check()
+    assert b.tutorial_on and b.tutorialResumeStep() == 'search'
+    assert not (config / 'tutorial.json').exists()  # mémoire seulement
+    b.startTutorial()  # relance depuis les réglages : au début
+    assert b.tutorial_on and b.tutorialResumeStep() == 'welcome'
+
+
+def test_qml_error_does_not_loop(bridge):
+    b, config = bridge
+    b.tutorial_check()
+    b.tutorialFailed('erreur de test')
+    for _ in range(3):
+        b.tutorial_check()
+    assert not b.tutorial_on and b.tutorial_wait
+    assert not (config / 'tutorial.json').exists()
+    b.startTutorial()  # relance manuelle : nouvel essai
+    assert b.tutorial_on
+
+
+def test_waits_for_shell_ready(bridge):
+    b, _ = bridge
+    b.tutorial_ready = False
+    b.tutorial_check()
+    assert not b.tutorial_on
+    b.tutorialShellReady()
+    assert b.tutorial_on
+
+
+def test_later_is_not_saved_but_skip_is(bridge):
+    b, config = bridge
+    b.tutorial_check()
+    b.postponeTutorial()
+    b.tutorial_check()
+    assert not b.tutorial_on and not (config / 'tutorial.json').exists()  # pas avant le prochain démarrage
+    b.init_tutorial()
+    b.tutorial_check()
+    assert b.tutorial_on  # prochain démarrage : reproposée
+    b.finishTutorial(False)  # « Passer »
+    b.init_tutorial()
+    b.tutorial_check()
+    assert not b.tutorial_on and (config / 'tutorial.json').exists()
+
+
+def test_only_the_tour_screen_fullscreen_interrupts(bridge):
+    from types import SimpleNamespace
+    from PySide6.QtGui import QGuiApplication
+    b, _ = bridge
+    name = QGuiApplication.primaryScreen().name()
+    b._screen, b.fullscreen_names = QGuiApplication.primaryScreen(), ()
+    b.tutorial_check()
+    assert b.tutorial_on and b.tutorial_screen == name and not b.tutorialQuiet()
+    b._screen = SimpleNamespace(name=lambda: 'autre')  # le curseur passe sur un autre écran, en plein écran
+    b.fullscreen_names, b.screenFullscreen = ('autre',), True
+    b.tutorial_check()
+    assert b.tutorial_on
+    b.fullscreen_names = (name,)
+    b.tutorial_check()
+    assert not b.tutorial_on
+    b.fullscreen_names = ()
+    b.tutorial_check()
+    assert b.tutorial_on and b.tutorialQuiet()  # reprise automatique : sans focus
+    b.startTutorial()
+    assert not b.tutorialQuiet()

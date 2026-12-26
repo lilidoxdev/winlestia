@@ -150,9 +150,9 @@ Window {
         if (st === "transcribing")
             return contentX + 96 + 10 + transLabel.implicitWidth + 10 + 24 + 24;
         if (st === "typing" || st === "done")
-            return contentX + (chip.visible ? chip.width + 8 : 0) + Math.min(preview.implicitWidth, 240) + 28;
+            return contentX + (chip.visible ? chip.width + 8 : 0) + Math.min(preview.implicitWidth, Appearance.px(240)) + 28;
         if (st === "error")
-            return contentX + Math.min(errLabel.implicitWidth, 300) + 28;
+            return contentX + Math.min(errLabel.implicitWidth, Appearance.px(300)) + 28;
         return contentX + 192 + 24;
     }
     // Boîte de rognage fixe = bornes de la silhouette ; seul le contenu glisse (comme Dock.qml).
@@ -340,7 +340,7 @@ Window {
                 id: preview
                 color: Colours.palette.m3onSurface
                 x: root.contentX + (chip.visible ? chip.width + 8 : 0)
-                width: Math.min(implicitWidth, 240)
+                width: Math.min(implicitWidth, Appearance.px(240))
                 anchors.verticalCenter: parent.verticalCenter
                 elide: Text.ElideRight
                 maximumLineCount: 1
@@ -356,7 +356,7 @@ Window {
             StyledText {
                 id: errLabel
                 x: root.contentX
-                width: Math.min(implicitWidth, 300)
+                width: Math.min(implicitWidth, Appearance.px(300))
                 anchors.verticalCenter: parent.verticalCenter
                 elide: Text.ElideRight
                 wrapMode: Text.WordWrap

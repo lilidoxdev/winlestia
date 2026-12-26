@@ -1,4 +1,4 @@
-# Vérification hors écran des réglages refondus (ShellPreferences + qml/settings/*).
+# Vérification hors écran des réglages (ShellPreferences + qml/settings/v25).
 # Charge sans aucun avertissement QML, visite chaque page en 1280x800 et 640x720 en fr/en/es (un PNG par page),
 # vérifie que chaque entrée de SettingsIndex a une ligne vivante sur sa page, et qu'une recherche navigue.
 # Usage: python check_settings_ui.py [OUT_DIR]
@@ -130,7 +130,7 @@ SHORTCUTS = [
         'combo': 'AltGr',
         'defaultCombo': '',
         'configurable': False,
-        'reason': 'Se règle dans Médias et audio › Dictée (touche maintenue).',
+        'reason': 'Se règle dans Son et médias › Dictée (touche maintenue).',
         'scope': 'global',
         'active': True,
     },
@@ -253,12 +253,14 @@ import QtQuick.Window
 import "settings"
 Window{
  property alias prefs:prefs
- property int pageTo:-1
- property var entryIds:SettingsIndex.entries.map(e=>e.page+":"+e.id)
- onPageToChanged:if(pageTo>=0)prefs.go(pageTo)
+ property string target:""
+ property var entryIds:SettingsIndex.entries.map(e=>({id:e.id,page:e.page,rows:[].concat(e.row)}))
+ onTargetChanged:if(target!=="")prefs.openSection(target)
  color:"#222";visible:true
  ShellPreferences{id:prefs;anchors.fill:parent;anchors.margins:16}
 }'''
+PAGES = ('accueil', 'apparence', 'dock', 'panneaux', 'ia', 'bureau', 'fenetres', 'raccourcis', 'son', 'notifications', 'telephone',
+         'verrouillage', 'systeme')
 
 
 def items(item):
@@ -283,6 +285,29 @@ def find(root, name):
     return next((i for i in items(root.contentItem()) if i.objectName() == name), None)
 
 
+def settings(root):
+    return next(i for i in items(root.contentItem()) if i.metaObject().className().startswith('SettingsRoot'))
+
+
+def go(root, name):
+    # Repart d'une page neuve (réglages avancés fermés), puis suit le lien.
+    root.setProperty('target', '')
+    root.setProperty('target', 'accueil')
+    root.setProperty('target', name)
+
+
+def texts(item):
+    return [str(i.property('text')) for i in items(item) if i.isVisible() and i.property('text')]
+
+
+def on_screen(root, name):
+    row = find(root, name)
+    if row is None or not row.isVisible() or row.height() <= 0:
+        return False
+    y = row.mapToScene(row.boundingRect().topLeft()).y()
+    return -2 <= y < root.height() - 8
+
+
 def run():
     for lang in ('fr', 'en', 'es'):
         app_state.TRANSLATOR.select(lang)
@@ -296,54 +321,52 @@ def run():
             yield 700
             # PySide se bloque quand un QTranslator Python est appelé depuis les threads du chargeur QML pendant que loadData bloque :
             # compiler d'abord chaque page sans traducteur, puis installer le traducteur et retraduire sur le thread principal.
-            for page in range(10):
-                root.setProperty('pageTo', -1)
-                root.setProperty('pageTo', page)
+            for page in PAGES:
+                go(root, page)
                 yield 350
             app.installTranslator(app_state.TRANSLATOR)
             e.retranslate()
-            root.setProperty('pageTo', -1)
+            go(root, 'accueil')
             yield 300
-            entries = root.property('entryIds')
-            entries = entries.toVariant() if hasattr(entries, 'toVariant') else entries
-            seen = set()
-            for page in range(10):
-                root.setProperty('pageTo', page)
+            for page in PAGES:
+                go(root, page)
                 yield 700
+                checks[f'{lang}:{w}:{page}'] = settings(root).property('current') == page
                 if OUT:
                     OUT.mkdir(parents=True, exist_ok=True)
-                    root.grabWindow().save(str(OUT / f'settings-{lang}-{w}x{h}-p{page}.png'))
-                for i in items(root.contentItem()):
-                    rid = i.property('rowId')
-                    sid = i.property('sectionId')
-                    for v in (rid, sid):
-                        if v:
-                            seen.add(f'{page}:{v}')
+                    root.grabWindow().save(str(OUT / f'settings-{lang}-{w}x{h}-{page}.png'))
             if lang == 'fr' and w == 1280:
-                dynamic = [x for x in entries if ':sc:' in x or ':net:' in x]
-                miss = [x for x in entries if x not in seen and x not in dynamic]
-                checks['everyIndexEntryHasRow'] = not miss
-                missing.extend(miss)
+                entries = root.property('entryIds')
+                entries = entries.toVariant() if hasattr(entries, 'toVariant') else entries
+                # Sans « Compagnons » dans ce banc, sa carte est masquée : présents/absents
+                # sont vérifiés par tests/test_reglages_branches.py.
+                for entry in (x for x in entries if not x['id'].startswith('compagnons')):
+                    go(root, entry['id'])
+                    yield 900
+                    if settings(root).property('current') != entry['page'] or not any(on_screen(root, n) for n in entry['rows']):
+                        missing.append(entry['id'])
+                checks['everyIndexEntryHasRow'] = len(entries) > 75 and not missing
                 # Recherche : saisir, Entrée sur le premier résultat, la page doit changer.
-                root.setProperty('pageTo', 0)
+                go(root, 'accueil')
                 yield 600
-                search = find(root, 'prefsSearch')
+                search = find(root, 'navSearch')
                 QMetaObject.invokeMethod(search, 'forceActiveFocus')
                 yield 200
                 search.setProperty('text', 'taskbar')
                 yield 500
-                checks['search:hasResults'] = find(root, 'prefsResult0') is not None
+                results = [i for i in items(root.contentItem()) if i.objectName().startswith('navResult-')]
+                checks['search:hasResults'] = bool(results)
                 QTest.keyClick(root, Qt.Key_Return)
                 yield 900
-                nav2 = find(root, 'prefsPage1')
-                checks['search:navigatedToDocks'] = bool(nav2 is not None and nav2.property('selected'))
+                checks['search:navigatedToDock'] = settings(root).property('current') == 'dock'
                 search.setProperty('text', 'zzzzqq')
                 yield 400
-                checks['search:noHitsEmpty'] = find(root, 'prefsResult0') is None
+                checks['search:noHitsEmpty'] = not any(
+                    i.objectName().startswith(('navResult-', 'nav-')) and i.isVisible() for i in items(root.contentItem()))
                 search.setProperty('text', '')
                 yield 300
                 # Mise à jour refusée : chaque raison a son message et un bouton vers la page des versions.
-                root.setProperty('pageTo', 6)
+                go(root, 'systeme')
                 yield 600
                 base = bridge.settings
                 base = dict(base.toVariant() if hasattr(base, 'toVariant') else base)
@@ -357,48 +380,38 @@ def run():
                     state = {'status': 'error', 'version': '9.9.9', 'installing': False, 'reason': reason}
                     bridge.update_state({'state': {'settings': dict(base, update=state)}})
                     yield 250
-                    row = next((i for i in items(root.contentItem()) if i.property('rowId') == 'update'), None)
-                    button = find(root, 'updateReleaseButton')
-                    checks[f'update:{reason or "check"}:message'] = row is not None and words in str(row.property('hint'))
-                    checks[f'update:{reason or "check"}:releaseButton'] = button is not None and bool(
-                        button.property('visible')
-                    ) == bool(reason)
+                    button = find(root, 'releasePage')
+                    checks[f'update:{reason or "check"}:message'] = any(words in t for t in texts(root.contentItem()))
+                    checks[f'update:{reason or "check"}:releaseButton'] = button is not None and button.isVisible() == bool(reason)
                 bridge.update_state({'state': {'settings': base}})
                 yield 250
-                # La boîte de raccourci s'ouvre, un statut d'échec s'affiche, puis elle se ferme.
-                root.setProperty('pageTo', 2)
+                # Chaque raccourci a sa rangée : bouton actif s'il est modifiable, sinon la raison est affichée.
+                go(root, 'raccourcis')
                 yield 600
-                btn = find(root, 'shortcutEdit-palette')
-                checks['shortcuts:editButton'] = btn is not None
-                rows = {
-                    i.property('rowId'): i
-                    for i in items(root.contentItem())
-                    if i.property('rowId') and str(i.property('rowId')).startswith('sc:')
-                }
-                checks['shortcuts:settingsRow'] = (
-                    'sc:settings' in rows and find(root, 'shortcutEdit-settings') is not None
-                )
+                find(root, 'advancedToggle').parentItem().setProperty('open', True)
+                yield 900
+                rows = 0
+                for x in SHORTCUTS:
+                    row = find(root, 'shortcutRow-' + x['id']) or find(root, 'extra-' + x['id'])
+                    rows += row is not None and row.isVisible()
+                    button = find(root, 'edit-' + x['id'])
+                    if x['configurable']:
+                        checks[f"shortcuts:{x['id']}:hasModifier"] = button is not None and button.isEnabled()
+                    else:
+                        checks[f"shortcuts:{x['id']}:noModifierShowsReason"] = (
+                            (button is None or not button.isEnabled()) and row is not None and x['reason'] in texts(row))
                 checks['shortcuts:settingsCombo'] = any(
                     x['id'] == 'settings' and x['combo'] == 'Win+Alt+S' for x in SHORTCUTS
                 )
-                checks['shortcuts:all15Rows'] = all(f"sc:{x['id']}" in rows for x in SHORTCUTS) and len(SHORTCUTS) == 15
-                for x in SHORTCUTS:
-                    b = find(root, 'shortcutEdit-' + x['id'])
-                    shown = b is not None and bool(b.property('visible'))
-                    if x['configurable']:
-                        checks[f"shortcuts:{x['id']}:hasModifier"] = shown
-                    else:
-                        r = rows.get('sc:' + x['id'])
-                        checks[f"shortcuts:{x['id']}:noModifierShowsReason"] = (
-                            (not shown) and r is not None and bool(r.property('hint')) and str(r.property('hint')) != ''
-                        )
+                checks['shortcuts:all15Rows'] = rows == len(SHORTCUTS) == 15
             root.close()
             app.removeTranslator(app_state.TRANSLATOR)
             e.deleteLater()
             yield 200
     checks['noQmlWarnings'] = not issues
     ok = all(checks.values())
-    print(json.dumps({'checks': checks, 'missing': missing[:12], 'issues': issues[:10], 'allPassed': ok}), flush=True)
+    print(json.dumps({'checks': {k: v for k, v in checks.items() if not v}, 'count': len(checks), 'missing': missing[:12],
+                      'issues': issues[:10], 'allPassed': ok}), flush=True)
     bridge.stop()
     quitter(0 if ok else 1)
 

@@ -5,6 +5,7 @@ from PySide6.QtCore import QMetaObject, QObject, QTimer, QUrl, Qt, qInstallMessa
 from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import QApplication
 from PySide6.QtQml import QQmlApplicationEngine
+from compagnons_link import START_DELAY_MS, CompagnonsLink
 from localization import Translator
 from native_glass import NativeGlass
 from session_watch import SessionWatch
@@ -127,6 +128,16 @@ def main():
     engine.addImageProvider('shockshot', shock.provider)
     engine.rootContext().setContextProperty('ShockShot', shock)
     engine.rootContext().setContextProperty('Bridge', bridge)
+    compagnons = CompagnonsLink(CONFIG, lambda: app_state.TRANSLATOR.language, bridge)
+    engine.rootContext().setContextProperty('Compagnons', compagnons)
+    bridge.settingsChanged.connect(compagnons.refreshLanguage)
+
+    def companion_frame():
+        compagnons.set_frame(bridge.frameThickness if bridge.frameEnabled else 0, bridge.fullscreen_names, bridge.uiScale)
+
+    for signal in (bridge.settingsChanged, bridge.frameChanged, bridge.uiScaleChanged):
+        signal.connect(companion_frame)
+    companion_frame()
     bridge.changed.connect(bridge.theme_inputs_changed)
     QTimer.singleShot(0, bridge.theme_inputs_changed)
     engine.load(QUrl.fromLocalFile(str(ROOT / 'qml/Main.qml')))
@@ -144,6 +155,17 @@ def main():
     # Fenêtre native du shell créée (sans être affichée) pendant le préchargement : la première ouverture ne paie plus la création du HWND.
     QTimer.singleShot(WARM_WINDOW_DELAY_MS, lambda: root.create() if not root.isVisible() else None)
     bridge.dock = root.findChild(QObject, 'bottomDock')
+    # La fenêtre des personnages n'existe que s'ils sont allumés : la référence suit sa création et sa suppression.
+    pals = root.findChild(QObject, 'dockCompagnonsLoader')
+
+    def pals_changed():
+        bridge.compagnons_win = pals.property('object') if pals else None
+
+    if pals:
+        pals.objectChanged.connect(pals_changed)
+    pals_changed()
+    if not args.preview or os.environ.get('WINLESTIA_COMPAGNONS'):
+        QTimer.singleShot(START_DELAY_MS, compagnons.start)
     bridge.social_win = root.findChild(QObject, 'socialRail')
     bridge.bookmarks_win = root.findChild(QObject, 'bookmarksRail')
     bridge.dictation_win = root.findChild(QObject, 'dictationOverlay')
@@ -297,6 +319,7 @@ def main():
 
     def shutting_down():
         app_state.mark_shutting_down()
+        compagnons.stop(1500)
         bridge.stop()
 
     app.aboutToQuit.connect(shutting_down)

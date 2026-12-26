@@ -12,7 +12,7 @@
 [![License](https://img.shields.io/github/license/lilidoxdev/winlestia?style=flat-square)](LICENSE)
 [![Windows 11](https://img.shields.io/badge/Windows-11-0078D4?style=flat-square)](docs/INSTALL.md)
 
-[Download WinlestiaSetup.exe](https://github.com/lilidoxdev/winlestia/releases/latest) · [2.0.0 release notes](docs/RELEASE-NOTES-2.0.0.md) · [Install guide](docs/INSTALL.md) · [Shortcuts](docs/SHORTCUTS.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Discord](https://discord.gg/5jXv7NRj3Q)
+[Download WinlestiaSetup.exe](https://github.com/lilidoxdev/winlestia/releases/latest) · [2.1.0 release notes](docs/RELEASE-NOTES-2.1.0.md) · [Install guide](docs/INSTALL.md) · [Shortcuts](docs/SHORTCUTS.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Discord](https://discord.gg/5jXv7NRj3Q)
 
 </div>
 
@@ -20,7 +20,7 @@ Winlestia replaces the surface of Windows 11 (taskbar, panels, launcher), not th
 glass panels and desktop widgets (Winjets) sit on top of your normal desktop. Your files, windows and wallpaper stay where they are.
 
 It is a port of [Caelestia](https://github.com/caelestia-dots/shell), its visual reference. The interface uses Qt Quick, and a .NET 8 service
-handles the Windows side. The current version is 2.0.0.
+handles the Windows side. The current version is 2.1.0.
 
 <img src="docs/illustrations/v2-desktop.webp" alt="Winlestia desktop with the dashboard open, the dock, the bookmark rail and the social rail" width="100%">
 
@@ -36,6 +36,12 @@ the blurred wallpaper, not the window behind them. Classic uses the blur provide
 
 The optional terminal integration applies the same palette to Command Prompt (see the Terminal entry in [More](#more)).
 
+## AI companions
+
+New in 2.1: each AI app found on the PC (Codex, Claude, OpenCode, Antigravity, Cursor, Copilot, Grok) gets a small pixel character peeking over the open dock.
+Click it to bring it out, click again to open the app. Hover it to see what the app is doing and, for Codex and Claude, what is left of the 5-hour and weekly quotas. Its robot lives on the wallpaper (it reads, skates, chats with the others, takes a balloon or a boat), sits on the edge of any Winjet you drop it on, and leans in from the left edge of the screen to
+tell you when a task is done or a question is waiting. Everything is read from local files; turn it off in Settings > AI.
+
 ## Demo
 
 <img src="docs/media/demo-preview.webp" alt="Winlestia demo: desktop, Winjets, wallpaper switcher, other wallpapers and lock screen" width="100%">
@@ -43,18 +49,28 @@ The optional terminal integration applies the same palette to Command Prompt (se
 The interface images on this page show the real Winlestia interface and the real Winlestia Files, rendered with demonstration data; the wallpaper
 and the blur are recomposed (see [docs/illustrations](docs/illustrations/README.md)).
 
+## What is new in 2.1
+
+- **Settings**: rebuilt, with a home page, twelve pages and previews drawn from your wallpaper.
+- **Alt+Tab**: Winlestia's own window switcher, with a large preview of the selected window.
+- **Dock editor** by drag and drop, and a **guided tour** where you make the real gestures.
+- **AI companions** for the AI apps found on the PC.
+- **Small screens** and high display scales: panels, settings and widgets use the available space.
+
+Details: [release notes](docs/RELEASE-NOTES-2.1.0.md).
+
 ## What is new in 2.0
 
-- **Glass**: a new material for panels, docks, menus and desktop cards, computed from the wallpaper. Four styles in Settings > Personalisation: Profond (default), Givré, Clair and Classique.
+- **Glass**: a new material for panels, docks, menus and desktop cards, computed from the wallpaper. Four styles in Settings > Appearance: Profond (default), Givré, Clair and Classique.
 - **Windows key**: on its own it now opens the search palette, fullscreen included. Settings offers other targets, or leaves the key to Windows.
 - **Search**: tolerates typos in app names, opens typed paths, `shell:` folders and web addresses, runs Windows commands like Win+R.
 - **Winlestia Files**: rebuilt, with a home page, several views, filters, preview and details panes, dual pane, batch rename, undo and read-only ZIP browsing. It also takes over ZIP archives and "Show in folder".
 - **Phone link** (LocalSend, off by default) and **music recognition** (Ctrl+Alt+M).
 - **Clock**: a click on the dock clock sets the Windows date and time (one Windows permission prompt per change).
 - **Accessibility and power use**: keyboard control and screen reader names for controls; far fewer timers and polls at rest.
-- **Updates**: Settings > General checks for a new version when you click, and opens the official release page.
+- **Updates**: Settings > System checks for a new version when you click, and opens the official release page.
 
-Full list: [CHANGELOG.md](CHANGELOG.md) (in French) and [release notes](docs/RELEASE-NOTES-2.0.0.md). Earlier versions: [1.0.4](docs/RELEASE-NOTES-1.0.4.md), [1.0.3](docs/RELEASE-NOTES-1.0.3.md), [1.0](docs/RELEASE-NOTES-1.0.md).
+Full list: [CHANGELOG.md](CHANGELOG.md) (in French) and [2.0.0 release notes](docs/RELEASE-NOTES-2.0.0.md). Earlier versions: [1.0.4](docs/RELEASE-NOTES-1.0.4.md), [1.0.3](docs/RELEASE-NOTES-1.0.3.md), [1.0](docs/RELEASE-NOTES-1.0.md).
 
 ## Feature tour
 
@@ -64,7 +80,7 @@ A dock instead of the Windows taskbar, with window previews on hover and a virtu
 with the mouse wheel when it overflows. It auto-hides: it slides away about 0.45 s after the pointer leaves it, and appears when the pointer
 reaches the bottom edge of the screen. A click on the clock opens the date and time panel.
 
-With "Hide the taskbar" unchecked, the dock is a static full-width bar that reserves the bottom edge of the screen (it becomes the floating dock in fullscreen). The dock size (75 to 150 %) is set in Settings > Docks and panels, with a live preview. Open apps keep a stable order, jump lists appear in app menus, and the Windows notification area is always in the dock. Files dropped on an app open with it.
+With "Hide the taskbar" unchecked, the dock is a static full-width bar that reserves the bottom edge of the screen (it becomes the floating dock in fullscreen). The dock size (75 to 150 %) is set in Settings > Dock, with a live preview. Open apps keep a stable order, jump lists appear in app menus, and the Windows notification area is always in the dock. Files dropped on an app open with it.
 
 <img src="docs/illustrations/v2-dock.webp" alt="The Winlestia dock with pinned apps, running indicators and status icons" width="100%">
 
@@ -72,7 +88,7 @@ With "Hide the taskbar" unchecked, the dock is a static full-width bar that rese
 
 Optional battery indicator for connected Bluetooth and XInput devices (headset, gamepad, mouse, keyboard), next to the clock: one icon, gauge
 and percentage per device, in the error colour at 20 % or less. Hovering shows the name and state, clicking opens the Controls panel.
-Settings > Docks and panels > Icon bar turns it off and chooses which paired devices appear, and their type.
+Settings > Dock turns it off and chooses which paired devices appear, and their type.
 
 ### Control center and social rail
 
@@ -93,22 +109,21 @@ see [Winjets: editing and custom packages](#winjets-editing-and-custom-packages)
 
 ### Personalization and settings
 
-Settings has a search field: a result opens its page and highlights the row. The Personalisation page (Appearance and Interface merged) has five
-sections: Colours, Motion, Borders and frame, Desktop, Top panel. Each option shows a live preview drawn from the wallpaper palette and a one-sentence
-help text. Pages: Personalisation, Docks and panels, Keyboard shortcuts, Media and audio, Apps, bookmarks
-and links, Files and Windows, General, Winjets, Lock.
+Settings has a home page and twelve pages: Appearance, Dock, Panels, AI, Desktop and Winjets, Windows, Shortcuts, Sound and media, Notifications,
+Phone, Lock, System. Options come with a preview drawn from the wallpaper; the rarely used ones are under "Advanced". The search field opens the
+right page and highlights the row.
 
-<img src="docs/illustrations/v2-settings-glass.webp" alt="Customization settings with the glass styles, animations and window edges" width="70%">
+<img src="docs/illustrations/v2-settings-glass.webp" alt="Appearance page of the settings with theme, material, transparency, size and animations" width="70%">
 
 <img src="docs/illustrations/v2-glass-styles.webp" alt="The control center in the four glass styles: Light, Frosted, Deep and Classic" width="70%">
 
-- **Docks and panels**: the dock, the bookmarks panel (left edge) and the social networks panel (right edge) can each be hidden. Hiding the dock
+- **Dock** and **Panels**: the dock, the bookmarks panel (left edge) and the social networks panel (right edge) can each be hidden. Hiding the dock
   while it replaces the Windows taskbar gives the Windows taskbar back, so there is always one bar.
-- **Keyboard shortcuts**: every global shortcut in one page, grouped. "Modifier" opens a recorder that accepts multi-key chords; a combination reserved by Windows or
+- **Shortcuts**: every global shortcut in one page, grouped. "Modifier" opens a recorder that accepts multi-key chords; a combination reserved by Windows or
   already used by another action is refused with the reason (the conflicting action is named). Fixed shortcuts (backup dashboard shortcut, desktop rescue, tiling keys, dictation
   key) show why they cannot be changed here. A shortcut that another application already holds at start-up is flagged "Inactif".
-- **Apps, bookmarks and links**: detected browsers are listed with their logos; the favourites size (32 to 72 px) shows a live preview.
-- **Personalisation**: the top panel can switch tab on hover and close when the pointer leaves it. In fullscreen it opens after a 0.5 s hold on the top edge.
+- **Browser and favourites** (Panels): detected browsers are listed with their logos; the favourites size (32 to 72 px) shows a live preview.
+- **Top panel** (Panels): it can switch tab on hover and close when the pointer leaves it. In fullscreen it opens after a 0.5 s hold on the top edge.
 - **Opening Settings**: **Win+Alt+S** (reassignable), the tray icon menu ("Paramètres de Winlestia"), or `winlestia panel settings` from a terminal.
 - Also in Settings: screen frame, accent border on windows, desktop logo, quiet mode (dock and OSD hidden during fullscreen), on-screen
   indicators for volume, brightness and microphone, and optional automatic tiling (off by default; Ctrl+Alt+arrows).
@@ -128,6 +143,12 @@ Press **Ctrl+Alt+L**.
 ### Window overview
 
 Press **Win+Alt+Tab** (Win+Alt+V if Windows refuses it).
+
+### Alt+Tab
+
+Winlestia replaces the Windows Alt+Tab with its own switcher, with live thumbnails. The keys are the same; see [Shortcuts](docs/SHORTCUTS.md#alttab). The option "Winlestia Alt+Tab" on the Shortcuts page of Settings turns it off.
+
+<img src="docs/illustrations/v2-alttab.webp" alt="Alt+Tab: the selected window shown large, with a strip of all windows below" width="100%">
 
 ### Push-to-talk dictation
 
@@ -298,7 +319,7 @@ After installing, move the pointer to the bottom edge of the screen to reveal th
 
 ### Update from 1.0.x
 
-1.0.4 and earlier have no built-in update: download the 2.0.0 installer and run it over the existing install. It closes the running shell, moves the previous program folders to a backup and keeps your settings (`%LOCALAPPDATA%\Panneaux`). The Windows key then opens the search palette instead of the Start menu; change this in Settings if you prefer.
+1.0.4 and earlier have no built-in update: download the 2.1.0 installer and run it over the existing install. It closes the running shell, moves the previous program folders to a backup and keeps your settings (`%LOCALAPPDATA%\Panneaux`). The Windows key then opens the search palette instead of the Start menu; change this in Settings if you prefer.
 
 ### Go back to 1.0.x
 

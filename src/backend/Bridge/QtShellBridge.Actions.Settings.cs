@@ -234,6 +234,10 @@ internal sealed partial class QtShellBridge
                 Store.State.WinKeyTarget = global::PanneauxGlass.WinKeyTarget.Normalize(Text(c.Args, "value"));
                 owner.SyncWindowsKey();
                 break;
+            case "altTab":
+                Store.State.AltTab = Flag(c.Args, "enabled");
+                owner.SyncWindowsKey();
+                break;
             case "desktopIndicator":
                 Store.State.DesktopIndicator = Flag(c.Args, "enabled");
                 break;
@@ -283,7 +287,8 @@ internal sealed partial class QtShellBridge
                     FilesPreload.Start();
                 break;
             case "reducedEffects":
-                Store.State.ReducedEffects = Flag(c.Args, "enabled");
+                // Sans « enabled » : retour au choix automatique (remise par défaut).
+                Store.State.ReducedEffects = c.Args.TryGetProperty("enabled", out _) ? Flag(c.Args, "enabled") : null;
                 owner.SetTheme(Store.State.Theme);
                 break;
             case "topActivationMargin":

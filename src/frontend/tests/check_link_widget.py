@@ -19,7 +19,7 @@ PKG = HERE.parent / 'winjets' / 'builtin' / 'winlestia.telephone'
 files = {
     'widget': PKG / 'widget.json',
     'prompt': QML / 'LinkPairPrompt.qml',
-    'page': QML / 'settings' / 'PageLink.qml',
+    'page': QML / 'settings' / 'v25' / 'PageTelephone.qml',
     'dock': QML / 'Dock.qml',
     'renderer': QML / 'winjets' / 'WinjetRenderer.qml',
     'main': QML / 'Main.qml',
@@ -77,7 +77,7 @@ checks['mainLoadsOnIncoming'] = 'hasIncoming' in text['main']
 checks['promptName'] = 'incoming?.name' in text['prompt']
 checks['promptLoadedByMain'] = 'LinkPairPrompt' in text['main'] and 'Bridge.link.hasIncoming' in text['main']
 checks['dockDrop'] = 'dockLinkDrop' in text['dock'] and 'Envoyer à' in text['dock'] and 'linkTools.sendFiles' in text['dock']
-checks['settingsPage'] = all(k in text['page'] for k in ('linkSetEnabled', 'linkUnpair', 'Oublier', 'linkNameField', 'pickFolder'))
+checks['settingsPage'] = all(k in text['page'] for k in ('linkSetEnabled', 'linkUnpair', 'Oublier', 'linkDeviceName', 'pickFolder'))
 
 phone = {'id': 'a', 'name': 'Pixel 8', 'paired': True, 'reachable': True, 'protocol': 'localsend'}
 found = {'id': 'b', 'name': 'iPhone', 'paired': False, 'reachable': True, 'protocol': 'localsend'}

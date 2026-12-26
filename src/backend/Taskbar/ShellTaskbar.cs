@@ -148,11 +148,19 @@ internal sealed class ShellTaskbar : IDisposable
     // Le hook de la touche Windows vit hors d'Enable/Disable : il suit la préférence WinKeyTarget (shell Qt) ou la barre remplacée.
     // Copie de la cible lue par le thread du hook : il ne touche jamais à Store.State.
     volatile string winKeyTarget = WinKeyTarget.None;
+    volatile bool altTabOn;
+    internal void EndAltTab(bool abort = false) => windowsKey?.EndAltTab(abort);
+    internal void AltTabClosing() => windowsKey?.AltTabClosing();
+    internal long[] RecentWindows() => windowsKey?.RecentWindows() ?? Array.Empty<long>();
     internal void SyncWindowsKey()
     {
         winKeyTarget = WinKeyTarget.Normalize(Store.State.WinKeyTarget);
+        altTabOn = owner.QtShell != null && Store.State.AltTab;
+        if (!altTabOn)
+            EndAltTab(true);
         bool want = !disposed && (enabled || (owner.QtShell != null
-            && (WinKeyTarget.Normalize(Store.State.WinKeyTarget) != WinKeyTarget.None || Store.State.FilesDefaultHandler)));
+            && (WinKeyTarget.Normalize(Store.State.WinKeyTarget) != WinKeyTarget.None || Store.State.FilesDefaultHandler
+                || Store.State.AltTab)));
         if (want == (windowsKey != null))
             return;
         if (!want)
@@ -167,7 +175,10 @@ internal sealed class ShellTaskbar : IDisposable
             windowsKey = new WindowsDockKey(RevealDock, () => WinKeyTarget.PassThrough(winKeyTarget,
                 owner.QtShell?.InterfaceResponsive ?? true),
                 // Plein écran : le hook laisse passer les accords, Win+E compris.
-                () => FilesRouting.UsableCached() && FullscreenWatcher.Current.Length == 0, FilesDefaultHandler.Open);
+                () => FilesRouting.UsableCached() && FullscreenWatcher.Current.Length == 0, FilesDefaultHandler.Open,
+                owner.QtShell == null ? null : new AltTabHook(
+                    () => altTabOn && owner.QtShell is { InterfaceResponsive: true, AltTabBlocked: false },
+                    command => owner.QtShell?.OnAltTab(command)));
         }
         catch (Exception ex) { Store.Log("Touche Windows : " + ex.Message); }
     }

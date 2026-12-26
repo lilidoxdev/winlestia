@@ -84,7 +84,7 @@ IconTextButton {
                     spacing: Appearance.px(10)
                     StyledText {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        text: qsTr("Appuyez sur une touche…")
+                        text: qsTr("Appuie sur une touche…")
                         font.pointSize: Appearance.font.size.larger
                     }
                     StyledText {

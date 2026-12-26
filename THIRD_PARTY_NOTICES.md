@@ -31,3 +31,8 @@ Les sources modifiées du frontend et du backend sont présentes à côté des e
 - **Material Color Utilities 0.2.6**, Ruurd Bijlsma et Google Material Foundation : Apache 2.0, liaison Python/C++ des algorithmes Material You. https://pypi.org/project/material-color-utilities/ ; licences dans `licenses/MaterialColorUtilities/`.
 - **NumPy 2.5.4** : BSD et notices des bibliothèques embarquées, `licenses/NumPy/`. https://numpy.org/ .
 - **Pillow 13.0.0** : HPND et notices des codecs, `licenses/Pillow/`. https://python-pillow.org/ .
+- **Lobe Icons 1.107.0**, LobeHub : MIT, tracés des logos de `src/frontend/assets/marques/` (Codex, Claude, OpenCode, Antigravity, Cursor, Copilot, Grok), posés sur des pastilles rondes. https://github.com/lobehub/lobe-icons ; licence dans `licenses/LobeIcons/`.
+
+## Marques
+
+Les noms et logos des services affichés (Discord, Telegram, Snapchat, Instagram, WhatsApp, Gmail, Codex, Claude, OpenCode, Antigravity, Cursor, Copilot, Grok) appartiennent à leurs propriétaires respectifs. Ils servent seulement à identifier l'application concernée. Winlestia n'est ni affilié à ces entreprises, ni approuvé par elles.

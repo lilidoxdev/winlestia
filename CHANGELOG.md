@@ -2,6 +2,43 @@
 
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Les notes de chaque version sont aussi publiées sur la page GitHub Releases. Les entrées 0.9.0 et antérieures sont conservées dans la langue où elles ont été écrites.
 
+## 2.1.0 — 2026-12-26
+
+### Alt+Tab
+- Vue « Scène » : la fenêtre choisie en grand sur le fond d'écran flouté, son titre, puis la bande de toutes les fenêtres ; fond et cartes opaques avec tous les styles de verre.
+- Alt+Tab ouvre le sélecteur de Winlestia à la place de celui de Windows : miniatures en direct, Maj+Tab, flèches, Suppr, Échap, Ctrl+Alt+Tab pour le garder ouvert.
+- Activé par défaut ; réglage « Alt+Tab de Winlestia » sur la page Raccourcis. Windows garde le sien en plein écran, devant une fenêtre élevée et avec AltGr.
+
+### Visite guidée
+- Refaite de zéro : une scène plein écran, sans voile ni carte, sous le dock, les rails et le tableau de bord. Tu fais le vrai geste, la visite le reconnaît et explique.
+- Plus de lutte pour le premier plan quand un panneau s'ouvre. Si une autre application passe devant, une pastille « Reprendre la visite » apparaît.
+- Les fonctions désactivées dans les réglages sont retirées du parcours, et les raccourcis affichés sont les tiens.
+- Choix d'un fond parmi quelques vrais fonds, appliqué seulement avec « Utiliser ce fond ».
+- Après un verrouillage ou un plein écran, la visite reprend à la même étape. En cas d'erreur, elle ne se relance plus en boucle.
+
+### Réglages
+- Refaits en entier : douze pages et un accueil, avec des aperçus dessinés à partir de ton fond d'écran, des vraies icônes et peu de texte. Les options rares sont rangées dans « Avancé ».
+- L'éditeur du Dock montre la barre, le tiroir et les boutons cachés, et se règle en glissant.
+- La recherche ouvre la bonne page et met la ligne en évidence.
+
+### Compagnons IA
+- Compagnons IA : un personnage en pixels par application IA présente sur le PC (Codex, Claude, OpenCode, Antigravity, Cursor, Copilot, Grok), caché derrière le dock ouvert, tête et mains au-dessus de la corbeille, des fichiers et de la recherche. Un clic le fait sortir en entier, un second ouvre son application. Au survol, une bulle donne l'état, ce qui reste du quota sur 5 h et sur la semaine, et l'heure de recharge.
+- Robots sur le bureau : le robot de chaque application se promène sur le fond d'écran, à distance des autres, et travaille quand elle travaille. Quand une tâche est finie ou qu'une question attend, il surgit du bord gauche de l'écran, penché, au ras du contour de Winlestia s'il est activé, avec une bulle à sa couleur, puis retourne sur le fond d'écran. Tailles proportionnelles à l'écran. Clic droit sur un personnage : ouvrir l'application, envoyer ou rappeler le robot, ne plus suivre.
+- Vie sur le bureau : les robots restent sur le fond d'écran tant qu'on ne les range pas dans le dock. Ils marchent, font du skate, lisent, boivent un café, jouent de la guitare, discutent à deux, se font des passes, partent en montgolfière ou en bateau. Un seul trajet en montgolfière, en bateau ou match à la fois. Les animations s'arrêtent quand une fenêtre les cache, en plein écran et en votre absence. Les robots gardent leurs distances avec les bords de l'écran. Pour en déplacer un : appuyer dessus et bouger la souris ; lâché trop près d'un bord, il revient vers l'intérieur.
+- Robots et Winjets : un robot lâché tombe, rebondit et se pose sur le Winjet qu'il rencontre. Il s'y assied au bord, les pieds dans le vide, suit le Winjet déplacé, tombe s'il est retiré, et y revient après un message ou un redémarrage. Lancé contre un bord de l'écran, il rebondit.
+- Bulle d'OpenCode : réponses et jetons du jour et sur 7 jours, et heure de retour quand la limite gratuite est atteinte.
+- Réglages > IA : activer les compagnons et choisir les applications suivies.
+
+### Corrections
+- Petits écrans et grandes échelles d'affichage : panneaux, réglages et widgets prennent la place disponible, sans grand vide ni contenu coupé.
+- Tableau de bord, dictée et recherche des réglages : contenu adapté aux petits écrans et aux grandes échelles d'affichage.
+- Menu du dock > Arrêter l’application : la confirmation remplace le menu au lieu de s’afficher par-dessus en transparence. Les autres boîtes de confirmation ont un fond opaque.
+
+### Limites
+- Alt+Tab ne montre que les fenêtres du bureau virtuel en cours.
+- Les quotas sont lus dans les fichiers locaux des applications, sans connexion à un compte. Seuls Codex et Claude les y écrivent ; celui de Claude date du dernier relevé de son application.
+- Copilot et Grok : présence seulement. Pour certaines demandes d'autorisation, aucune trace locale ne permet de prévenir.
+
 ## 2.0.0 — 2026-12-25
 
 Version majeure après la 1.0.4. L'installateur n'est pas signé : SmartScreen affiche « éditeur inconnu ». La 1.0.4 n'a pas de mise à jour intégrée : téléchargez l'installateur et lancez-le par-dessus l'installation existante.

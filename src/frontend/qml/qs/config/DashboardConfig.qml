@@ -19,8 +19,8 @@ JsonObject {
         readonly property int mediaProgressThickness: Math.max(1, Math.round(8 * scale))
         readonly property int resourceProgessThickness: Math.max(1, Math.round(10 * scale))
         readonly property int weatherWidth: Math.round(250 * scale)
-        readonly property int mediaCoverArtSize: Math.round(150 * scale)
-        readonly property int mediaVisualiserSize: Math.round(80 * scale)
-        readonly property int resourceSize: Math.round(200 * scale)
+        readonly property int mediaCoverArtSize: Math.round(230 * scale)
+        readonly property int mediaVisualiserSize: Math.round(60 * scale)
+        readonly property int resourceSize: Math.round(250 * scale)
     }
 }

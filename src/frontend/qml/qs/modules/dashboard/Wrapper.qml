@@ -41,6 +41,8 @@ Item {
 
     // Width the host can give the drawer (0 = unconstrained); panes scale down to fit, see Content.
     property real maxWidth: 0
+    // Height the host can give the drawer (0 = unconstrained).
+    property real maxHeight: 0
     // Narrowest drawer width the content can shrink to; the host uses it to decide when to stop shrinking.
     readonly property real minWidth: content.item?.minWidth ?? 0
     // Drawer width at scale 1, independent of maxWidth.
@@ -83,6 +85,7 @@ Item {
             state: root.dashState
             facePicker: root.facePicker
             availableWidth: root.maxWidth
+            availableHeight: root.maxHeight
         }
     }
 }

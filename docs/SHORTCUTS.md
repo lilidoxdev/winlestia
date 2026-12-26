@@ -14,8 +14,15 @@ Everything below was checked against the source (`src/backend/GlobalShortcut.cs`
 | Ctrl+F8 | Keep the active window on top (pin) | Yes |
 | Win+Alt+W | Wallpaper switcher. If Windows refuses the combination, Ctrl+Alt+W is the fallback | Yes |
 | Win+Alt+Tab | Window overview: live thumbnails of the open windows. If Windows refuses the combination, Win+Alt+V is the fallback | No |
+| Alt+Tab | Winlestia window switcher, replacing the Windows one. Turn it off on the Keyboard shortcuts page to get Windows' back | No |
 | Ctrl+Alt+Backspace | Emergency rescue (see [TROUBLESHOOTING.md](TROUBLESHOOTING.md)) | No, reserved |
 | Hold AltGr | Push-to-talk dictation. Off by default, enable it in Settings; the key is chosen in Settings, Media and audio, not on the Keyboard shortcuts page | Set elsewhere |
+
+## Alt+Tab
+
+Hold Alt and press Tab to move through the windows of the current virtual desktop, Shift+Tab to go back, arrows to move around, Delete to close the selected window, Esc to cancel. Releasing Alt switches to the selection; a quick tap returns to the previous window without showing anything. Ctrl+Alt+Tab keeps the switcher open (Enter, Space or a click to choose, Esc to close).
+
+Windows' own Alt+Tab stays in charge when the setting is off, when a fullscreen app or an elevated window is in front, while the Win key is held, with AltGr, and while the Winlestia interface is not responding. It also returns if Winlestia exits.
 
 ## The dock
 

@@ -13,6 +13,9 @@ internal sealed partial class Coordinator : IBridgeOwner
 
     void IBridgeOwner.SyncTray() => SyncTray();
     void IBridgeOwner.SyncWindowsKey() => controller.Dispatcher.BeginInvoke(() => taskbar?.SyncWindowsKey());
+    void IBridgeOwner.EndAltTab() => controller.Dispatcher.BeginInvoke(() => taskbar?.EndAltTab());
+    void IBridgeOwner.AltTabClosing() => taskbar?.AltTabClosing();
+    long[] IBridgeOwner.RecentWindows() => taskbar?.RecentWindows() ?? System.Array.Empty<long>();
     void IBridgeOwner.SetTheme(string id) => SetTheme(id);
     void IBridgeOwner.SetTaskbar(bool enabled) => SetTaskbar(enabled);
     void IBridgeOwner.SuspendTaskbar() => SuspendTaskbar();

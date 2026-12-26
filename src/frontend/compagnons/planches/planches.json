@@ -1,0 +1,170 @@
+{
+ "assis": {
+  "n": 28,
+  "fps": 14,
+  "cols": 8,
+  "rows": 4
+ },
+ "atterrit": {
+  "n": 10,
+  "fps": 20,
+  "cols": 8,
+  "rows": 2
+ },
+ "attrape": {
+  "n": 16,
+  "fps": 16,
+  "cols": 8,
+  "rows": 2
+ },
+ "cafe": {
+  "n": 32,
+  "fps": 12,
+  "cols": 8,
+  "rows": 4
+ },
+ "coucou": {
+  "n": 24,
+  "fps": 16,
+  "cols": 8,
+  "rows": 3
+ },
+ "danse": {
+  "n": 24,
+  "fps": 18,
+  "cols": 8,
+  "rows": 3
+ },
+ "dort": {
+  "n": 32,
+  "fps": 10,
+  "cols": 8,
+  "rows": 4
+ },
+ "droite": {
+  "n": 16,
+  "fps": 18,
+  "cols": 8,
+  "rows": 2
+ },
+ "ecoute_d": {
+  "n": 20,
+  "fps": 12,
+  "cols": 8,
+  "rows": 3
+ },
+ "ecoute_g": {
+  "n": 20,
+  "fps": 12,
+  "cols": 8,
+  "rows": 3
+ },
+ "equilibre": {
+  "n": 18,
+  "fps": 20,
+  "cols": 8,
+  "rows": 3
+ },
+ "fini": {
+  "n": 28,
+  "fps": 18,
+  "cols": 8,
+  "rows": 4
+ },
+ "gauche": {
+  "n": 16,
+  "fps": 18,
+  "cols": 8,
+  "rows": 2
+ },
+ "guitare": {
+  "n": 24,
+  "fps": 16,
+  "cols": 8,
+  "rows": 3
+ },
+ "jongle": {
+  "n": 24,
+  "fps": 18,
+  "cols": 8,
+  "rows": 3
+ },
+ "lit": {
+  "n": 28,
+  "fps": 12,
+  "cols": 8,
+  "rows": 4
+ },
+ "parle_d": {
+  "n": 20,
+  "fps": 14,
+  "cols": 8,
+  "rows": 3
+ },
+ "parle_g": {
+  "n": 20,
+  "fps": 14,
+  "cols": 8,
+  "rows": 3
+ },
+ "perche": {
+  "n": 36,
+  "fps": 14,
+  "cols": 8,
+  "rows": 5
+ },
+ "question": {
+  "n": 28,
+  "fps": 14,
+  "cols": 8,
+  "rows": 4
+ },
+ "repare": {
+  "n": 24,
+  "fps": 18,
+  "cols": 8,
+  "rows": 3
+ },
+ "repos": {
+  "n": 32,
+  "fps": 14,
+  "cols": 8,
+  "rows": 4
+ },
+ "skate_d": {
+  "n": 16,
+  "fps": 14,
+  "cols": 8,
+  "rows": 2
+ },
+ "skate_g": {
+  "n": 16,
+  "fps": 14,
+  "cols": 8,
+  "rows": 2
+ },
+ "tire_d": {
+  "n": 12,
+  "fps": 20,
+  "cols": 8,
+  "rows": 2
+ },
+ "tire_g": {
+  "n": 12,
+  "fps": 20,
+  "cols": 8,
+  "rows": 2
+ },
+ "travail": {
+  "n": 16,
+  "fps": 14,
+  "cols": 8,
+  "rows": 2
+ },
+ "vole": {
+  "n": 12,
+  "fps": 20,
+  "cols": 8,
+  "rows": 2
+ }
+}

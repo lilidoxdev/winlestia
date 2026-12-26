@@ -52,6 +52,10 @@ internal sealed class StubOwner : IBridgeOwner
     public IIconSource Icons => IconsStub;
     public bool TaskbarEnabled => Taskbar;
     public void SyncTray() { }
+    internal bool RecentWindowsFails;
+    public long[] RecentWindows() => RecentWindowsFails ? throw new InvalidOperationException("liste") : Array.Empty<long>();
+    public void EndAltTab() => Calls.Add("EndAltTab");
+    public void AltTabClosing() => Calls.Add("AltTabClosing");
     public void SetTheme(string id) => Calls.Add("SetTheme:" + id);
     public void SetTaskbar(bool enabled) => Calls.Add("SetTaskbar:" + enabled);
     public void SuspendTaskbar() => Calls.Add("SuspendTaskbar");

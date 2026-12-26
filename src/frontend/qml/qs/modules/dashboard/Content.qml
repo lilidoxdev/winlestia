@@ -22,7 +22,11 @@ Item {
     // Largeur que l'hôte peut donner au tiroir (0 = sans contrainte). Les volets gardent leur mise en page naturelle et la
     // vue entière est mise à l'échelle uniformément, jamais sous minScale (en dessous, l'hôte cesse de rétrécir).
     property real availableWidth: 0
+    // Hauteur que l'hôte peut donner au tiroir (0 = sans contrainte).
+    property real availableHeight: 0
     readonly property real minScale: 0.7
+    // Tout ce qui entoure les volets (onglets et marges) : indépendant de l'échelle, donc sans boucle de liaison.
+    readonly property real chromeHeight: tabs.implicitHeight + tabs.anchors.topMargin + viewWrapper.anchors.margins * 2
     // La base d'échelle suit paneMaxWidth par un court glissement : un volet plus large mesuré tard adoucit l'échelle au lieu de la
     // faire sauter ;
     // les changements d'availableWidth dus au rail s'appliquent immédiatement.
@@ -33,15 +37,18 @@ Item {
             duration: Appearance.anim.durations.small
         }
     }
-    readonly property real viewScale: availableWidth > 0
-        ? Math.max(minScale, Math.min(1, (availableWidth - viewWrapper.anchors.margins * 2) / scaleBasis)) : 1
+    readonly property real viewScale: Math.max(minScale, Math.min(1,
+        availableWidth > 0 ? (availableWidth - viewWrapper.anchors.margins * 2) / scaleBasis : 1,
+        availableHeight > 0 ? (availableHeight - chromeHeight) / paneMaxHeight : 1))
     readonly property real minWidth: paneMaxWidth * minScale + viewWrapper.anchors.margins * 2
     // Largeur du tiroir hors échelle (indépendante de l'échelle : l'hôte calcule le recouvrement sans boucle de liaison).
     readonly property real naturalWidth: paneMaxWidth + viewWrapper.anchors.margins * 2
 
-    // Taille fixe du contenu du tiroir : maximum des volets, ne fait que croître (à la première mesure d'un volet).
-    property real paneMaxWidth: Math.round(966 * Appearance.ui)
-    property real paneMaxHeight: Math.round(450 * Appearance.ui)
+    // Cellule commune à tous les onglets : maximum des tailles ACTUELLES des volets (avec un minimum) ; elle peut redescendre.
+    readonly property real paneMaxWidth: Math.max(Math.round(966 * Appearance.ui), dashPane.cachedWidth, mediaPane.cachedWidth,
+        perfPane.cachedWidth, spacesPane.cachedWidth)
+    readonly property real paneMaxHeight: Math.max(Math.round(450 * Appearance.ui), dashPane.cachedHeight, mediaPane.cachedHeight,
+        perfPane.cachedHeight, spacesPane.cachedHeight)
 
     // Vrai pendant le glissement d'onglet ; Wrapper s'en sert pour n'activer sa couche hors écran qu'alors.
     readonly property bool animating: slide.running
@@ -186,6 +193,7 @@ Item {
                 id: row
 
                 Pane {
+                    id: dashPane
                     paneIndex: 0
                     sourceComponent: Dash {
                         visibilities: root.visibilities
@@ -195,6 +203,7 @@ Item {
                 }
 
                 Pane {
+                    id: mediaPane
                     paneIndex: 1
                     sourceComponent: Media {
                         visibilities: root.visibilities
@@ -202,11 +211,13 @@ Item {
                 }
 
                 Pane {
+                    id: perfPane
                     paneIndex: 2
                     sourceComponent: Performance {}
                 }
 
                 Pane {
+                    id: spacesPane
                     paneIndex: 3
                     sourceComponent: Workspaces {
                         tabActive: root.state.currentTab === 3
@@ -251,10 +262,6 @@ Item {
         // Début de la cellule du panneau (x inclut la marge de centrage).
         readonly property real cellX: x - Layout.leftMargin
 
-        onCachedWidthChanged: if (cachedWidth > root.paneMaxWidth)
-            root.paneMaxWidth = cachedWidth
-        onCachedHeightChanged: if (cachedHeight > root.paneMaxHeight)
-            root.paneMaxHeight = cachedHeight
         asynchronous: paneIndex > 0
         active: false
 

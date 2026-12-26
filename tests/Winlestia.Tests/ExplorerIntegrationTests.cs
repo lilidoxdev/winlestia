@@ -49,11 +49,12 @@ public class ExplorerIntegrationTests
                 fixture.Close();
             }
             string red = Path.Combine(root, "red.ico"), blue = Path.Combine(root, "blue.ico");
-            t.GetMethod("DrawIcon", sf).Invoke(null, new object[] { red, "#fa3c5b", "document" });
-            t.GetMethod("DrawIcon", sf).Invoke(null, new object[] { blue, "#60a5fa", "download" });
+            var draw = t.GetMethod("DrawIcon", sf, new[] { typeof(string), typeof(string), typeof(string) });
+            draw.Invoke(null, new object[] { red, "#fa3c5b", "document" });
+            draw.Invoke(null, new object[] { blue, "#60a5fa", "download" });
             using (var icon = new System.Drawing.Icon(red))
             {
-                Assert.True(icon.Width > 0 && File.ReadAllBytes(red)[4] == 6, "icoIsValidAndMultiResolution");
+                Assert.True(icon.Width > 0 && File.ReadAllBytes(red)[4] == 12, "icoIsValidAndMultiResolution");
             }
             Assert.True(!File.ReadAllBytes(red).SequenceEqual(File.ReadAllBytes(blue)), "paletteChangesIconPixels");
             Store.State.ExplorerTheme = true;

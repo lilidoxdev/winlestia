@@ -37,6 +37,15 @@ internal interface IBridgeOwner
     void SyncWindowsKey()
     {
     }
+    // Alt+Tab : rendre le clavier après une fin de session venue d'ailleurs, et ordre de récence des fenêtres.
+    void EndAltTab()
+    {
+    }
+    long[] RecentWindows() => System.Array.Empty<long>();
+    // Une fermeture part de la vue : le premier plan qui bouge ensuite ne congédie pas le mode persistant.
+    void AltTabClosing()
+    {
+    }
     void SuspendTaskbar();
     void RestoreDesktopIcons();
     void ApplyClipboardSettings();

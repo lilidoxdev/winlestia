@@ -132,7 +132,7 @@ internal sealed partial class ExplorerAppearance
             if (flushed)
                 Save(data);
             if (flushed)
-                Status = data.Count + " dossier(s) assorti(s), y compris les dossiers affichés.";
+                Status = ColoredFolders(data.Count, 0);
         }
     }
     string accent = "#afd4f0", background = "#101518", text = "#e5ebef", signature = "";

@@ -412,9 +412,8 @@ def child(job_file):
                      ('notes', 90, 254, 352, 352)]
             screen = app.primaryScreen().name()
             key = f'{screen}|{round(W / S)}x{round(H / S)}'
-                      'geometry': {'screen': key, 'x': x, 'y': y, 'w': w_, 'h': h_,
-                                   'nx': x * S / W, 'ny': y * S / H}}
-                'state': {},
+            items = [{'id': f'w-{n}', 'packageId': f'winlestia.{n}', 'hidden': False,
+                      'settings': {'city': 'Demo City'} if n == 'meteo' else {}, 'state': {},
                       'geometry': {'screen': key, 'x': x, 'y': y, 'w': w_, 'h': h_, 'nx': x * S / W, 'ny': y * S / H}}
                      for n, x, y, w_, h_ in boxes]
             data = {'w-systeme': {}, 'w-stockage': {}}
@@ -439,26 +438,6 @@ def child(job_file):
             QTimer.singleShot(900, lambda: [w.hide() for w in app.allWindows() if w.isVisible() and w.width() < 200 and w.x() > W / S / 2
                                             and w.y() > H / S / 2])
 
-        def glass_rows():
-            b.navigate('settings')
-            QTimer.singleShot(1200, lambda: b.navigate('settings:personalisation'))
-
-            def scroll():
-                stack = [b.top.contentItem()]
-                while stack:
-                    item = stack.pop()
-                    stack += item.childItems()
-                    if item.objectName().startswith('glassStyle-'):
-                        flick = item.parentItem()
-                        while flick is not None and not flick.inherits('QQuickFlickable'):
-                            flick = flick.parentItem()
-                        y = item.mapToItem(flick.property('contentItem'), QPointF(0, 0)).y()
-                        flick.setProperty('contentY', max(0, y - flick.height() * .55))
-                        return
-                rep['absent']['set_glass'] = 'glass style row not found'
-            QTimer.singleShot(2800, scroll)
-
-        table['set_glass'] = (glass_rows, 5000, (('top',), 60, 40))
         table['winjets'] = (widgets, 4000, None)
         table['lock'] = (lock, 3500, None)
         table['espace'] = (nav('workspace:apps'), 3500, (('top',), 60, 40))

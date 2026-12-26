@@ -192,7 +192,7 @@ internal static class ShortcutCatalog
         new("pin","Outils","Épingler au premier plan","global",true,"",2,0x77,"",Array.Empty<(uint,uint)>()),
         new("music","Outils","Reconnaître la musique","global",true,"",3,0x4D,"",Array.Empty<(uint,uint)>()),
         new("dictation","Outils","Dictée (touche maintenue)","global",false,
-            "Se règle dans Médias et audio › Dictée (touche maintenue).",0,
+            "Se règle dans Son et médias › Dictée (touche maintenue).",0,
             0,"",Array.Empty<(uint,uint)>()),
         new("rescue","Secours","Restaurer le bureau","global",false,
             "Réservé à la restauration du bureau : il doit fonctionner même si " +

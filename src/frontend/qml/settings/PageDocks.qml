@@ -12,6 +12,7 @@ ColumnLayout {
     id: page
 
     property var host
+    readonly property var link: typeof Compagnons === "undefined" ? null : Compagnons
     readonly property bool tiling: Bridge.settings.autoTile ?? false
     readonly property var exclusions: Bridge.settings.tileExclusions ?? []
 
@@ -156,6 +157,38 @@ ColumnLayout {
                     key: "dockFloating",
                     enabled: checked
                 })
+            }
+        }
+
+        SettingsRow {
+            rowId: "compagnons"
+            target: compagnonsSwitch
+
+            SettingsSwitch {
+                id: compagnonsSwitch
+
+                objectName: "compagnonsToggle"
+                value: page.link?.enabled ?? false
+                enabled: !!page.link
+                onToggled: page.link.setEnabled(checked)
+            }
+        }
+
+        SettingsRow {
+            rowId: "compagnonsChoix"
+            sub: true
+            below: true
+            shown: (page.link?.enabled ?? false) && Array.from(page.link.installed).length > 0
+
+            SettingsChips {
+                Layout.fillWidth: true
+                namePrefix: "compagnon_"
+                model: Array.from(page.link?.installed ?? []).map(a => ({
+                            label: a.name,
+                            value: a.key
+                        }))
+                current: Array.from(page.link?.activeKeys ?? [])
+                onChosen: value => page.link.setActive(value, !current.includes(value))
             }
         }
 

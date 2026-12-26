@@ -20,7 +20,6 @@ COVERED_QML = [
     'settings/OptionPreview.qml',
     'settings/SettingsIndex.qml',
     'Tutorial.qml',
-    'TutorialCard.qml',
     'KeyCap.qml',
     'settings/SystemPreview.qml',
     'settings/PagePreview.qml',

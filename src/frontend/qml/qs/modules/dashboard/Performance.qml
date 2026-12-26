@@ -17,7 +17,7 @@ RowLayout {
         return `${Math.ceil(Config.services.useFahrenheit ? temp * 1.8 + 32 : temp)}°${Config.services.useFahrenheit ? "F" : "C"}`;
     }
 
-    spacing: Appearance.spacing.large * 3
+    spacing: Appearance.spacing.large * 2
 
     // Hors écran ou pour un petit écart (< 4 %), la valeur s'applique sans animation.
     readonly property bool onScreen: (Bridge.window?.visible ?? false) && Bridge.window.pageMode === "dashboard"
@@ -110,7 +110,11 @@ RowLayout {
         property bool hasValue1: true
         readonly property real primaryMult: primary ? 1.2 : 1
 
-        readonly property real thickness: Config.dashboard.sizes.resourceProgessThickness * primaryMult
+        readonly property real thickness: Config.dashboard.sizes.resourceProgessThickness * primaryMult * 1.25
+        // Les textes suivent le diamètre des cadrans.
+        readonly property real textMult: primaryMult * 1.25
+        // Largeur utile à l'intérieur de l'arc : un texte trop long (russe, petite échelle) rétrécit au lieu de le couper.
+        readonly property real textRoom: (implicitWidth - thickness * 2) * 0.78
 
         property color fg1: Colours.palette.m3primary
         property color fg2: Colours.palette.m3onSurfaceVariant
@@ -128,7 +132,12 @@ RowLayout {
 
                 text: res.label1
                 color: Colours.palette.m3primary
-                font.pointSize: Appearance.font.size.extraLarge * res.primaryMult
+                font.pointSize: Appearance.font.size.extraLarge * res.textMult
+                width: Math.min(implicitWidth, res.textRoom)
+                horizontalAlignment: Text.AlignHCenter
+                fontSizeMode: Text.HorizontalFit
+                minimumPointSize: 6
+                elide: Text.ElideRight
             }
 
             StyledText {
@@ -136,7 +145,12 @@ RowLayout {
 
                 text: res.sublabel1
                 color: Colours.palette.m3onSurfaceVariant
-                font.pointSize: Appearance.font.size.smaller * res.primaryMult
+                font.pointSize: Appearance.font.size.smaller * res.textMult
+                width: Math.min(implicitWidth, res.textRoom)
+                horizontalAlignment: Text.AlignHCenter
+                fontSizeMode: Text.HorizontalFit
+                minimumPointSize: 6
+                elide: Text.ElideRight
             }
 
             // Seconde mesure sous la première, à l'intérieur du cadran : rien ne frôle l'arc.
@@ -146,7 +160,12 @@ RowLayout {
 
                 text: `${res.label2} · ${res.sublabel2}`
                 color: Colours.palette.m3onSurfaceVariant
-                font.pointSize: Appearance.font.size.small * res.primaryMult
+                font.pointSize: Appearance.font.size.small * res.textMult
+                width: Math.min(implicitWidth, res.textRoom)
+                horizontalAlignment: Text.AlignHCenter
+                fontSizeMode: Text.HorizontalFit
+                minimumPointSize: 6
+                elide: Text.ElideRight
             }
         }
 

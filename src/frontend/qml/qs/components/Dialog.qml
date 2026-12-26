@@ -69,7 +69,8 @@ Item {
         implicitHeight: column.implicitHeight + Appearance.padding.large * 2
         height: implicitHeight
         radius: Appearance.rounding.large
-        color: Colours.palette.m3surfaceContainerHigh
+        // Opaque : la couche de verre laisserait lire le contenu situé dessous.
+        color: Qt.alpha(Colours.palette.m3surfaceContainerHigh, 1)
         scale: root.open ? 1 : 0.94
 
         Behavior on scale {

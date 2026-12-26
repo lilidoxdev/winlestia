@@ -4,12 +4,15 @@ DesktopIndicator DesktopIndicator.qml
 PeripheralBatteryPill PeripheralBatteryPill.qml
 DockClockPanel DockClockPanel.qml
 DockTray DockTray.qml
+DockCompagnons DockCompagnons.qml
+CompagnonFiche CompagnonFiche.qml
 DockTrayIcon DockTrayIcon.qml
 EdgeRail EdgeRail.qml
 SocialRail SocialRail.qml
 BookmarksRail BookmarksRail.qml
 Main Main.qml
 PalettePane PalettePane.qml
+AltTab AltTab.qml
 ShellPreferences ShellPreferences.qml
 ShellToolTip ShellToolTip.qml
 WindowsControls WindowsControls.qml
@@ -36,7 +39,6 @@ CcBluetoothPage CcBluetoothPage.qml
 CcSoundPage CcSoundPage.qml
 DiscordLogo DiscordLogo.qml
 KeyCap KeyCap.qml
-TutorialCard TutorialCard.qml
 Tutorial Tutorial.qml
 GlassSurface GlassSurface.qml
 GlassPane GlassPane.qml

@@ -56,6 +56,7 @@ Cas spéciaux traités avant le `switch` : `dictation` (renvoie `{"dictation": {
 | `deviceMute` | id:string, muted:boolean | - |
 | `deviceSelect` | id:string | - |
 | `deviceVolume` | id:string, value:number | - |
+| `altTabAct` | action:string, hwnd:string, id:string | id, action |
 | `dictation` | - | - |
 | `dictationCapture` | enabled:boolean | - |
 | `dictationCancelDownload` | - | - |
@@ -174,7 +175,7 @@ Cas spéciaux traités avant le `switch` : `dictation` (renvoie `{"dictation": {
 
 ### Clés de `preference`
 
-`args.key` choisit la préférence ; `enabled` (booléen) ou `value` (nombre / chaîne) porte la valeur. Clés : `accentBorders`, `activeBorderOnly`, `autoCloseOnLeave`, `autoTile`, `autostart`, `bookmarksIconSize`, `bookmarksRailVisible`, `clipboardHistory`, `clipboardImages`, `clipboardLimit`, `customGlassOpacity`, `desktopIndicator`, `desktopLogo`, `dictationEnabled`, `dictationKey`, `dockDrawerOpen`, `dockScale` (75..150 %, défaut 100), `dockVisible`, `dockAutoHide`, `dockFloating`, `dockWidth`, `explorerTheme`, `filesDefaultHandler`, `filesPreload`, `frameThickness`, `glassOpacity`, `glassStyle` (`clair|givre|profond|actuel`, autre valeur ignorée), `hoverTabs`, `iconSize`, `lyrics`, `motion`, `osd`, `peripheralBattery`, `pill`, `pillEdge` (`top|right|bottom|left`), `pillPos` (0..1 le long du bord ; défaut `right`/`1` = coin bas droit), `quietFullscreen`, `reducedEffects`, `replaceTaskbar`, `screenFrame`, `socialBackground`, `socialRailVisible`, `taskbar`, `tileExclusionRemove`, `topActivationMargin`. Le détail des champs par clé est dans le schéma (`preferenceKeys`).
+`args.key` choisit la préférence ; `enabled` (booléen) ou `value` (nombre / chaîne) porte la valeur. Clés : `accentBorders`, `activeBorderOnly`, `altTab`, `autoCloseOnLeave`, `autoTile`, `autostart`, `bookmarksIconSize`, `bookmarksRailVisible`, `clipboardHistory`, `clipboardImages`, `clipboardLimit`, `customGlassOpacity`, `desktopIndicator`, `desktopLogo`, `dictationEnabled`, `dictationKey`, `dockDrawerOpen`, `dockScale` (75..150 %, défaut 100), `dockVisible`, `dockAutoHide`, `dockFloating`, `dockWidth`, `explorerTheme`, `filesDefaultHandler`, `filesPreload`, `frameThickness`, `glassOpacity`, `glassStyle` (`clair|givre|profond|actuel`, autre valeur ignorée), `hoverTabs`, `iconSize`, `lyrics`, `motion`, `osd`, `peripheralBattery`, `pill`, `pillEdge` (`top|right|bottom|left`), `pillPos` (0..1 le long du bord ; défaut `right`/`1` = coin bas droit), `quietFullscreen`, `reducedEffects`, `replaceTaskbar`, `screenFrame`, `socialBackground`, `socialRailVisible`, `taskbar`, `tileExclusionRemove`, `topActivationMargin`. Le détail des champs par clé est dans le schéma (`preferenceKeys`).
 
 ## Réponse générale (serveur -> client)
 
@@ -209,6 +210,8 @@ Action `locate` (sans argument) : demande la position Windows (Windows.Devices.G
 3. Ajouter un champ optionnel ou une commande ne change pas la version.
 
 ## Ajouts
+
+- Alt+Tab : la réponse porte `altTab` quand l'état change : `{id, open, index, sticky, screen, items}` (`items` seulement si la liste a changé ; `{id, open:false}` à la fin). `id` est croissant, le frontend ignore les sessions périmées. `altTabAct` renvoie `shown`, `hover`, `commit`, `close`, `cancel` ou `unavailable`. La liste, la sélection et l'activation restent au moteur.
 
 - `dockApp` avec `action: "openFiles"`, `id` et `paths` : ouvre les fichiers déposés avec l’application (32 chemins absolus existants au plus, refusés en bloc). Un échec revient dans `notice`.
 - `dictationCancelDownload` : annule le téléchargement du modèle (la partie reçue sert à la reprise). La réponse `dictation` porte `download` (0 à 1, -1 hors téléchargement) et `downloadMb`.

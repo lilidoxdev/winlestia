@@ -15,7 +15,8 @@ Window {
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint
     color: "transparent"
     // La largeur suit l'échelle de l'interface comme le texte, sinon les libellés se coupent.
-    width: kind === "desktop" ? Math.max(300, Appearance.px(346)) : kind === "running" ? Math.max(440, Appearance.px(508))
+    width: kind === "desktop" ? Math.max(300, Appearance.px(346)) : kind === "stop" ? Math.max(300, Appearance.px(346))
+        : kind === "running" ? Math.max(440, Appearance.px(508))
         : Math.max(390, Appearance.px(450))
     height: Math.min(maxWindowHeight, body.implicitHeight + 2 * pad)
     readonly property int maxWindowHeight: Math.min(Appearance.px(760), Bridge.screenHeight - Appearance.px(120))
@@ -30,7 +31,6 @@ Window {
     property bool backgroundTab: false
     property string powerChoice: ""
     property bool uninstallKeepData: true
-    property bool confirmStop: false
     property real anchorX: 0
     property real anchorY: 0
     function openAt(type, data, px, py) {
@@ -42,7 +42,6 @@ Window {
         uninstallKeepData = true;
         backgroundTab = false;
         entry = data ?? ({});
-        confirmStop = false;
         anchorX = px;
         anchorY = py;
         // Un seul panneau flottant à la fois (comme Caelestia) : le menu peut atteindre le haut de l'écran et recouvrir les onglets.
@@ -354,7 +353,6 @@ Window {
             index: index
         });
     }
-    onConfirmStopChanged: confirmDialog.open = confirmStop
     Timer {
         id: focusCheck
         objectName: "outsideClickTimer"
@@ -366,24 +364,26 @@ Window {
     }
     Shortcut {
         sequence: "Escape"
-        enabled: menu.visible && !confirmDialog.open
-        onActivated: menu.visible = false
+        enabled: menu.visible
+        // Depuis la confirmation d'arrêt, Échap revient au menu de l'application.
+        onActivated: if (menu.kind === "stop")
+            menu.kind = "app";
+        else
+            menu.visible = false
     }
     function selectEntry(data) {
         entry = data;
-        confirmStop = false;
         kind = "app";
     }
     function appAction(action, hwnd) {
-        if (action === "stop" && !confirmStop) {
-            confirmStop = true;
+        if (action === "stop" && kind !== "stop") {
+            kind = "stop";
             return;
         }
         const selected = entry;
-        if (fromRunning) {
+        if (fromRunning)
             kind = "running";
-            confirmStop = false;
-        } else
+        else
             visible = false;
         Bridge.action("dockApp", {
             id: selected.id,
@@ -829,15 +829,13 @@ Window {
                     radius: menu.innerRadius
                     glyph: "arrow_back"
                     label: qsTr("Retour")
-                    onTriggered: {
-                        menu.kind = "running";
-                        menu.confirmStop = false;
-                    }
+                    onTriggered: menu.kind = "running"
                 }
                 // En-tête : icône, nom, état.
                 Item {
                     id: header
                     readonly property bool isApp: menu.kind === "app"
+                    visible: menu.kind !== "stop"
                     width: body.width
                     height: Math.max(tile.height, headText.implicitHeight) + Appearance.padding.smaller * 2
                     StyledRect {
@@ -864,7 +862,8 @@ Window {
                             visible: !headIcon.visible
                             anchors.centerIn: parent
                             text: menu.kind === "desktop" ? "desktop_windows" : menu.kind === "system" ? "grid_view"
-                                : menu.kind === "power" ? "power_settings_new" : menu.kind === "recycle" ? "delete" : "apps"
+                                : menu.kind === "power" ? "power_settings_new" : menu.kind === "recycle" ? "delete"
+                                : menu.kind === "companion" ? "smart_toy" : "apps"
                             font.pointSize: Appearance.font.size.title
                             color: Colours.palette.m3primary
                         }
@@ -1067,6 +1066,46 @@ Window {
                                 }
                             }
                         }
+                    }
+                }
+                MenuRow {
+                    visible: menu.kind === "companion"
+                    objectName: "companionOpenRow"
+                    width: body.width
+                    height: visible ? Appearance.px(40) : 0
+                    radius: menu.innerRadius
+                    glyph: "open_in_new"
+                    label: qsTr("Ouvrir")
+                    onTriggered: {
+                        menu.visible = false;
+                        Compagnons.open(menu.entry.key);
+                    }
+                }
+                MenuRow {
+                    // Robots coupés : rien à faire sortir.
+                    visible: menu.kind === "companion" && Compagnons.robots !== false
+                    objectName: "companionStrollRow"
+                    width: body.width
+                    height: visible ? Appearance.px(40) : 0
+                    radius: menu.innerRadius
+                    glyph: menu.entry.out ? "home" : "directions_walk"
+                    label: menu.entry.out ? qsTr("Rappeler au dock") : qsTr("Envoyer sur le bureau")
+                    onTriggered: {
+                        menu.visible = false;
+                        Compagnons.stroll(menu.entry.key);
+                    }
+                }
+                MenuRow {
+                    visible: menu.kind === "companion"
+                    objectName: "companionRemoveRow"
+                    width: body.width
+                    height: visible ? Appearance.px(40) : 0
+                    radius: menu.innerRadius
+                    glyph: "visibility_off"
+                    label: qsTr("Ne plus suivre")
+                    onTriggered: {
+                        menu.visible = false;
+                        Compagnons.setActive(menu.entry.key, false);
                     }
                 }
                 MenuRow {
@@ -1319,6 +1358,99 @@ Window {
                         label: modelData.text
                         danger: true
                         onTriggered: menu.appAction(modelData.id)
+                    }
+                }
+                // Confirmation d'arrêt : elle prend la place du menu au lieu de s'y superposer.
+                Column {
+                    id: stopPanel
+                    objectName: "stopPanel"
+                    visible: menu.kind === "stop"
+                    width: body.width
+                    topPadding: Appearance.padding.large
+                    bottomPadding: Appearance.padding.smaller
+                    onVisibleChanged: if (visible)
+                        stopCancel.forceActiveFocus();
+                    else
+                        body.forceActiveFocus()
+                    StyledRect {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: Appearance.px(60)
+                        height: width
+                        radius: Appearance.rounding.normal
+                        color: Qt.alpha(Colours.palette.m3onSurface, .07)
+                        Image {
+                            id: stopIcon
+                            visible: status === Image.Ready
+                            anchors.centerIn: parent
+                            width: Appearance.px(40)
+                            height: width
+                            sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
+                            sourceSize.height: Math.ceil(width * Screen.devicePixelRatio)
+                            fillMode: Image.PreserveAspectFit
+                            asynchronous: true
+                            source: stopPanel.visible && menu.entry.id ? Bridge.iconUrl(menu.entry.id, Bridge.iconRevision) : ""
+                        }
+                        MaterialIcon {
+                            visible: !stopIcon.visible
+                            anchors.centerIn: parent
+                            text: "stop_circle"
+                            font.pointSize: Appearance.font.size.extraLarge
+                            color: Colours.palette.m3error
+                        }
+                    }
+                    StyledText {
+                        objectName: "stopTitle"
+                        x: Appearance.padding.normal
+                        width: parent.width - 2 * x
+                        topPadding: Appearance.spacing.normal
+                        horizontalAlignment: Text.AlignHCenter
+                        text: qsTr("Arrêter %1 ?").arg(menu.entry.name ?? qsTr("Application"))
+                        textFormat: Text.PlainText
+                        font.pointSize: Appearance.font.size.large
+                        font.weight: Font.Medium
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 2
+                        elide: Text.ElideRight
+                    }
+                    StyledText {
+                        // Plus étroit que le titre : deux lignes équilibrées, sans mot isolé.
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: Math.min(parent.width - 2 * Appearance.padding.normal, Appearance.px(270))
+                        topPadding: Appearance.padding.small
+                        bottomPadding: Appearance.spacing.large
+                        horizontalAlignment: Text.AlignHCenter
+                        text: qsTr("Les modifications non enregistrées seront perdues.")
+                        font.pointSize: Appearance.font.size.small
+                        color: Colours.palette.m3onSurfaceVariant
+                        wrapMode: Text.WordWrap
+                    }
+                    Row {
+                        id: stopActions
+                        x: Appearance.padding.smaller
+                        width: parent.width - 2 * x
+                        spacing: Appearance.spacing.normal
+                        // Entrée = Annuler (choix par défaut) ; flèches pour passer d'un bouton à l'autre.
+                        TextButton {
+                            id: stopCancel
+                            objectName: "stop-cancel"
+                            width: (stopActions.width - stopActions.spacing) / 2
+                            height: Appearance.px(40)
+                            type: TextButton.Tonal
+                            text: qsTr("Annuler")
+                            KeyNavigation.right: stopConfirm
+                            onClicked: menu.kind = "app"
+                        }
+                        TextButton {
+                            id: stopConfirm
+                            objectName: "stop-confirm"
+                            width: stopCancel.width
+                            height: stopCancel.height
+                            text: qsTr("Arrêter")
+                            inactiveColour: Colours.palette.m3error
+                            inactiveOnColour: Colours.palette.m3onError
+                            KeyNavigation.left: stopCancel
+                            onClicked: menu.appAction("stop")
+                        }
                     }
                 }
                 Item {
@@ -1695,15 +1827,5 @@ Window {
                 }
             }
         }
-    }
-    ConfirmDialog {
-        id: confirmDialog
-        cardWidth: 340
-        destructive: true
-        title: qsTr("Arrêter cette application ?")
-        message: qsTr("« ") + (menu.entry.name ?? "") + qsTr(" » sera arrêté. Les modifications non enregistrées seront perdues.")
-        confirmText: qsTr("Arrêter l’application")
-        onConfirmed: menu.appAction("stop")
-        onClosed: menu.confirmStop = false
     }
 }

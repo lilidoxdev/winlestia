@@ -137,6 +137,8 @@ class StateMixin:
         if isinstance(message.get('wallpaperPicker'), dict):
             self._wpicker = dict(self._wpicker, **message['wallpaperPicker'])
             self.wallpaperPickerChanged.emit()
+        if isinstance(message.get('altTab'), dict):
+            self.altTab.update(message['altTab'])
         if isinstance(message.get('windows'), list) and not self.overview.receive(message['windows']) and self.mode == 'palette':
             self._windows = message['windows']
             self.searchPalette(self.query)
@@ -342,9 +344,7 @@ class StateMixin:
                 'capture',
                 'mixer',
                 'close',
-                'settings:social',
-                'settings:bookmarks',
-            ) or event.startswith('workspace:'):
+            ) or event.startswith(('workspace:', 'settings:')):
                 open_trace.begin('event ' + event)
                 self.navigate(event)
             else:

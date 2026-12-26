@@ -250,6 +250,25 @@ Window {
     DockMenu {
         id: dockMenu
     }
+    // Les compagnons IA se tiennent sur le dock ouvert, au-dessus de la corbeille, des fichiers et de la recherche.
+    // Coupés dans les réglages : la fenêtre n’est pas créée du tout.
+    Instantiator {
+        id: compagnonsLoader
+        // Dans le délégué, `dock` désignerait la propriété du même nom de DockCompagnons.
+        readonly property var host: dock
+        objectName: "dockCompagnonsLoader"
+        active: typeof Compagnons !== "undefined" && !!Compagnons && Compagnons.pixels !== false
+        delegate: DockCompagnons {
+            objectName: "dockCompagnons"
+            dock: compagnonsLoader.host
+            anchors: [recycleButton, filesButton, searchButton].filter(item => item.visible)
+            fallback: startButton
+            onMenuRequested: (bot, x, y) => {
+                clockPanel.visible = false;
+                dockMenu.openAt("companion", bot, x, y);
+            }
+        }
+    }
     DockClockPanel {
         id: clockPanel
         objectName: "dockClockPanel"
@@ -272,6 +291,11 @@ Window {
         dockMenu.openAt(kind, data, point.x, dock.y + dock.offset);
     }
     property bool shown: Bridge.preview
+    // Pointeur sur le dock (lu par la visite guidée).
+    readonly property alias pointerInside: pointerProbe.hovered
+    HoverHandler {
+        id: pointerProbe
+    }
     // Barre fixe (dockAutoHide désactivé) : pleine largeur, jamais masquée, réserve le bord bas (appbar côté backend).
     // En plein écran elle redevient le dock flottant révélé à la demande.
     readonly property bool pinned: Bridge.dockStatic && !Bridge.screenFullscreen && !Bridge.dockQuiet
@@ -650,6 +674,7 @@ Window {
                     }
                 }
                 IconButton {
+                    id: filesButton
                     objectName: "dockFiles"
                     implicitHeight: dock.sz(36)
                     font.pointSize: dock.sz(24) * .75
@@ -661,6 +686,7 @@ Window {
                     onClicked: Bridge.action("openFiles", {})
                 }
                 IconButton {
+                    id: searchButton
                     objectName: "dockSearch"
                     implicitHeight: dock.sz(36)
                     font.pointSize: dock.sz(24) * .75

@@ -55,6 +55,8 @@ public sealed class Preferences
     // Touche Windows seule : palette (défaut), dashboard, dock, clipboard, settings, tools, audio, mixer, capture ou none (menu Démarrer
     // natif).
     public string WinKeyTarget { get; set; } = "palette";
+    // Alt+Tab de Winlestia à la place de celui de Windows.
+    public bool AltTab { get; set; } = true;
     public bool DesktopIndicator { get; set; } = true;
     // Survol d'un onglet du panneau du haut : bascule la page sans clic.
     public bool HoverTabs { get; set; } = true;

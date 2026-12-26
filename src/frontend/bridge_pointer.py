@@ -17,6 +17,19 @@ def pill_blocks_edge(pill, x, expanded, reaching):
     return pill is not None and (expanded or reaching) and pill.left() - 8 <= x <= pill.right() + 8
 
 
+def side_adjacent(geometry, side):
+    """Un écran voisin de ce côté fait du bord partagé un simple passage, pas un déclencheur."""
+    edge_x = geometry.right() if side == 'right' else geometry.left()
+    return any(
+        o.geometry() != geometry
+        and (o.geometry().left() <= edge_x + 1 if side == 'right' else o.geometry().right() >= edge_x - 1)
+        and (o.geometry().left() >= edge_x - 1 if side == 'right' else o.geometry().right() <= edge_x + 1)
+        and o.geometry().top() < geometry.bottom()
+        and o.geometry().bottom() > geometry.top()
+        for o in QApplication.screens()
+    )
+
+
 class PointerMixin:
     """Sondage du pointeur : bords d’écran, plein écran, mode silencieux et glisser de fichiers."""
 
@@ -236,16 +249,7 @@ class PointerMixin:
         )
         rail_h = float(rail.property('bumpHeight') or rail.height() or 300)
         at_edge = point.x() >= geometry.right() - margin if side == 'right' else point.x() <= geometry.left() + margin
-        # Un écran voisin de ce côté fait du bord partagé un simple passage, pas un déclencheur.
-        edge_x = geometry.right() if side == 'right' else geometry.left()
-        adjacent = any(
-            o.geometry() != geometry
-            and (o.geometry().left() <= edge_x + 1 if side == 'right' else o.geometry().right() >= edge_x - 1)
-            and (o.geometry().left() >= edge_x - 1 if side == 'right' else o.geometry().right() <= edge_x + 1)
-            and o.geometry().top() < geometry.bottom()
-            and o.geometry().bottom() > geometry.top()
-            for o in QApplication.screens()
-        )
+        adjacent = side_adjacent(geometry, side)
         trigger = at_edge and not adjacent and abs(point.y() - geometry.center().y()) < rail_h / 2 + 60
         inside = rail.isVisible() and self.edge_zone(
             rail, geometry.right() if side == 'right' else geometry.left(), side
@@ -413,6 +417,11 @@ class PointerMixin:
         elif self.dock and self.dockVisible:
             self.client.subscription['dock'] = bool(self.dock.property('shown'))
             dock_inside = self.dock.isVisible() and self.dock.geometry().adjusted(-8, -10, 8, 4).contains(point)
+            # Les compagnons se tiennent sur le dock : les survoler le garde ouvert.
+            friends = getattr(self, 'compagnons_win', None)
+            if friends and friends.isVisible():
+                area = friends.mask().boundingRect().translated(friends.position()) if not friends.mask().isEmpty() else friends.geometry()
+                dock_inside = dock_inside or area.adjusted(-4, 0, 4, 10).contains(point)
             menu_open = bool(self.dock.property('menuOpen'))
             if menu_open:
                 dock_inside = True

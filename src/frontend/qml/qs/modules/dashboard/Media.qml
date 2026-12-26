@@ -47,10 +47,10 @@ Item {
         return `${mins}:${secs}`;
     }
 
-    implicitWidth: cover.implicitWidth + Config.dashboard.sizes.mediaVisualiserSize * 2 + details.implicitWidth
-        + details.anchors.leftMargin + bongocat.implicitWidth + bongocat.anchors.leftMargin * 2 + Appearance.padding.large * 2
-    implicitHeight: Math.max(cover.implicitHeight + Config.dashboard.sizes.mediaVisualiserSize * 2, details.implicitHeight,
-        bongocat.implicitHeight) + Appearance.padding.large * 2
+    // Taille fixe (la cellule du tableau de bord), jamais déduite des textes : un titre long ne doit rien élargir.
+    readonly property int detailsWidth: Appearance.px(390)
+    implicitWidth: Appearance.px(966)
+    implicitHeight: Appearance.px(450)
 
     // Avance normale de la lecture : sans animation ; seul un saut (>= 4 %) à l'écran est animé.
     Behavior on playerProgress {
@@ -190,68 +190,82 @@ Item {
         anchors.left: visualiser.right
         anchors.leftMargin: Appearance.spacing.normal
 
+        width: root.detailsWidth
         spacing: Appearance.spacing.small
 
         StyledText {
             id: title
 
-            Layout.fillWidth: true
-            Layout.maximumWidth: parent.implicitWidth
+            Layout.preferredWidth: root.detailsWidth
+            Layout.maximumWidth: root.detailsWidth
+            // Deux lignes toujours réservées : les commandes ne bougent pas d'un titre à l'autre.
+            Layout.preferredHeight: Math.ceil(titleMetrics.lineSpacing) * 2 + Appearance.spacing.small
 
             animate: true
+            verticalAlignment: Text.AlignBottom
             horizontalAlignment: Text.AlignHCenter
             text: Players.active ? (Players.active.trackTitle || qsTr("Unknown title")) : qsTr("No media playing")
             color: Colours.palette.m3onSurface
-            font.pointSize: Appearance.font.size.large
+            font.pointSize: Appearance.font.size.large * 1.15
             font.weight: Font.Bold
             elide: Text.ElideRight
+            wrapMode: Text.Wrap
+            maximumLineCount: 2
+
+            FontMetrics {
+                id: titleMetrics
+
+                font: title.font
+            }
         }
 
         StyledText {
             id: album
 
-            Layout.fillWidth: true
-            Layout.maximumWidth: parent.implicitWidth
+            Layout.preferredWidth: root.detailsWidth
+            Layout.maximumWidth: root.detailsWidth
 
             animate: true
             horizontalAlignment: Text.AlignHCenter
             visible: !!Players.active
             text: Players.active?.trackAlbum || qsTr("Unknown album")
             color: Colours.palette.m3onSurfaceVariant
-            font.pointSize: Appearance.font.size.small
+            font.pointSize: Appearance.font.size.normal
             elide: Text.ElideRight
+            maximumLineCount: 1
         }
 
         StyledText {
             id: artist
 
-            Layout.fillWidth: true
-            Layout.maximumWidth: parent.implicitWidth
+            Layout.preferredWidth: root.detailsWidth
+            Layout.maximumWidth: root.detailsWidth
 
             animate: true
             horizontalAlignment: Text.AlignHCenter
             text: (Players.active?.trackArtist ?? qsTr("Play some music for stuff to show up here!")) || qsTr("Unknown artist")
             color: Players.active ? Colours.palette.m3primary : Colours.palette.m3outlineText
-            font.pointSize: Appearance.font.size.normal
+            font.pointSize: Appearance.font.size.larger
             font.weight: Font.Medium
             elide: Text.ElideRight
-            wrapMode: Players.active ? Text.NoWrap : Text.WordWrap
+            wrapMode: Text.Wrap
+            maximumLineCount: Players.active ? 1 : 2
         }
 
         RowLayout {
             id: controls
 
             Layout.alignment: Qt.AlignHCenter
-            Layout.topMargin: Appearance.spacing.small
-            Layout.bottomMargin: Appearance.spacing.smaller
+            Layout.topMargin: Appearance.spacing.large
+            Layout.bottomMargin: Appearance.spacing.normal
 
-            spacing: Appearance.spacing.small
+            spacing: Appearance.spacing.normal
 
             PlayerControl {
                 accessibleName: qsTr("Précédent")
                 type: IconButton.Text
                 icon: "skip_previous"
-                font.pointSize: Math.round(Appearance.font.size.large * 1.5)
+                font.pointSize: Math.round(Appearance.font.size.large * 2)
                 disabled: !Players.active?.canGoPrevious
                 onClicked: Players.active?.previous()
             }
@@ -263,7 +277,7 @@ Item {
                 toggle: true
                 padding: Appearance.padding.small / 2
                 checked: Players.active?.isPlaying ?? false
-                font.pointSize: Math.round(Appearance.font.size.large * 1.5)
+                font.pointSize: Math.round(Appearance.font.size.large * 2)
                 disabled: !Players.active?.canTogglePlaying
                 onClicked: Players.active?.togglePlaying()
             }
@@ -272,7 +286,7 @@ Item {
                 accessibleName: qsTr("Suivant")
                 type: IconButton.Text
                 icon: "skip_next"
-                font.pointSize: Math.round(Appearance.font.size.large * 1.5)
+                font.pointSize: Math.round(Appearance.font.size.large * 2)
                 disabled: !Players.active?.canGoNext
                 onClicked: Players.active?.next()
             }
@@ -283,7 +297,8 @@ Item {
             id: slider
             // Piste visible sur les voiles translucides, derrière le remplissage du curseur.
             enabled: !!Players.active
-            implicitWidth: Appearance.px(280)
+            Layout.preferredWidth: root.detailsWidth
+            implicitWidth: root.detailsWidth
             implicitHeight: Appearance.padding.normal * 3
 
             onMoved: {
@@ -318,7 +333,7 @@ Item {
         }
 
         Item {
-            Layout.fillWidth: true
+            Layout.preferredWidth: root.detailsWidth
             implicitHeight: Math.max(position.implicitHeight, length.implicitHeight)
 
             StyledText {
@@ -344,6 +359,7 @@ Item {
 
         RowLayout {
             Layout.alignment: Qt.AlignHCenter
+            Layout.topMargin: Appearance.spacing.normal
             spacing: Appearance.spacing.small
 
             PlayerControl {
@@ -391,7 +407,7 @@ Item {
                 fallbackIcon: "music_off"
                 fallbackText: qsTr("No players")
 
-                label.Layout.maximumWidth: slider.implicitWidth * (mediaVolume.visible ? 0.28 : 0.55)
+                label.Layout.maximumWidth: root.detailsWidth * (mediaVolume.visible ? 0.25 : 0.5)
                 label.elide: Text.ElideRight
 
                 stateLayer.disabled: true
@@ -432,15 +448,17 @@ Item {
         anchors.left: details.right
         anchors.leftMargin: Appearance.spacing.normal
 
-        implicitWidth: visualiser.width
-        implicitHeight: visualiser.height
+        // La colonne de droite prend le reste de la largeur et toute la hauteur (paroles).
+        anchors.right: parent.right
+        anchors.rightMargin: Math.max(0, (root.width - root.implicitWidth) / 2) + Appearance.padding.large
+        height: root.height - Appearance.padding.large * 2
 
         AnimatedImage {
             anchors.centerIn: parent
             visible: !root.lyricsSlot
 
-            width: visualiser.width * 0.75
-            height: visualiser.height * 0.75
+            width: parent.width * 0.9
+            height: width
 
             playing: visible && !Appearance.reducedEffects && (Bridge.window?.visible ?? false)
                 && Bridge.window.pageMode === "dashboard" && Bridge.window.dashboardTab === 1
@@ -456,7 +474,7 @@ Item {
             // Sans lignes à dérouler, le bloc se resserre : « Paroles » reste contre son message.
             anchors.centerIn: parent
             width: parent.width
-            height: root.lyricsPhase === "synced" || root.lyricsPhase === "plain" ? parent.height : Appearance.px(120)
+            height: root.lyricsPhase === "synced" || root.lyricsPhase === "plain" ? parent.height : Math.max(96, Appearance.px(120))
             opacity: root.lyricsSlot ? 1 : 0
 
             Behavior on opacity {

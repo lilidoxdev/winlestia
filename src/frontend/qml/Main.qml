@@ -62,7 +62,7 @@ Window {
         pageMode === "workspace" ? Math.min(px(1220), Bridge.screenWidth - 80) :
         pageMode === "palette" ?
             (palette.item && palette.item.wide ? Math.min(px(1320), Bridge.screenWidth - 80) : px(660)) :
-        pageMode === "settings" ? Math.min(px(900), Bridge.screenWidth - 80) :
+        pageMode === "settings" ? Math.min(px(1360), Bridge.screenWidth - 80) :
         pageMode === "clipboard" ? px(730) :
         pageMode === "tools" ? px(760) :
         pageMode === "audio" || pageMode === "microphone" ? px(650) :
@@ -227,7 +227,7 @@ Window {
     // signaux.
     readonly property bool warmBusy: (!warmRunning && Bridge.panelAnimating === true) || Bridge.screenFullscreen === true || peek
         || extraOpen ||
-        vis.dashboard || pageMode !== "dashboard" || panelHeight > 1 || sessionDialog.open
+        vis.dashboard || pageMode !== "dashboard" || panelHeight > 1 || sessionDialog.open || tutorialLoader.active
     readonly property bool warmChainDone: warmStepTimer.begun && warmStepTimer.next >= warmStepTimer.loaders.length
     function warmBegin() {
         if (!warmRenderEnabled || warmDone || warmRunning || warmBusy || visible || !warmChainDone)
@@ -573,6 +573,8 @@ Window {
     Dashboard.Wrapper {
         id: drawer
         maxWidth: Math.max(drawer.minWidth, Math.min(window.railBound ? railLeft - 16 - 40 : Bridge.screenWidth, Bridge.screenWidth - 80))
+        maxHeight: Bridge.screenHeight - Math.max(Bridge.workInsetTop ?? 0, Config.border.thickness)
+            - Math.max(Bridge.workInsetBottom ?? 0, Config.border.thickness)
         y: window.warmExpose ? 0 : Math.min(0, window.panelHeight - implicitHeight)
         anchors.horizontalCenter: parent.horizontalCenter
         visibilities: vis
@@ -956,6 +958,11 @@ Window {
             onCloseRequested: windowOverview.active = false
         }
     }
+    // Chargée d'avance (affichage immédiat) ; cachée, elle ne contient rien et ne fait rien.
+    Loader {
+        asynchronous: true
+        sourceComponent: AltTab {}
+    }
     Connections {
         target: Bridge
         function onShellEvent(event) {
@@ -1008,26 +1015,37 @@ Window {
     // Visite guidée du premier lancement : rien n'est chargé tant qu'elle ne tourne pas.
     Loader {
         id: tutorialLoader
+        objectName: "tutorialLoader"
         active: false
-        sourceComponent: Tutorial {
-            panel: window
-            dock: bottomDock
-            social: socialRail
-            bookmarks: bookmarksRail
-            onCloseRequested: tutorialLoader.active = false
-        }
-        // Echec de chargement : état Python remis à zéro (sans marquer la visite comme vue) puis chargeur coupé.
+        // Dock posé et rendu à blanc passé : la visite peut s'ouvrir (signal unique, sans minuteur).
+        readonly property bool shellReady: bottomDock.ready && !window.warmRunning
+            && (!window.warmRenderEnabled || window.warmDone || window.warmAttempts > 0 || window.visible)
+        onShellReadyChanged: if (shellReady)
+            Bridge.tutorialShellReady()
+        Component.onCompleted: if (shellReady)
+            Bridge.tutorialShellReady()
+        onLoaded: item.closeRequested.connect(() => tutorialLoader.active = false)
+        // Echec de chargement : noté au journal, sans marquer la visite comme vue ni la relancer en boucle.
         onStatusChanged: if (status === Loader.Error) {
-            Bridge.abortTutorial();
             active = false;
+            Bridge.tutorialFailed("Tutorial.qml ne se charge pas");
         }
     }
     Connections {
         target: Bridge
         function onTutorialRequested() {
+            tutorialLoader.setSource(Qt.resolvedUrl("Tutorial.qml"), {
+                panel: window,
+                dock: bottomDock,
+                social: socialRail,
+                bookmarks: bookmarksRail,
+                overview: windowOverview
+            });
             tutorialLoader.active = true;
         }
         function onTutorialAborted() {
+            if (tutorialLoader.item)
+                tutorialLoader.item.cleanup();
             tutorialLoader.active = false;
         }
     }

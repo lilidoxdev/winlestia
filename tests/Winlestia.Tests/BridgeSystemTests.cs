@@ -29,7 +29,8 @@ public class BridgeSystemTests
         // 135 -> 136 : trayClick (clic natif sur une icône de notification).
         // 158 -> 156 : linkPing et linkTrustedRemove retirées (KDE Connect et « toujours accepter » supprimés).
         // 156 -> 157 : dictationCancelDownload.
-        Assert.Equal(161,QtShellBridge.ActionNames.Count);
+        // 161 -> 162 : altTabAct.
+        Assert.Equal(162,QtShellBridge.ActionNames.Count);
         Assert.Equal(QtShellBridge.ActionNames.Count, QtShellBridge.ActionNames.Distinct().Count());
     }
 

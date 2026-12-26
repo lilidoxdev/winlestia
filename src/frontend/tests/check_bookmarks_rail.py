@@ -413,6 +413,12 @@ def prefs():
 
 def prefs_done():
     w = prefs_engine.rootObjects()[0] if prefs_engine.rootObjects() else None
+    # « Tout réafficher » est dans les réglages avancés : les ouvrir avant de relever les rangées.
+    head = next((i for i in items(w.contentItem()) if i.objectName() == 'advancedToggle'), None) if w else None
+    if head and not head.parentItem().property('open'):
+        head.parentItem().setProperty('open', True)
+        QTimer.singleShot(400, prefs_done)
+        return
     names = [i.objectName() for i in items(w.contentItem())] if w else []
     checks['prefsBrowsers'] = (
         'bookmarksBrowser-edge' in names

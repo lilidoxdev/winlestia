@@ -85,11 +85,12 @@ def main():
         'dock': single('dock'),
         'dock-menu': single('menu'),
         'dashboard': single('haut'),
-        'settings-glass': single('set_glass'),
+        'settings-glass': lambda: load('set_theme').crop((24, 0, 1740, 1196)),
         'glass-styles': lambda: grid([(label, load('controle', style=style)) for label, style in
                                       (('Light', 'clair'), ('Frosted', 'givre'), ('Deep (default)', 'profond'),
                                        ('Classic', 'actuel'))]),
         'control-center': single('controle'),
+        'alttab': single('alttab'),
         'search': single('recherche'),
         'your-space': single('espace'),
         'workspaces': single('espaces'),

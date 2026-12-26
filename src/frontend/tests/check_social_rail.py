@@ -12,7 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from PySide6.QtCore import Qt, QTimer, QUrl, QObject, QPointF, QPoint, qInstallMessageHandler
+from PySide6.QtCore import Qt, QTimer, QUrl, QObject, QPointF, QPoint, qInstallMessageHandler, QMetaObject, Q_ARG
 from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import QApplication
 from PySide6.QtQml import QQmlApplicationEngine
@@ -484,11 +484,17 @@ def run():
 def prefs_done():
     w = prefs_engine.rootObjects()[0] if prefs_engine.rootObjects() else None
     names = [i.objectName() for i in items(w.contentItem())] if w else []
-    checks['prefsRows'] = (
-        all(f'socialRow-{x}' in names for x in ('discord', 'instagram', 'snapchat', 'whatsapp', 'telegram', 'gmail'))
-        and 'socialGlobalMute' in names
-        and 'socialVolume' in names
-    )
+    checks['prefsRows'] = all(f'socialEnable-{x}' in names for x in ('discord', 'instagram', 'snapchat', 'whatsapp', 'telegram', 'gmail'))
+    # Son des messages : sur la page Notifications.
+    prefs = next((i for i in items(w.contentItem()) if i.objectName() == 'shellPreferences'), None) or w.findChild(QObject, 'prefs')
+    QMetaObject.invokeMethod(prefs, 'openSection', Q_ARG(str, 'socialVolume'))
+    QTimer.singleShot(800, sound_done)
+
+
+def sound_done():
+    w = prefs_engine.rootObjects()[0]
+    names = [i.objectName() for i in items(w.contentItem())]
+    checks['prefsSound'] = 'socialGlobalMute' in names and 'socialVolume' in names
     checks['qmlIssues'] = not issues
     ok = bool(rail) and all(checks.values())
     print(json.dumps({'checks': checks, 'issues': issues[:8], 'allPassed': ok}), flush=True)

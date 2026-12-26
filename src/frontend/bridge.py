@@ -35,6 +35,7 @@ from bridge_winjets import WinjetsBridge
 from capture_native import CaptureController
 from lock_shot import LockShotProvider
 from overview_native import OverviewController
+from alttab_native import AltTabController
 from custom_palette import make_palette
 from foreground_memory import ForegroundMemory
 from interaction import EdgePolicy
@@ -135,6 +136,7 @@ class Bridge(
     tutorialPendingChanged = Signal()
 
     tutorialRequested = Signal()
+    tutorialScreenChanged = Signal()
     tutorialAborted = Signal()
 
     dictationKeyCaptured = Signal(int)
@@ -261,6 +263,9 @@ class Bridge(
         self._winjets = WinjetsBridge(self)
         self._link_tools = LinkBridge(self)
         self.init_tutorial()
+        self.tutorial_ready = False
+        self.geometryChanged.connect(self.tutorialScreenChanged)
+        self.screensChanged.connect(self.tutorialScreenChanged)
         self.changed.connect(self.tutorial_check)
         self.frameChanged.connect(self.tutorial_check)
 
@@ -431,6 +436,12 @@ class Bridge(
         return self._overview
 
     @Property(QObject, constant=True)
+    def altTab(self):
+        if not hasattr(self, '_alt_tab'):
+            self._alt_tab = AltTabController(self)
+        return self._alt_tab
+
+    @Property(QObject, constant=True)
     def audioApplications(self):
         if not hasattr(self, '_audio_apps'):
             self._audio_apps = LiveListModel(self)
@@ -510,6 +521,8 @@ class Bridge(
     fileResults = Property('QVariantList', lambda s: s._file_items, notify=fileChanged)
 
     fileStatus = Property(str, lambda s: s._file_status, notify=fileChanged)
+
+    paletteQuery = Property(str, lambda s: s.query, notify=searchChanged)
 
     workspaceBoard = Property(str, lambda s: s.workspace_board, notify=searchChanged)
 
@@ -762,6 +775,9 @@ class Bridge(
         return rects
 
     screenMaximized = Property(bool, lambda s: s._screen.name() in s.maximized_names, notify=frameChanged)
+
+    tutorialRect = Property('QRect', lambda s: s.tutorial_rect(), notify=tutorialScreenChanged)
+    tutorialBlockedSides = Property('QStringList', lambda s: s.tutorial_blocked_sides(), notify=tutorialScreenChanged)
 
     screenFullscreen = Property(bool, lambda s: s._screen.name() in s.fullscreen_names, notify=frameChanged)
 

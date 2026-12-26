@@ -894,6 +894,17 @@
         "title"
       ]
     },
+    "altTabAct": {
+      "args": {
+        "id": "string",
+        "action": "string",
+        "hwnd": "string"
+      },
+      "required": [
+        "id",
+        "action"
+      ]
+    },
     "overviewAct": {
       "args": {
         "hwnd": "string",
@@ -1164,6 +1175,9 @@
     "winKeyTarget": {
       "value": "string"
     },
+    "altTab": {
+      "enabled": "boolean"
+    },
     "reducedEffects": {
       "enabled": "boolean"
     },
@@ -1201,6 +1215,7 @@
     "lyrics": "object|null",
     "wallpaperPicker": "object|null",
     "dictation": "object",
+    "altTab": "object|null",
     "audioBars": "object",
     "spectrum": "array<number>"
   },

@@ -88,11 +88,13 @@ internal sealed partial class ExplorerAppearance : IDisposable
             Directory.CreateDirectory(root);
             File.WriteAllLines(Path.Combine(root, "last-report.txt"), report);
             signature = key;
-            Status = report.Count(p => p.StartsWith("OK ")) + " dossier(s) assorti(s) · " + report.Count(p => p.StartsWith("SKIPPED "))
-                + " ignoré(s).";
+            Status = ColoredFolders(report.Count(p => p.StartsWith("OK ")), report.Count(p => p.StartsWith("SKIPPED ")));
             return string.Join(Environment.NewLine, report);
         }
     }
+    static string ColoredFolders(int done, int skipped)
+        => (done > 1 ? done + " dossiers colorés" : done + " dossier coloré")
+            + (skipped == 0 ? "" : skipped == 1 ? ", 1 ignoré" : ", " + skipped + " ignorés") + ".";
     internal void ApplyFolder(string folder, string icon)
     {
         lock (gate)

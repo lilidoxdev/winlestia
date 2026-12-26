@@ -35,6 +35,7 @@ internal sealed partial class QtShellBridge
             if (exe.Length > 0)
                 iconEntry = new Entry { Id = c.Id, Name = c.Id, Target = exe, IconPath = exe };
         }
+        iconEntry ??= altTabIcons.GetValueOrDefault(c.Id);
         if (iconEntry != null)
             LoadIcon(iconEntry);
     }

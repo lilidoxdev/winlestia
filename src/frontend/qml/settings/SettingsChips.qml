@@ -12,6 +12,7 @@ Flow {
 
     // [{label, value, objectName?}]
     property var model: []
+    // Une valeur, ou un tableau de valeurs quand plusieurs pastilles peuvent être cochées.
     property var current
     property string namePrefix
 
@@ -27,7 +28,8 @@ Flow {
 
             required property var modelData
             required property int index
-            readonly property bool selected: chips.current === modelData.value
+            readonly property bool selected: Array.isArray(chips.current) ? chips.current.includes(modelData.value)
+                : chips.current === modelData.value
 
             objectName: chips.namePrefix + modelData.value
             implicitWidth: label.implicitWidth + Appearance.padding.large * 2 + (selected ? checkIcon.width + Appearance.spacing.small : 0)
@@ -48,6 +50,8 @@ Flow {
                 if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
                     chips.chosen(modelData.value);
                     event.accepted = true;
+                } else if (Array.isArray(chips.current)) {
+                    return;
                 } else if (event.key === Qt.Key_Right && index < chips.model.length - 1) {
                     chips.chosen(chips.model[index + 1].value);
                     event.accepted = true;
