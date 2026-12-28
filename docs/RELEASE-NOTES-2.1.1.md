@@ -16,7 +16,7 @@ A small fix on top of [2.1.0](https://github.com/lilidoxdev/winlestia/releases/t
 
 Download `WinlestiaSetup.exe` from the [2.1.1 release](https://github.com/lilidoxdev/winlestia/releases/tag/v2.1.1) and run it.
 
-SHA-256: listed on that page.
+SHA-256: `0fa1c7f4527f9aaaf2edb72e5bd4eb29936b21323293b2bae96a929ca2f9ec90`
 
 Verify in PowerShell:
 
