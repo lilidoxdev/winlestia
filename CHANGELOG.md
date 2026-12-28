@@ -2,6 +2,11 @@
 
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Les notes de chaque version sont aussi publiées sur la page GitHub Releases. Les entrées 0.9.0 et antérieures sont conservées dans la langue où elles ont été écrites.
 
+## 2.1.1 — 2026-12-28
+
+### Corrections
+- L'invitation Discord revient à la fin de la visite guidée, d'où elle avait disparu en 2.1.0, et reprend sa carte sur la dernière page de l'installateur.
+
 ## 2.1.0 — 2026-12-26
 
 ### Alt+Tab

@@ -191,7 +191,7 @@
   "safety.s3": "From a terminal: {0}",
   "safety.s4": "Or uninstall from Settings, Apps, Installed apps.",
   "discord.text": "Any question? Join the community on Discord",
-  "discord.btn": "Help on Discord",
+  "discord.btn": "Join",
   "uconfirm.title": "Uninstall Winlestia?",
   "uconfirm.sub": "Windows goes back to how it was. Here is what will happen.",
   "uconfirm.g1": "Winlestia is closed, then the taskbar and File Explorer are restored and checked.",

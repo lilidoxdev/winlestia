@@ -12,7 +12,7 @@
 [![License](https://img.shields.io/github/license/lilidoxdev/winlestia?style=flat-square)](LICENSE)
 [![Windows 11](https://img.shields.io/badge/Windows-11-0078D4?style=flat-square)](docs/INSTALL.md)
 
-[Download WinlestiaSetup.exe](https://github.com/lilidoxdev/winlestia/releases/latest) · [2.1.0 release notes](docs/RELEASE-NOTES-2.1.0.md) · [Install guide](docs/INSTALL.md) · [Shortcuts](docs/SHORTCUTS.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Discord](https://discord.gg/5jXv7NRj3Q)
+[Download WinlestiaSetup.exe](https://github.com/lilidoxdev/winlestia/releases/latest) · [2.1.1 release notes](docs/RELEASE-NOTES-2.1.1.md) · [Install guide](docs/INSTALL.md) · [Shortcuts](docs/SHORTCUTS.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Discord](https://discord.gg/5jXv7NRj3Q)
 
 </div>
 
@@ -20,7 +20,7 @@ Winlestia replaces the surface of Windows 11 (taskbar, panels, launcher), not th
 glass panels and desktop widgets (Winjets) sit on top of your normal desktop. Your files, windows and wallpaper stay where they are.
 
 It is a port of [Caelestia](https://github.com/caelestia-dots/shell), its visual reference. The interface uses Qt Quick, and a .NET 8 service
-handles the Windows side. The current version is 2.1.0.
+handles the Windows side. The current version is 2.1.1.
 
 <img src="docs/illustrations/v2-desktop.webp" alt="Winlestia desktop with the dashboard open, the dock, the bookmark rail and the social rail" width="100%">
 
@@ -319,7 +319,7 @@ After installing, move the pointer to the bottom edge of the screen to reveal th
 
 ### Update from 1.0.x
 
-1.0.4 and earlier have no built-in update: download the 2.1.0 installer and run it over the existing install. It closes the running shell, moves the previous program folders to a backup and keeps your settings (`%LOCALAPPDATA%\Panneaux`). The Windows key then opens the search palette instead of the Start menu; change this in Settings if you prefer.
+1.0.4 and earlier have no built-in update: download the 2.1.1 installer and run it over the existing install. It closes the running shell, moves the previous program folders to a backup and keeps your settings (`%LOCALAPPDATA%\Panneaux`). The Windows key then opens the search palette instead of the Start menu; change this in Settings if you prefer.
 
 ### Go back to 1.0.x
 

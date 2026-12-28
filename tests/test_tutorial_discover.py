@@ -3,8 +3,8 @@ import pytest
 
 from test_qml_runtime import FRONT, bridge, messages, pump, qapp  # noqa: F401  (fixtures)
 
-from PySide6.QtCore import QMetaObject, Qt, QUrl
-from PySide6.QtGui import QKeyEvent
+from PySide6.QtCore import QMetaObject, QObject, Qt, QUrl, Slot
+from PySide6.QtGui import QDesktopServices, QKeyEvent
 from PySide6.QtCore import QEvent
 from PySide6.QtQml import QQmlComponent, QQmlEngine
 from PySide6.QtQuick import QQuickWindow
@@ -108,3 +108,41 @@ def test_signaux_et_essais(qapp, page, bridge):  # noqa: F811
         cliquer(qapp, root, 'sheetBack')
     assert actions == ['capture', 'openFiles']
     assert recus == ['finished', 'apparence', 'raccourcis', 'replay', 'launched', 'launched', 'filesDefaultHandler']
+
+
+class Navigateur(QObject):
+    """Reçoit les adresses à la place du vrai navigateur."""
+
+    def __init__(self):
+        super().__init__()
+        self.recues = []
+
+    @Slot(QUrl)
+    def ouvrir(self, url):
+        self.recues.append(url.toString())
+
+
+def test_invitation_discord(qapp, page):  # noqa: F811
+    window, root = page
+    bouton = trouver(root, 'discoverDiscord')
+    assert bouton.isVisible() and bouton.property('text') == 'Rejoindre le Discord'
+    navigateur = Navigateur()
+    QDesktopServices.setUrlHandler('https', navigateur, 'ouvrir')
+    try:
+        cliquer(qapp, root, 'discoverDiscord')
+    finally:
+        QDesktopServices.unsetUrlHandler('https')
+    assert navigateur.recues == ['https://discord.gg/5jXv7NRj3Q']
+
+
+@pytest.mark.parametrize('taille', [(1024, 600), (1280, 720), (1920, 1080), (3440, 1440)])
+def test_boutons_du_bas_dans_l_ecran(qapp, page, taille):  # noqa: F811
+    window, root = page
+    window.resize(*taille)
+    root.setSize(window.size().toSizeF())
+    pump(qapp)
+    for nom in ('discoverFinish', 'discoverDiscord', 'discoverPersonalize', 'discoverShortcuts', 'discoverReplay'):
+        bouton = trouver(root, nom)
+        gauche = bouton.mapToItem(root, 0, 0)
+        assert gauche.x() >= 0 and gauche.x() + bouton.width() <= taille[0], (nom, taille)
+        assert gauche.y() + bouton.height() <= taille[1], (nom, taille)

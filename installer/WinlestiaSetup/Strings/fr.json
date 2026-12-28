@@ -191,7 +191,7 @@
   "safety.s3": "Depuis un terminal : {0}",
   "safety.s4": "Ou désinstalle depuis Paramètres, Applications, Applications installées.",
   "discord.text": "Une question ? Rejoins la communauté sur Discord",
-  "discord.btn": "Aide sur Discord",
+  "discord.btn": "Rejoindre",
   "uconfirm.title": "Désinstaller Winlestia ?",
   "uconfirm.sub": "Windows revient comme avant. Voici ce qui va se passer.",
   "uconfirm.g1": "Winlestia est fermé, puis la barre des tâches et l'Explorateur sont rétablis et vérifiés.",

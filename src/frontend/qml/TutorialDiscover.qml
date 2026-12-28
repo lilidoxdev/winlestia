@@ -331,6 +331,13 @@ Item {
                 onClicked: root.finished()
             }
             DiscoverButton {
+                objectName: "discoverDiscord"
+                k: root.k
+                discord: true
+                text: qsTr("Rejoindre le Discord")
+                onClicked: Qt.openUrlExternally("https://discord.gg/5jXv7NRj3Q")
+            }
+            DiscoverButton {
                 objectName: "discoverPersonalize"
                 k: root.k
                 icon: "palette"

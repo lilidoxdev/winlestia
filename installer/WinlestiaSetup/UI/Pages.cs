@@ -435,6 +435,11 @@ static class Pages
         }
         if (r.Ok)
         {
+            if (!Session.Uninstalling)
+            {
+                var discord = Ui.DiscordCard(); discord.Margin = new Thickness(0, 0, 0, 10);
+                b.Children.Add(discord);
+            }
             var s = new StackPanel();
             if (Session.Uninstalling)
             {
@@ -454,12 +459,6 @@ static class Pages
                 s.Children.Add(Ui.Bullet("\uE713", Loc.T("safety.s4")));
             }
             b.Children.Add(Ui.Card(s, 12, new Thickness(16, 14, 16, 6)));
-            if (!Session.Uninstalling)
-            {
-                var discord = Ui.Button(Loc.T("discord.btn"), "GhostButton", () => Ui.Open(Ui.DiscordUrl));
-                discord.HorizontalAlignment = HorizontalAlignment.Left; discord.Margin = new Thickness(0, 8, 0, 0);
-                b.Children.Add(discord);
-            }
         }
         return Page(title, sub, b);
     }
